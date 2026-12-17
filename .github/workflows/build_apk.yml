@@ -1,0 +1,111 @@
+name: Build NOVA ISP APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate clean Android platform files
+        run: |
+          rm -rf /tmp/nova_skel
+          flutter create --platforms=android --org net.saif.nova --project-name nova_isp /tmp/nova_skel
+          rm -rf android
+          cp -r /tmp/nova_skel/android ./android
+
+      - name: Patch AndroidManifest and Gradle safely
+        run: |
+          python3 - << 'PY'
+          import os, re
+
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
+              m = f.read()
+
+          m = re.sub(r'android:label="[^"]*"', 'android:label="NOVA ISP"', m, count=1)
+
+          if 'android:usesCleartextTraffic' not in m:
+              m = m.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
+
+          perms = [
+              '    <uses-permission android:name="android.permission.INTERNET"/>',
+              '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>',
+          ]
+          perm_block = "\n".join(p for p in perms if p.strip() not in m)
+          if perm_block:
+              m = m.replace('<application', perm_block + '\n    <application', 1)
+
+          queries_block = '''    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>'''
+          if '<queries>' in m:
+              if 'android:scheme="http"' not in m:
+                  m = m.replace('</queries>', '''        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>''', 1)
+          else:
+              m = m.replace('</manifest>', queries_block + '\n</manifest>', 1)
+
+          with open(manifest_path, "w", encoding="utf-8") as f:
+              f.write(m)
+
+          for gp in ("android/app/build.gradle.kts", "android/app/build.gradle"):
+              if os.path.exists(gp):
+                  with open(gp, "r", encoding="utf-8") as f:
+                      g = f.read()
+                  g = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 21', g)
+                  g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 21', g)
+                  with open(gp, "w", encoding="utf-8") as f:
+                      f.write(g)
+                  print("Patched", gp)
+          print("AndroidManifest patched successfully.")
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run Flutter analyzer
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run Widget Smoke Tests
+        run: flutter test
+
+      - name: Build Release APK
+        run: flutter build apk --release
+
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-isp-flutter-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
