@@ -11,7 +11,7 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
   bool _busy=false,_stop=false;int _stage=0,_cpu=-1,_ports=0,_ppp=0,_ping=0;
   final _titles=['موارد الراوتر','الواجهات والمنافذ','الكابلات والسرعة','العناوين والمسارات','DNS والإنترنت','خدمات DHCP','المشتركون والطوابير'];
   final _states=List<String>.filled(7,'waiting');final List<_Finding> _findings=[];
-  int get _score= (100-_findings.where((x)=>x.level=='critical').length*25-_findings.where((x)=>x.level=='warning').length*10).clamp(0,100);
+  int get _score= (100-_findings.where((x)=>x.level=='critical').length*25-_findings.where((x)=>x.level=='warning').length*10).clamp(0,100).toInt();
   Future<ApiResult> _read(String p,[Map<String,String>? a,int sec=12])=>MikroTikClient.instance.command(p,a,Duration(seconds:sec));
   void _add(String l,String t,String d){if(mounted)setState(()=>_findings.add(_Finding(l,t,d)));}
   Future<void> _runStage(int i,Future<void> Function() fn)async{
