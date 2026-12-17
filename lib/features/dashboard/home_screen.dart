@@ -224,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> {
           );
           if (mounted && ping.ok && ping.rows.isNotEmpty) {
             final row = ping.rows.first;
-            final match = RegExp(r'([0-9.]+)\\s*(ms|us|s)?').firstMatch(row['time'] ?? '');
+            final match = RegExp(r'([0-9.]+)\s*(ms|us|s)?').firstMatch(row['time'] ?? '');
             if (match != null && (row['status'] ?? '').isEmpty) {
               var value = double.tryParse(match.group(1)!) ?? 0;
               if (match.group(2) == 'us') value /= 1000;
