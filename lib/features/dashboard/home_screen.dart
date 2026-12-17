@@ -23,6 +23,7 @@ class _HomeState extends State<HomeScreen> {
   String identity = '—', version = '—', uptime = '—';
   String? temperature, voltage;
   int cpu = 0, ram = 0, ppp = 0, hot = 0, total = 0, wan = 0, towers = 0;
+  double monthlyCollected = 0;
   double downloadMbps = 0, uploadMbps = 0;
   final List<double> history = List<double>.filled(25, 0, growable: true);
   List<String> trafficInterfaces = [];
@@ -78,7 +79,13 @@ class _HomeState extends State<HomeScreen> {
         voltage = voltages.isEmpty ? null : voltages.first;
       });
       final towerRows = await NovaDb.instance.towers();
-      if (mounted) setState(() => towers = towerRows.length);
+      final paymentRows = await NovaDb.instance.payments();
+      final now = DateTime.now();
+      final monthTotal = paymentRows.where((row) {
+        final date = DateTime.tryParse(row['created_at']?.toString() ?? '');
+        return date != null && date.year == now.year && date.month == now.month;
+      }).fold<double>(0, (sum, row) => sum + ((row['amount'] as num?)?.toDouble() ?? 0));
+      if (mounted) setState(() { towers = towerRows.length; monthlyCollected = monthTotal; });
     } catch (_) {
       // Keep last successful router snapshot if an optional command is unavailable.
     } finally {
@@ -159,7 +166,7 @@ class _HomeState extends State<HomeScreen> {
                 () => Navigator.push(context, MaterialPageRoute(builder: (_) => PppoeScreen(client: widget.client)))),
               _actionTile('غرفة الأبراج', 'TOWERS', Icons.cell_tower_rounded, '$towers برج', NovaTheme.cyan,
                 () => Navigator.push(context, MaterialPageRoute(builder: (_) => TowersScreen(client: widget.client)))),
-              _actionTile('صندوق التحصيل', 'BILLING', Icons.account_balance_wallet_rounded, null, NovaTheme.light,
+              _actionTile('صندوق التحصيل', 'BILLING', Icons.account_balance_wallet_rounded, 'تحصيل ${monthlyCollected.toStringAsFixed(0)}', NovaTheme.light,
                 () => Navigator.push(context, MaterialPageRoute(builder: (_) => const PaymentsScreen()))),
               _actionTile('الهوتسبوت', 'HOTSPOT', Icons.wifi_tethering_rounded, '$hot متصل', NovaTheme.fresh,
                 () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('إدارة الهوتسبوت غير متاحة في هذه النسخة')))),
