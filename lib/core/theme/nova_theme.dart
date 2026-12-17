@@ -1,0 +1,5 @@
+import 'package:flutter/material.dart';
+class NovaTheme {
+ static const bg=Color(0xFF05070C), gold=Color(0xFFD4AF37), light=Color(0xFFF5DA82), darkGold=Color(0xFFA67F1B), online=Color(0xFF22C55E), offline=Color(0xFFEF4444), fresh=Color(0xFFFACC15), disabled=Color(0xFF64748B);
+ static ThemeData get dark=>ThemeData(brightness:Brightness.dark,scaffoldBackgroundColor:bg,colorScheme:const ColorScheme.dark(primary:gold,secondary:light,surface:Color(0xFF141B2B)),useMaterial3:true,appBarTheme:const AppBarTheme(backgroundColor:bg,foregroundColor:light),cardTheme:CardThemeData(color:const Color(0xFF141B2B),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(18),side:BorderSide(color:Colors.white24))),inputDecorationTheme:InputDecorationTheme(filled:true,fillColor:const Color(0xFF0B0F19),border:OutlineInputBorder(borderRadius:BorderRadius.circular(14))),elevatedButtonTheme:ElevatedButtonThemeData(style:ElevatedButton.styleFrom(backgroundColor:gold,foregroundColor:const Color(0xFF090C12),textStyle:const TextStyle(fontWeight:FontWeight.w800),padding:const EdgeInsets.all(16))));
+ }
