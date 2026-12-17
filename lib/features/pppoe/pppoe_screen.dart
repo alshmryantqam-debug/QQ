@@ -1305,13 +1305,24 @@ class _PppoeScreenState extends State<PppoeScreen> {
                 final ok = await _runOp(() async {
                   final api = MikroTikClient.instance;
                   if (sub.activeId.isNotEmpty) {
-                    await api.command('/ppp/active/remove', {'.id': sub.activeId});
+                    final active = await api.command('/ppp/active/remove', {'.id': sub.activeId});
+                    if (!active.ok) throw Exception(active.error);
                   }
                   if (sub.turbo != null && sub.turbo!.queueId.isNotEmpty) {
-                    await api.command('/queue/simple/remove', {'.id': sub.turbo!.queueId});
+                    final queue = await api.command('/queue/simple/remove', {'.id': sub.turbo!.queueId});
+                    if (!queue.ok) throw Exception(queue.error);
                   }
                   final r = await api.command('/ppp/secret/remove', {'.id': sub.secretId});
                   if (!r.ok) throw Exception(r.error);
+                  final verify = await api.command(
+                    '/ppp/secret/print',
+                    {'.proplist': 'name'},
+                    const Duration(seconds: 20),
+                  );
+                  if (!verify.ok) throw Exception(verify.error);
+                  if (verify.rows.any((row) => (row['name'] ?? '') == sub.username)) {
+                    throw Exception('ما زال الحساب ظاهراً في الراوتر بعد طلب الحذف');
+                  }
                   await NovaDb.instance.deleteMeta(sub.username);
                 });
                 if (ok && mounted) {
