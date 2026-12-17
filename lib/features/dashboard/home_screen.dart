@@ -430,18 +430,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Row(
-                                children: [
-                                  Icon(Icons.bolt_rounded, color: NovaColors.goldLight, size: 19),
-                                  SizedBox(width: 6),
-                                  Text(
-                                    'السحب الحي ونبض السيرفر',
-                                    style: TextStyle(color: NovaColors.goldLight, fontSize: 13.5, fontWeight: FontWeight.w900),
-                                  ),
-                                ],
+                              const Icon(Icons.bolt_rounded, color: NovaColors.goldLight, size: 19),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'السحب الحي ونبض السيرفر',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: NovaColors.goldLight, fontSize: 13.5, fontWeight: FontWeight.w900),
+                                ),
                               ),
+                              const SizedBox(width: 8),
                               NovaTag(
                                 text: 'حي كل 1ث',
                                 color: NovaColors.online,
@@ -741,7 +741,6 @@ class _NavTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
                 width: 44,
@@ -757,10 +756,16 @@ class _NavTile extends StatelessWidget {
                 ),
                 child: Icon(icon, color: NovaColors.goldLight, size: 23),
               ),
-              NovaTag(
-                text: badge,
-                color: badgeColor,
-                bgColor: badgeColor.withAlpha(32),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: NovaTag(
+                    text: badge,
+                    color: badgeColor,
+                    bgColor: badgeColor.withAlpha(32),
+                  ),
+                ),
               ),
             ],
           ),
