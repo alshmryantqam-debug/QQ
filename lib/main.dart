@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'package:flutter/services.dart';
 import 'core/theme/nova_theme.dart';
 import 'features/auth/login_screen.dart';
@@ -52,6 +53,7 @@ void main() {
   );
 
   runApp(const NovaIspApp());
+  unawaited(MethodChannel('nova/display').invokeMethod<double>('requestHighRefreshRate').catchError((_) => 0.0));
 }
 
 class NovaIspApp extends StatelessWidget {

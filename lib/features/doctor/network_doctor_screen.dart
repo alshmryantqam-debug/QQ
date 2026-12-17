@@ -1,0 +1,133 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../../core/mikrotik/mikrotik_client.dart';
+import '../../core/theme/nova_theme.dart';
+
+class NetworkDoctorScreen extends StatefulWidget{
+  const NetworkDoctorScreen({super.key});
+  @override State<NetworkDoctorScreen> createState()=>_NetworkDoctorScreenState();
+}
+class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
+  bool _busy=false,_stop=false;int _stage=0,_cpu=-1,_ports=0,_ppp=0,_ping=0;
+  final _titles=['موارد الراوتر','الواجهات والمنافذ','الكابلات والسرعة','العناوين والمسارات','DNS والإنترنت','خدمات DHCP','المشتركون والطوابير'];
+  final _states=List<String>.filled(7,'waiting');final List<_Finding> _findings=[];
+  int get _score= (100-_findings.where((x)=>x.level=='critical').length*25-_findings.where((x)=>x.level=='warning').length*10).clamp(0,100);
+  Future<ApiResult> _read(String p,[Map<String,String>? a,int sec=12])=>MikroTikClient.instance.command(p,a,Duration(seconds:sec));
+  void _add(String l,String t,String d){if(mounted)setState(()=>_findings.add(_Finding(l,t,d)));}
+  Future<void> _runStage(int i,Future<void> Function() fn)async{
+    if(_stop||!mounted)return;
+    setState((){_stage=i+1;_states[i]='running';});
+    try{await fn();if(mounted)setState(()=>_states[i]='done');}
+    catch(e){_add('warning',_titles[i],'تعذر إكمال الفحص: $e');if(mounted)setState(()=>_states[i]='warning');}
+  }
+  Future<void> _scan()async{
+    if(_busy)return;
+    setState((){_busy=true;_stop=false;_stage=0;_findings.clear();_cpu=-1;_ports=0;_ppp=0;_ping=0;for(var i=0;i<7;i++)_states[i]='waiting';});
+    await _runStage(0,()async{
+      final r=await _read('/system/resource/print'),id=await _read('/system/identity/print');if(!r.ok)throw r.error;
+      final x=r.rows.isEmpty?<String,String>{}:r.rows.first;_cpu=int.tryParse(x['cpu-load']??'')??-1;
+      if(_cpu>=85)_add('critical','ضغط CPU مرتفع','استخدام المعالج $_cpu%');
+      else _add('ok','موارد الراوتر','CPU: ${_cpu<0?'غير متاح':'$_cpu%'} • RAM الحرة: ${x['free-memory']??'غير متاحة'}');
+      if(id.ok&&id.rows.isNotEmpty)_add('info','هوية الراوتر',id.rows.first['name']??'تمت القراءة');
+    });
+    if(!_stop)await _runStage(1,()async{
+      final r=await _read('/interface/print',{'.proplist':'.id,name,type,running,disabled,mtu,mac-address'});if(!r.ok)throw r.error;
+      _ports=r.rows.length;final down=r.rows.where((x)=>x['disabled']!='true'&&x['running']!='true').length;
+      _add(down>0?'warning':'ok','الواجهات','عدد الواجهات: $_ports • غير العاملة: $down');
+    });
+    if(!_stop)await _runStage(2,()async{
+      final list=await _read('/interface/ethernet/print',{'.proplist':'.id,name,disabled'});
+      if(!list.ok){_add('info','فحص Ethernet غير متاح',list.error);return;}
+      final ports=list.rows.where((x)=>x['disabled']!='true').take(10);var bad=0;
+      for(final p in ports){if(_stop)break;final name=p['name']??'';if(name.isEmpty)continue;
+        final m=await _read('/interface/ethernet/monitor',{'numbers':name,'once':''},7);if(!m.ok)continue;
+        final x=m.rows.isEmpty?<String,String>{}:m.rows.first;
+        final status=(x['status']??'').toLowerCase(),rate=(x['rate']??'').toLowerCase();
+        if((status.isNotEmpty&&status!='link-ok')||rate.contains('10mbps')||x['full-duplex']=='false'){
+          bad++;_add('warning','ملاحظة على $name','${x['status']??'غير معروف'} • ${x['rate']??'سرعة غير معروفة'} • Full duplex: ${x['full-duplex']??'—'}');
+        }
+      }if(bad==0)_add('ok','منافذ Ethernet','لم تظهر علامات 10Mbps أو Half-Duplex في المنافذ المفحوصة.');
+    });
+    if(!_stop)await _runStage(3,()async{
+      final a=await _read('/ip/address/print',{'.proplist':'address,interface,disabled,invalid'});
+      final r=await _read('/ip/route/print',{'.proplist':'dst-address,gateway,immediate-gw,active,flags'});
+      if(!a.ok)throw a.error;if(!r.ok)throw r.error;
+      final route=r.rows.any((x)=>(x['dst-address']=='0.0.0.0/0'||x['dst-address']=='0.0.0.0')&&(x['active']=='true'||(x['flags']??'').contains('A')));
+      final valid=a.rows.where((x)=>x['disabled']!='true'&&x['invalid']!='true').length;
+      _add(route?'ok':'critical',route?'المسار الافتراضي نشط':'لا يوجد مسار افتراضي نشط','عناوين صالحة: $valid • مسارات: ${r.rows.length}');
+    });
+    if(!_stop)await _runStage(4,()async{
+      final d=await _read('/ip/dns/print'),p=await _read('/ping',{'address':'8.8.8.8','count':'3'},18);
+      if(d.ok&&d.rows.isNotEmpty){final dns=d.rows.first['servers']??'';_add(dns.trim().isEmpty?'warning':'ok','خوادم DNS',dns.isEmpty?'قائمة DNS فارغة':dns);}
+      else _add('info','قراءة DNS',d.error.isEmpty?'لا توجد بيانات DNS':d.error);
+      if(p.ok)_ping=p.rows.where((x)=>(x['time']??'').isNotEmpty&&(x['status']??'').isEmpty).length;
+      _add(_ping>0?'ok':'critical',_ping>0?'الإنترنت يستجيب':'لا يوجد رد من 8.8.8.8','الردود: $_ping من 3 • ${p.ok?'اكتمل الاختبار':p.error}');
+    });
+    if(!_stop)await _runStage(5,()async{
+      final s=await _read('/ip/dhcp-server/print',{'.proplist':'name,interface,disabled,invalid'});
+      if(!s.ok){_add('info','DHCP غير متاح',s.error);return;}
+      final n=s.rows.where((x)=>x['disabled']!='true'&&x['invalid']!='true').length;
+      final l=await _read('/ip/dhcp-server/lease/print',{'.proplist':'address,status,server'},12);
+      _add('info','خدمات DHCP','خوادم فعالة: $n • عقود مقروءة: ${l.ok?l.rows.length:'غير متاح'}');
+    });
+    if(!_stop)await _runStage(6,()async{
+      final a=await _read('/ppp/active/print',{'.proplist':'name,address,uptime,service'},18);
+      final q=await _read('/queue/simple/print',{'.proplist':'name,disabled,max-limit'},15);
+      if(a.ok)_ppp=a.rows.length;_add(a.ok?'ok':'info','مشتركو PPP',a.ok?'المتصلون الآن: $_ppp':a.error);
+      _add(q.ok?'info':'warning','Simple Queue',q.ok?'القواعد المقروءة: ${q.rows.length}':q.error);
+    });
+    if(mounted)setState((){_busy=false;if(_stop){for(var i=0;i<7;i++){if(_states[i]=='waiting'||_states[i]=='running')_states[i]='stopped';}}});
+  }
+  @override Widget build(BuildContext context){
+    final critical=_findings.where((x)=>x.level=='critical').length,warnings=_findings.where((x)=>x.level=='warning').length;
+    return Scaffold(backgroundColor:NovaColors.bg,appBar:AppBar(title:const Text('طبيب الشبكة',style:TextStyle(fontWeight:FontWeight.w900))),
+      body:NovaScaffoldBg(child:ListView(padding:const EdgeInsets.all(14),children:[
+        NovaCard(gradient:NovaColors.heroGradient,borderColor:NovaColors.borderGold,padding:const EdgeInsets.all(17),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            const Row(children:[Icon(Icons.health_and_safety,color:NovaColors.goldLight,size:27),SizedBox(width:9),
+              Text('فحص صحة الشبكة',style:TextStyle(color:NovaColors.goldLight,fontSize:17,fontWeight:FontWeight.w900))]),
+            const SizedBox(height:8),const Text('سبع مراحل قراءة وتحليل. لا يغيّر الفحص إعدادات الراوتر ولا ينفّذ حظراً أو إصلاحاً تلقائياً.',
+              style:TextStyle(color:NovaColors.muted,fontSize:12,height:1.5)),
+            const SizedBox(height:15),Row(children:[Expanded(child:Text(_busy?'المرحلة $_stage من 7':_findings.isEmpty?'جاهز للفحص':'اكتمل الفحص',
+              style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w800))),
+              Text('$_score / 100',style:const TextStyle(color:NovaColors.goldLight,fontSize:21,fontWeight:FontWeight.w900))]),
+            const SizedBox(height:8),ClipRRect(borderRadius:BorderRadius.circular(99),child:LinearProgressIndicator(
+              value:_busy?_stage/7:(_findings.isEmpty?0:1),minHeight:8,color:NovaColors.goldLight,backgroundColor:const Color(0x22FFFFFF))),
+            const SizedBox(height:14),Row(children:[Expanded(child:ElevatedButton.icon(onPressed:_busy?null:_scan,
+              icon:const Icon(Icons.radar),label:const Text('ابدأ الفحص'),style:ElevatedButton.styleFrom(backgroundColor:NovaColors.gold,
+                foregroundColor:const Color(0xFF090C12),padding:const EdgeInsets.symmetric(vertical:13)))),
+              if(_busy)Padding(padding:const EdgeInsets.only(left:8),child:OutlinedButton(onPressed:()=>setState(()=>_stop=true),child:const Text('إيقاف')))]),
+          ])),
+        const SizedBox(height:12),Row(children:[
+          _metric('CPU',_cpu<0?'—':'$_cpu%',NovaColors.sky),const SizedBox(width:8),
+          _metric('واجهات','$_ports',NovaColors.goldLight),const SizedBox(width:8),_metric('PPPoE','$_ppp',NovaColors.online)]),
+        const SizedBox(height:16),const Text('مراحل التشخيص',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900,fontSize:15)),
+        const SizedBox(height:8),
+        ...List.generate(7,(i){final st=_states[i],c=st=='done'?NovaColors.online:st=='warning'?NovaColors.gold:st=='running'?NovaColors.goldLight:NovaColors.muted;
+          return Padding(padding:const EdgeInsets.only(bottom:7),child:NovaCard(padding:const EdgeInsets.all(12),child:Row(children:[
+            Icon(st=='done'?Icons.check_circle:st=='warning'?Icons.warning_amber:Icons.circle_outlined,color:c),
+            const SizedBox(width:10),Expanded(child:Text(_titles[i],style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w800))),
+            if(st=='running')const SizedBox(width:17,height:17,child:CircularProgressIndicator(strokeWidth:2,color:NovaColors.goldLight)),
+          ])));}),
+        if(_findings.isNotEmpty)...[
+          const SizedBox(height:12),Row(children:[const Expanded(child:Text('نتائج الطبيب',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900,fontSize:15))),
+            Text('$critical حرج • $warnings تحذير',style:const TextStyle(color:NovaColors.muted,fontSize:11))]),const SizedBox(height:8),
+          ..._findings.map((f)=>Padding(padding:const EdgeInsets.only(bottom:7),child:NovaCard(padding:const EdgeInsets.all(12),
+            child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              Icon(f.level=='critical'?Icons.error:f.level=='warning'?Icons.warning_amber:f.level=='ok'?Icons.check_circle:Icons.info_outline,
+                color:f.level=='critical'?NovaColors.offline:f.level=='warning'?NovaColors.gold:f.level=='ok'?NovaColors.online:NovaColors.sky),
+              const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                Text(f.title,style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w900)),
+                const SizedBox(height:3),Text(f.detail,style:const TextStyle(color:NovaColors.muted,fontSize:12,height:1.4)),
+              ])),
+            ])))),
+          TextButton.icon(onPressed:(){Clipboard.setData(ClipboardData(text:_findings.map((x)=>'[${x.level}] ${x.title}\n${x.detail}').join('\n\n'));
+            showNovaToast(context,'تم نسخ تقرير الطبيب');},icon:const Icon(Icons.copy),label:const Text('نسخ التقرير')),
+        ],
+      ])));
+  }
+  Widget _metric(String t,String v,Color c)=>Expanded(child:NovaCard(padding:const EdgeInsets.all(10),
+    child:Column(children:[Text(v,style:TextStyle(color:c,fontSize:19,fontWeight:FontWeight.w900)),
+      Text(t,style:const TextStyle(color:NovaColors.muted,fontSize:10))])));
+}
+class _Finding{final String level,title,detail;const _Finding(this.level,this.title,this.detail);}

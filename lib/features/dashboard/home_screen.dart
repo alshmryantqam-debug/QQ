@@ -10,6 +10,8 @@ import '../billing/billing_screen.dart';
 import '../hotspot/hotspot_screen.dart';
 import '../pppoe/pppoe_screen.dart';
 import '../towers/towers_screen.dart';
+import '../broadcast/broadcast_devices_screen.dart';
+import '../doctor/network_doctor_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final RouterProfile routerProfile;
@@ -628,6 +630,29 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(child: _NavTile(
+                          title: 'أجهزة البث والصحون',
+                          subtitle: 'اكتشاف • موديلات • مفضلة',
+                          badge: 'اكتشاف حي',
+                          badgeColor: NovaColors.sky,
+                          icon: Icons.settings_input_antenna_rounded,
+                          onTap: () => _openRoute(const BroadcastDevicesScreen()),
+                        )),
+                        const SizedBox(width: 10),
+                        Expanded(child: _NavTile(
+                          title: 'طبيب الشبكة',
+                          subtitle: '7 مراحل تشخيص آمن',
+                          badge: 'تشخيص ذكي',
+                          badgeColor: NovaColors.online,
+                          icon: Icons.health_and_safety_rounded,
+                          onTap: () => _openRoute(const NetworkDoctorScreen()),
+                        )),
+                      ],
+
                     ),
                   ],
                 ),

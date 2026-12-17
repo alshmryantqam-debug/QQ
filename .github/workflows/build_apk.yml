@@ -31,6 +31,51 @@ jobs:
           rm -rf android
           cp -r /tmp/nova_skel/android ./android
 
+      - name: Request highest supported Android display refresh rate
+        run: |
+          python3 - << 'PY'
+          from pathlib import Path
+          import re
+          files = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
+          if not files:
+              raise SystemExit("Generated MainActivity.kt was not found")
+          target = files[0]
+          old = target.read_text(encoding="utf-8")
+          match = re.search(r"^package\s+([A-Za-z0-9_.]+)", old, re.M)
+          if not match:
+              raise SystemExit("Could not resolve generated Kotlin package")
+          package = match.group(1)
+          source = f"""package {package}
+
+          import android.os.Build
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {{
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nova/display")
+                      .setMethodCallHandler {{ call, result ->
+                          if (call.method != "requestHighRefreshRate") result.notImplemented()
+                          else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                              val best = windowManager.defaultDisplay.supportedModes.maxByOrNull {{ it.refreshRate }}
+                              if (best == null) result.success(0.0)
+                              else {{
+                                  val params = window.attributes
+                                  params.preferredDisplayModeId = best.modeId
+                                  window.attributes = params
+                                  result.success(best.refreshRate.toDouble())
+                              }}
+                          }} else result.success(0.0)
+                      }}
+              }}
+          }}
+          """
+          target.write_text(source, encoding="utf-8")
+          print("High refresh bridge installed:", target)
+          PY
+
       - name: Patch AndroidManifest and Gradle safely
         run: |
           python3 - << 'PY'
