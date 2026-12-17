@@ -135,7 +135,7 @@ class _LoginState extends State<LoginScreen> {
             ],
           ]),
         ),
-      )))),
+      ))),
     ),
   );
 }
