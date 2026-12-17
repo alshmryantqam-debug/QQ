@@ -22,7 +22,8 @@ class MikrotikClient {
     _socket = await Socket.connect(host, port, timeout: const Duration(seconds: 8));
     _sub = _socket!.listen(_receive, onError: (Object _) => _drop(), onDone: _drop, cancelOnError: true);
     final response = await _exchange(['/login', '=name=$username', '=password=$password'], const Duration(seconds: 8));
-    final challenge = response.expand((p) => p).where((w) => w.startsWith('=ret=')).firstOrNull;
+    final challenges = response.expand((p) => p).where((w) => w.startsWith('=ret=')).toList();
+    final challenge = challenges.isEmpty ? null : challenges.first;
     if (challenge != null) {
       final digest = md5.convert([0, ...utf8.encode(password), ..._decodeHex(challenge.substring(5))]).toString();
       final legacy = await _exchange(['/login', '=name=$username', '=response=00$digest'], const Duration(seconds: 8));
