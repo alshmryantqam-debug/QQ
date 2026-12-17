@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
@@ -25,7 +24,7 @@ class _HomeState extends State<HomeScreen> {
   String? temperature, voltage;
   int cpu = 0, ram = 0, ppp = 0, hot = 0, total = 0, wan = 0, towers = 0;
   double downloadMbps = 0, uploadMbps = 0;
-  final List<double> history = List<double>.filled(25, 0);
+  final List<double> history = List<double>.filled(25, 0, growable: true);
   List<String> trafficInterfaces = [];
 
   @override
@@ -37,7 +36,7 @@ class _HomeState extends State<HomeScreen> {
   }
 
   static double _number(String? value) =>
-      double.tryParse((value ?? '').replaceAll(RegExp(r'[^0-9.\\-]'), '')) ?? 0;
+      double.tryParse((value ?? '').replaceAll(RegExp(r'[^0-9.-]'), '')) ?? 0;
 
   Future<void> _refresh() async {
     if (busy) return;
@@ -61,6 +60,8 @@ class _HomeState extends State<HomeScreen> {
         .map((r) => r['interface'] ?? '').where((s) => s.isNotEmpty).toList();
       final pppoeInterfaces = (await widget.client.command('/interface/print')).rows
         .map((r) => r['name'] ?? '').where((s) => s.startsWith('<pppoe-')).toList();
+      final temperatures = health.entries.where((e) => e.key.toLowerCase().contains('temperature')).map((e) => e.value).toList();
+      final voltages = health.entries.where((e) => e.key.toLowerCase().contains('voltage')).map((e) => e.value).toList();
       if (!mounted) return;
       setState(() {
         if (results[0].rows.isNotEmpty) identity = results[0].rows.first['name'] ?? identity;
@@ -73,10 +74,8 @@ class _HomeState extends State<HomeScreen> {
         total = results[4].rows.length;
         wan = results[5].rows.where((r) => r['running'] == 'true').length;
         trafficInterfaces = wanMembers.isNotEmpty ? wanMembers : pppoeInterfaces;
-        temperature = health.entries.where((e) => e.key.toLowerCase().contains('temperature'))
-          .map((e) => e.value).firstOrNull;
-        voltage = health.entries.where((e) => e.key.toLowerCase().contains('voltage'))
-          .map((e) => e.value).firstOrNull;
+        temperature = temperatures.isEmpty ? null : temperatures.first;
+        voltage = voltages.isEmpty ? null : voltages.first;
       });
       final towerRows = await NovaDb.instance.towers();
       if (mounted) setState(() => towers = towerRows.length);
