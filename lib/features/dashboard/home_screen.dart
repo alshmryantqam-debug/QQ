@@ -215,11 +215,35 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted || _paused) return;
 
       _pingTick++;
-      if (_pingTick % 5 == 0) { try { final ping=await api.command('/ping',{'address':'8.8.8.8','count':'1'},const Duration(seconds:5));
-        if(mounted&&ping.ok&&ping.rows.isNotEmpty){final row=ping.rows.first;final m=RegExp(r'([0-9.]+)\s*(ms|us|s)?').firstMatch(row['time']??'');
-          if(m!=null&&(row['status']??'').isEmpty){var v=double.tryParse(m.group(1)!)??0;if(m.group(2)=='us')v/=1000;if(m.group(2)=='s')v*=1000;setState((){_pingText=v.toStringAsFixed(0);_pingState=v<60?'ممتاز':'متصل';});}
-          else{setState((){_pingText='—';_pingState='لا يوجد رد';});}}
-      }catch(_){} }
+      if (_pingTick % 5 == 0) {
+        try {
+          final ping = await api.command(
+            '/ping',
+            {'address': '8.8.8.8', 'count': '1'},
+            const Duration(seconds: 5),
+          );
+          if (mounted && ping.ok && ping.rows.isNotEmpty) {
+            final row = ping.rows.first;
+            final match = RegExp(r'([0-9.]+)\\s*(ms|us|s)?').firstMatch(row['time'] ?? '');
+            if (match != null && (row['status'] ?? '').isEmpty) {
+              var value = double.tryParse(match.group(1)!) ?? 0;
+              if (match.group(2) == 'us') value /= 1000;
+              if (match.group(2) == 's') value *= 1000;
+              setState(() {
+                _pingText = value.toStringAsFixed(0);
+                _pingState = value < 60 ? 'ممتاز' : 'متصل';
+              });
+            } else {
+              setState(() {
+                _pingText = '—';
+                _pingState = 'لا يوجد رد';
+              });
+            }
+          }
+        } catch (_) {
+          // Keep the dashboard polling loop alive if ping is unsupported.
+        }
+      }
       if (ifRes.ok) {
         final now = DateTime.now();
         final dt = _prevSnapAt != null
