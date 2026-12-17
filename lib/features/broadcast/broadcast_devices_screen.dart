@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -19,8 +20,20 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen>{
   String _error='';
   int _limit=80;
   String get _scope=>MikroTikClient.instance.currentHost.isEmpty?'default':MikroTikClient.instance.currentHost;
-  String get _favKey=>'nova_broadcast_favorites_${_scope}';
-  @override void initState(){super.initState();_loadFavorites();_load();}
+  String get _favKey=>'nova_broadcast_favorites_$_scope';
+  String get _historyKey=>'nova_broadcast_devices_$_scope';
+  @override void initState(){super.initState();_initialize();}
+  Future<void> _initialize() async { await _loadFavorites(); await _loadHistory(); await _load(); }
+  Future<void> _loadHistory() async {
+    final p=await SharedPreferences.getInstance();
+    final raw=p.getString(_historyKey);
+    if(raw==null||raw.isEmpty)return;
+    try {
+      final data=jsonDecode(raw) as List<dynamic>;
+      final cached=data.whereType<Map>().map((x)=>Map<String,String>.from(x.map((k,v)=>MapEntry(k.toString(),v.toString())))).toList();
+      if(mounted)setState(()=>_rows=cached);
+    } catch (_) {}
+  }
   @override void dispose(){_search.dispose();super.dispose();}
   Future<void> _loadFavorites()async{
     final p=await SharedPreferences.getInstance();
@@ -56,18 +69,35 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen>{
     return mac.isNotEmpty?mac:'${r['identity']??''}|${r['interface']??''}';
   }
   Future<void> _load()async{
-    if(_busy)return;setState(()=>{_busy=true,_error=''});
+    if(_busy)return;
+    setState((){_busy=true;_error='';});
     try{
       final res=await MikroTikClient.instance.command('/ip/neighbor/print',{
         '.proplist':'identity,address,address4,mac-address,interface,board,platform,version,interface-name,age'
       },const Duration(seconds:25));
       if(!res.ok)throw Exception(res.error);
+      final previous={for(final r in _rows)(r['_key']??_key(r)):r};
+      final now=DateTime.now().millisecondsSinceEpoch.toString();
+      final seen=<String>{};
       final rows=res.rows.map((source){
         final r=Map<String,String>.from(source);
         r['identity']=(r['identity']??'').trim().isEmpty?'جهاز غير مسمّى':r['identity']!.trim();
-        r['_ip']=_ip(r);r['_model']=_model(r);r['_key']=_key(r);return r;
-      }).toList()..sort((a,b)=>(a['interface']??'').compareTo(b['interface']??''));
-      if(mounted)setState(()=>{_rows=rows,_limit=80});
+        r['_ip']=_ip(r);r['_model']=_model(r);r['_key']=_key(r);
+        final key=r['_key']!;final old=previous[key]??{};
+        seen.add(key);r['_active']='true';r['_firstSeen']=old['_firstSeen']??now;r['_lastSeen']=now;
+        return r;
+      }).toList();
+      for(final entry in previous.entries){
+        if(seen.contains(entry.key))continue;
+        final old=Map<String,String>.from(entry.value);old['_active']='false';rows.add(old);
+      }
+      rows.sort((a,b){
+        final active=(b['_active']=='true'?1:0).compareTo(a['_active']=='true'?1:0);
+        return active!=0?active:(a['interface']??'').compareTo(b['interface']??'');
+      });
+      final prefs=await SharedPreferences.getInstance();
+      await prefs.setString(_historyKey,jsonEncode(rows));
+      if(mounted)setState((){_rows=rows;_limit=80;});
     }catch(e){if(mounted)setState(()=>_error=e.toString().replaceFirst('Exception: ',''));}
     finally{if(mounted)setState(()=>_busy=false);}
   }
@@ -81,7 +111,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen>{
     }).toList();
   }
   void _toggle(Map<String,String> r){
-    final k=r['_key']??'';setState(()=>{if(!_favorites.add(k))_favorites.remove(k)});_saveFavorites();
+    final k=r['_key']??'';setState((){if(!_favorites.add(k)){_favorites.remove(k);}});_saveFavorites();
   }
   Future<void> _ping(Map<String,String> r)async{
     final ip=r['_ip']??'',k=r['_key']??'';
@@ -105,6 +135,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen>{
       if(!ok&&mounted)showNovaToast(context,'تعذر فتح صفحة الجهاز');
     }catch(_){if(mounted)showNovaToast(context,'تعذر فتح صفحة الجهاز');}
   }
+  String _ago(String raw){final t=int.tryParse(raw)??0;if(t<=0)return 'وقت غير معروف';final m=DateTime.now().difference(DateTime.fromMillisecondsSinceEpoch(t)).inMinutes;if(m<1)return 'منذ لحظات';if(m<60)return 'منذ $m دقيقة';if(m<1440)return 'منذ ${m~/60} ساعة';return 'منذ ${m~/1440} يوم';}
   void _details(Map<String,String> r){
     final k=r['_key']??'';
     showModalBottomSheet<void>(context:context,isScrollControlled:true,backgroundColor:const Color(0xFF0D111B),
@@ -114,7 +145,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen>{
           Text(r['identity']??'جهاز بث',style:const TextStyle(color:NovaColors.goldLight,fontSize:18,fontWeight:FontWeight.w900)),
           const SizedBox(height:10),
           _spec('الموديل',r['_model']??'—'),_spec('IP',r['_ip']??'—'),_spec('MAC',r['mac-address']??'—'),
-          _spec('الواجهة',r['interface']??'—'),_spec('اللوحة',r['board']??'—'),_spec('الإصدار',r['version']??'—'),_spec('آخر ظهور',r['age']??'—'),
+          _spec('الواجهة',r['interface']??'—'),_spec('اللوحة',r['board']??'—'),_spec('الإصدار',r['version']??'—'),_spec('الحالة',r['_active']=='true'?'نشط الآن':'نائم • ${_ago(r['_lastSeen']??'')}'),_spec('آخر ظهور',r['age']??'—'),
           if((_pings[k]??'').isNotEmpty)Text(_pings[k]!,style:const TextStyle(color:NovaColors.sky)),
           Wrap(spacing:8,runSpacing:8,children:[
             _action('فحص الاستجابة',Icons.speed,()async{await _ping(r);if(ctx.mounted)setSheet((){});}),
@@ -142,6 +173,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen>{
         Text(r['identity']??'جهاز غير مسمّى',maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w900)),
         Text('${r['_model']} • ${r['interface']??'—'}',style:const TextStyle(color:NovaColors.muted,fontSize:11)),
         Text((r['_ip']??'').isEmpty?'بدون IP':r['_ip']!,textDirection:TextDirection.ltr,style:const TextStyle(color:NovaColors.sky,fontWeight:FontWeight.w800)),
+        Text(r['_active']=='true'?'● نشط الآن':'○ نائم • ${_ago(r['_lastSeen']??'')}',style:TextStyle(color:r['_active']=='true'?NovaColors.online:NovaColors.muted,fontSize:10,fontWeight:FontWeight.w800)),
         if((_pings[k]??'').isNotEmpty)Text(_pings[k]!,style:const TextStyle(color:NovaColors.goldLight,fontSize:10)),
       ])),
       IconButton(onPressed:()=>_toggle(r),icon:Icon(fav?Icons.star:Icons.star_border,color:fav?NovaColors.goldLight:NovaColors.muted)),
