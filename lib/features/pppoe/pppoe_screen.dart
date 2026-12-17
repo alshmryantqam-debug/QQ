@@ -776,7 +776,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     'NOVA — إيصال دفع',
                     'المشترك: ${payment.fullName}',
                     'الحساب: ${payment.username}',
-                    'المبلغ: ${payment.amount.toStringAsFixed(payment.amount % 1 == 0 ? 0 : 2)} \
+                    'المبلغ: ${payment.amount.toStringAsFixed(payment.amount % 1 == 0 ? 0 : 2)} \$',
                     if (payment.days > 0) 'التمديد: ${payment.days} يوم',
                     if (payment.newExpiry.isNotEmpty) 'الانتهاء: ${payment.newExpiry}',
                     'العملية: ${payment.kind == 'renew' ? 'دفع وتمديد' : 'تسجيل دفع'}',
@@ -784,7 +784,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   ].join('\n');
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('${payment.amount.toStringAsFixed(payment.amount % 1 == 0 ? 0 : 2)} \ style: const TextStyle(color: NovaColors.online, fontWeight: FontWeight.w900)),
+                    title: Text('${payment.amount.toStringAsFixed(payment.amount % 1 == 0 ? 0 : 2)} \$', style: const TextStyle(color: NovaColors.online, fontWeight: FontWeight.w900)),
                     subtitle: Text('${payment.createdAt} • ${payment.days > 0 ? '+${payment.days} يوم' : 'دفع فقط'}', style: const TextStyle(color: NovaColors.muted, fontSize: 11)),
                     trailing: Wrap(spacing: 2, children: [
                       IconButton(tooltip: 'نسخ الإيصال', icon: const Icon(Icons.copy_rounded, color: NovaColors.goldLight, size: 19), onPressed: () async { await copyToClipboard(receipt); if (ctx.mounted) showNovaToast(ctx, 'تم نسخ الإيصال'); }),
