@@ -5,9 +5,9 @@ class NovaColors {
   static const Color bg = Color(0xFF05070C);
   static const Color bgDeep = Color(0xFF030509);
   static const Color surface = Color(0xFF0D111B);
-  static const Color surface2 = Color(0xFF141C2E);
+  static const Color surface2 = Color(0xFF121826);
   static const Color surfaceInput = Color(0xFF080C15);
-  static const Color border = Color(0x1FFFFFFF);
+  static const Color border = Color(0x12FFFFFF);
   static const Color borderStrong = Color(0x33FFFFFF);
   static const Color borderGold = Color(0x66D4AF37);
 
@@ -16,7 +16,7 @@ class NovaColors {
   static const Color muted = Color(0xFF94A3B8);
   static const Color dim = Color(0xFF64748B);
 
-  static const Color goldLight = Color(0xFFF5DA82);
+  static const Color goldLight = Color(0xFFF3D677);
   static const Color gold = Color(0xFFD4AF37);
   static const Color goldDark = Color(0xFFA67F1B);
   static const Color goldBg = Color(0x24D4AF37);
@@ -57,13 +57,13 @@ class NovaColors {
   static const LinearGradient cardGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF151E31), Color(0xFF0B0F1A)],
+    colors: [Color(0xFF121826), Color(0xFF0D111B)],
   );
 
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF1B2336), Color(0xFF0C101B), Color(0xFF14110B)],
+    colors: [Color(0xFF1A2233), Color(0xFF0D111B), Color(0xFF14110B)],
   );
 }
 
@@ -88,6 +88,60 @@ class NovaTheme {
       splashColor: Color(0x22D4AF37),
       highlightColor: Color(0x14D4AF37),
       dividerColor: NovaColors.border,
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Colors.transparent,
+        foregroundColor: NovaColors.text,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: NovaColors.text,
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+        backgroundColor: Color(0xF205070C),
+        selectedItemColor: NovaColors.goldLight,
+        unselectedItemColor: NovaColors.muted,
+        selectedLabelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
+        unselectedLabelStyle: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
+        type: BottomNavigationBarType.fixed,
+        elevation: 0,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: const Color(0xF205070C),
+        indicatorColor: NovaColors.goldBg,
+        elevation: 0,
+        height: 66,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          color: states.contains(WidgetState.selected) ? NovaColors.goldLight : NovaColors.muted,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        )),
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: states.contains(WidgetState.selected) ? NovaColors.goldLight : NovaColors.muted,
+        )),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: NovaColors.surface,
+        modalBackgroundColor: NovaColors.surface,
+        surfaceTintColor: Colors.transparent,
+        showDragHandle: true,
+        dragHandleColor: NovaColors.dim,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: NovaColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        titleTextStyle: const TextStyle(color: NovaColors.text, fontSize: 18, fontWeight: FontWeight.w900),
+        contentTextStyle: const TextStyle(color: NovaColors.textSub, fontSize: 14),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: NovaColors.goldLight,
+        linearTrackColor: Color(0x24D4AF37),
+        circularTrackColor: Color(0x24D4AF37),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: NovaColors.surfaceInput,
@@ -130,7 +184,7 @@ class NovaScaffoldBg extends StatelessWidget {
           center: Alignment(0, -1.1),
           radius: 1.05,
           colors: [
-            Color(0x28D4AF37),
+            Color(0x1AD4AF37),
             Color(0x0A1E293B),
             NovaColors.bg,
           ],
@@ -205,9 +259,9 @@ class NovaCard extends StatelessWidget {
         border: Border.all(color: borderColor ?? NovaColors.border, width: 1),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x40000000),
-            blurRadius: 14,
-            offset: Offset(0, 6),
+            color: Color(0x66000000),
+            blurRadius: 20,
+            offset: Offset(0, 8),
           ),
         ],
       ),
