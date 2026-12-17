@@ -53,29 +53,21 @@ jobs:
           if perm_block:
               m = m.replace('<application', perm_block + '\n    <application', 1)
 
-          queries_block = '''    <queries>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="http" />
-        </intent>
-    </queries>'''
+          intents = (
+              '        <intent>\n'
+              '            <action android:name="android.intent.action.VIEW" />\n'
+              '            <data android:scheme="https" />\n'
+              '        </intent>\n'
+              '        <intent>\n'
+              '            <action android:name="android.intent.action.VIEW" />\n'
+              '            <data android:scheme="http" />\n'
+              '        </intent>\n'
+          )
           if '<queries>' in m:
               if 'android:scheme="http"' not in m:
-                  m = m.replace('</queries>', '''        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="https" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="http" />
-        </intent>
-    </queries>''', 1)
+                  m = m.replace('</queries>', intents + '    </queries>', 1)
           else:
-              m = m.replace('</manifest>', queries_block + '\n</manifest>', 1)
+              m = m.replace('</manifest>', '    <queries>\n' + intents + '    </queries>\n</manifest>', 1)
 
           with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(m)
