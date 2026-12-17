@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nova_isp/core/storage/router_store.dart';
 import 'package:nova_isp/core/theme/nova_theme.dart';
 import 'package:nova_isp/core/utils/router_parsers.dart';
@@ -16,7 +17,20 @@ Widget _wrap(Widget home) => MaterialApp(
       home: home,
     );
 
+void _setPhoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1080, 2340);
+  tester.view.devicePixelRatio = 2.5;
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+  });
+}
+
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('Router parsers handle MikroTik script tails and v7 ping units', () {
     final c = parseRouterComment('زهير 10\$ 2026-06-15;0;19:34:01 #tower=موحسن');
     expect(c.fullName, 'زهير');
@@ -33,34 +47,46 @@ void main() {
     expect(parsePingMs('14ms')!, closeTo(14.0, 0.01));
   });
 
-  testWidgets('All primary screens render cleanly with zero layout errors', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2340);
-    tester.view.devicePixelRatio = 2.5;
-    addTearDown(tester.view.resetPhysicalSize);
-
+  testWidgets('LoginScreen renders cleanly', (tester) async {
+    _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const LoginScreen(autoConnect: false)));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
 
+  testWidgets('HomeScreen renders cleanly', (tester) async {
+    _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const HomeScreen(
       routerProfile: RouterProfile(id: '1', label: 'CCR2116', host: '10.0.0.1', username: 'admin', password: ''),
       enableLivePolling: false,
     )));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
 
+  testWidgets('PppoeScreen renders cleanly', (tester) async {
+    _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const PppoeScreen(enableLivePolling: false)));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
 
+  testWidgets('TowersScreen renders cleanly', (tester) async {
+    _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const TowersScreen(autoLoad: false)));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
 
+  testWidgets('BillingScreen renders cleanly', (tester) async {
+    _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const BillingScreen(autoLoad: false)));
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
 
+  testWidgets('HotspotScreen renders cleanly', (tester) async {
+    _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const HotspotScreen(autoLoad: false)));
     await tester.pump();
     expect(tester.takeException(), isNull);
