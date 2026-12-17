@@ -298,22 +298,32 @@ class NovaGoldButton extends StatelessWidget {
                         valueColor: AlwaysStoppedAnimation<Color>(textColor),
                       ),
                     )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (icon != null) ...[
-                          Icon(icon, size: 19, color: textColor),
-                          const SizedBox(width: 8),
-                        ],
-                        Text(
-                          label,
-                          style: TextStyle(
-                            color: textColor,
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ],
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: LayoutBuilder(
+                        builder: (_, constraints) {
+                          final txt = Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: textColor,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          );
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (icon != null) ...[
+                                Icon(icon, size: 19, color: textColor),
+                                const SizedBox(width: 8),
+                              ],
+                              if (constraints.hasBoundedWidth) Flexible(child: txt) else txt,
+                            ],
+                          );
+                        },
+                      ),
                     ),
             ),
           ),
@@ -357,22 +367,32 @@ class NovaGhostButton extends StatelessWidget {
           onTap: onPressed,
           borderRadius: BorderRadius.circular(14),
           child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 18, color: fg),
-                  const SizedBox(width: 7),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  final txt = Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  );
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 18, color: fg),
+                        const SizedBox(width: 7),
+                      ],
+                      if (constraints.hasBoundedWidth) Flexible(child: txt) else txt,
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -454,23 +474,32 @@ class NovaTag extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withAlpha(80), width: 0.9),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12.5, color: color),
-            const SizedBox(width: 4),
-          ],
-          ltr
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final Widget txt = ltr
               ? LtrText(
                   text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800),
                 )
               : Text(
                   text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800),
-                ),
-        ],
+                );
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12.5, color: color),
+                const SizedBox(width: 4),
+              ],
+              if (constraints.hasBoundedWidth) Flexible(child: txt) else txt,
+            ],
+          );
+        },
       ),
     );
   }
