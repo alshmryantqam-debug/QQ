@@ -439,23 +439,91 @@ class _HomeScreenState extends State<HomeScreen> {
                 child:const Text('درع الطبقة الثانية',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900,fontSize:13))),
             )),
             const SizedBox(height:20),
-            const Text('أقسام التحكم الرئيسية',style:TextStyle(color:NovaColors.goldLight,fontSize:14,fontWeight:FontWeight.w900)),
-            const SizedBox(height:10),
-            Row(children:[
-              Expanded(child:_NavTile(title:'البرودباند',subtitle:'PPPoE والتحصيل',badge:'$_pppActive متصل',badgeColor:NovaColors.online,icon:Icons.people_alt_rounded,onTap:()=>_openRoute(const PppoeScreen()))),
-              const SizedBox(width:10),Expanded(child:_NavTile(title:'الهوتسبوت',subtitle:'الكروت والبطاقات',badge:'$_hsActive نشط',badgeColor:NovaColors.sky,icon:Icons.wifi_tethering_rounded,onTap:()=>_openRoute(const HotspotScreen()))),
-            ]),
-            const SizedBox(height:10),Row(children:[
-              Expanded(child:_NavTile(title:'غرفة الأبراج',subtitle:'الأبراج والربط الجماعي',badge:'$_towersCount برج',badgeColor:NovaColors.goldLight,icon:Icons.cell_tower_rounded,onTap:()=>_openRoute(const TowersScreen()))),
-              const SizedBox(width:10),Expanded(child:_NavTile(title:'صندوق التحصيل',subtitle:'إيرادات الشهر',badge:_monthIncome.toStringAsFixed(_monthIncome%1==0?0:1)+'\$',badgeColor:NovaColors.online,icon:Icons.account_balance_wallet_rounded,onTap:()=>_openRoute(const BillingScreen()))),
-            ]),
-            const SizedBox(height:10),Row(children:[
-              Expanded(child:_NavTile(title:'أجهزة البث والصحون',subtitle:'اكتشاف • موديلات • مفضلة',badge:'اكتشاف حي',badgeColor:NovaColors.sky,icon:Icons.settings_input_antenna_rounded,onTap:()=>_openRoute(const BroadcastDevicesScreen()))),
-              const SizedBox(width:10),Expanded(child:_NavTile(title:'طبيب الشبكة',subtitle:'7 مراحل تشخيص آمن',badge:'تشخيص ذكي',badgeColor:NovaColors.online,icon:Icons.health_and_safety_rounded,onTap:()=>_openRoute(const NetworkDoctorScreen()))),
+            const Text('خدمات Nova الرئيسية',style:TextStyle(color:NovaColors.goldLight,fontSize:16,fontWeight:FontWeight.w900)),
+            const SizedBox(height:5),
+            const Text('كل أزرار Nova الأصلية — نفعّل الوحدات بالتتابع',style:TextStyle(color:NovaColors.muted,fontSize:11,fontWeight:FontWeight.w600)),
+            const SizedBox(height:12),
+            Wrap(spacing:10,runSpacing:10,children:[
+              _novaServiceTile('الأكتف','الجلسات النشطة',Icons.people_alt_rounded,'act',NovaColors.online),
+              _novaServiceTile('البرودباند','إدارة مشتركي PPPoE',Icons.router_rounded,'ppp',NovaColors.goldLight),
+              _novaServiceTile('يوزر منجر','إدارة User Manager',Icons.manage_accounts_rounded,'um',NovaColors.sky),
+              _novaServiceTile('هوتسبوت','الكروت والبطاقات',Icons.wifi_tethering_rounded,'hot',NovaColors.online),
+              _novaServiceTile('الإضافات و CLI','أدوات وأوامر الراوتر',Icons.terminal_rounded,'tools',NovaColors.goldLight),
+              _novaServiceTile('نسخة ومزامنة DB','النسخ الاحتياطي والمزامنة',Icons.storage_rounded,'bk',NovaColors.sky),
+              _novaServiceTile('المبيعات والمعتمدين','المبيعات وحسابات المعتمدين',Icons.query_stats_rounded,'sales',NovaColors.online),
+              _novaServiceTile('الإشعارات والأمان','التنبيهات والحماية',Icons.notifications_active_rounded,'notif',NovaColors.goldLight),
+              _novaServiceTile('الأبراج SNMP','مراقبة الأبراج',Icons.cell_tower_rounded,'nb',NovaColors.sky),
+              _novaServiceTile('واتساب وشام كاش','التواصل والتحصيل',Icons.chat_rounded,'wa',NovaColors.online),
+              _novaServiceTile('رادار الأعطال','تشخيص الشبكة',Icons.radar_rounded,'radar',NovaColors.offline),
+              _novaServiceTile('المحرك الذاتي 24/7','المراقبة والأتمتة',Icons.memory_rounded,'auto',NovaColors.goldLight),
+              _novaServiceTile('محلّل حوالات شام كاش','تحليل رسالة الحوالة',Icons.receipt_long_rounded,'payParse',NovaColors.online),
+              _novaServiceTile('الواجهات و Multi-WAN / PCC','إدارة WAN وتوزيع الأحمال',Icons.account_tree_rounded,'wan',NovaColors.sky),
             ]),
           ])))))),
     );
   }
+  void _openNovaService(String key) {
+    switch (key) {
+      case 'act':
+      case 'ppp':
+        _openRoute(const PppoeScreen());
+        break;
+      case 'hot':
+        _openRoute(const HotspotScreen());
+        break;
+      case 'sales':
+        _openRoute(const BillingScreen());
+        break;
+      case 'nb':
+        _openRoute(const TowersScreen());
+        break;
+      case 'radar':
+        _openRoute(const NetworkDoctorScreen());
+        break;
+      case 'notif':
+        _showAlerts();
+        break;
+      default:
+        showNovaToast(context, 'هذه الوحدة ظاهرة وجاهزة للربط — سنفعّلها في المرحلة التالية');
+    }
+  }
+
+  Widget _novaServiceTile(String title, String subtitle, IconData icon, String key, Color accent) {
+    final width = (MediaQuery.of(context).size.width - 38) / 2;
+    return SizedBox(
+      width: width,
+      child: NovaCard(
+        onTap: () => _openNovaService(key),
+        padding: const EdgeInsets.all(13),
+        radius: 18,
+        borderColor: NovaColors.borderStrong,
+        child: Row(children: [
+          Container(
+            width: 43, height: 43,
+            decoration: BoxDecoration(
+              color: accent.withAlpha(22),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: accent.withAlpha(90)),
+            ),
+            child: Icon(icon, color: accent, size: 23),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: NovaColors.text, fontSize: 12, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 4),
+              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: NovaColors.muted, fontSize: 9, fontWeight: FontWeight.w600)),
+            ],
+          )),
+          const Icon(Icons.chevron_left_rounded, color: NovaColors.goldLight, size: 18),
+        ]),
+      ),
+    );
+  }
+
   Widget _topAction(IconData i,String tip,VoidCallback f)=>Tooltip(message:tip,child:InkWell(onTap:f,borderRadius:BorderRadius.circular(15),
     child:Container(width:42,height:42,decoration:BoxDecoration(color:const Color(0xFF0D111B),borderRadius:BorderRadius.circular(15),border:Border.all(color:NovaColors.borderGold)),
       child:Icon(i,color:NovaColors.goldLight,size:20))));
