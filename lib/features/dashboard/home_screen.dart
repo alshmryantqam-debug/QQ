@@ -350,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
             if(_error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:9),child:Text(_error,style:const TextStyle(color:NovaColors.offline,fontSize:11))),
             const SizedBox(height:15),
-            SizedBox(height:small?414:452,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            SizedBox(height:small?366:382,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               Expanded(child:Column(children:[
                 Expanded(flex:12,child:_dashTile(const LinearGradient(colors:[Color(0xFFF5E4B2),Color(0xFFD4AF6A),Color(0xFF9A7428)]),
                   child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
@@ -381,7 +381,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ])),
               SizedBox(width:g),
               Expanded(child:Column(children:[
-                SizedBox(height:small?124:142,child:Row(children:[
+                SizedBox(height:small?108:116,child:Row(children:[
                   Expanded(child:_dashTile(const LinearGradient(colors:[Color(0xFFB95725),Color(0xFF813A20)]),
                     child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
                       Text(_temp.isEmpty?'—':_temp.replaceAll('°C',''),style:const TextStyle(color:Colors.white,fontSize:39,fontWeight:FontWeight.w300)),
@@ -416,11 +416,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(width:9),Expanded(child:Text('وقت الجهاز: '+DateTime.now().toString().substring(0,19),textAlign:TextAlign.center,
                   style:const TextStyle(color:NovaColors.muted,fontSize:11,fontWeight:FontWeight.w700))),
                 const NovaTag(text:'LIVE',color:NovaColors.online,bgColor:NovaColors.onlineBg)])),
-            const SizedBox(height:38),
+            const SizedBox(height:22),
             Center(child:InkWell(onTap:()=>_openRoute(const NetworkDoctorScreen()),borderRadius:BorderRadius.circular(200),
-              child:SizedBox(width:small?214:246,height:small?214:246,child:Stack(alignment:Alignment.center,children:[
+              child:SizedBox(width:small?174:184,height:small?174:184,child:Stack(alignment:Alignment.center,children:[
                 Container(decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:NovaColors.borderGold))),
-                Container(width:small?190:216,height:small?190:216,padding:const EdgeInsets.all(3),
+                Container(width:small?156:166,height:small?156:166,padding:const EdgeInsets.all(3),
                   decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[Color(0xFFF6E4B0),Color(0xFFD4AF6A),Color(0xFF9A7428)]),boxShadow:[BoxShadow(color:NovaColors.gold.withAlpha(65),blurRadius:34)]),
                   child:Container(decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0xFF07090E)),
                     child:const Center(child:Text('البحث عن المشاكل',textAlign:TextAlign.center,style:TextStyle(color:NovaColors.goldLight,fontSize:18,fontWeight:FontWeight.w900))))),
@@ -438,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   boxShadow:[BoxShadow(color:NovaColors.gold.withAlpha(35),blurRadius:16)]),
                 child:const Text('درع الطبقة الثانية',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900,fontSize:13))),
             )),
-            const SizedBox(height:20),
+            const SizedBox(height:14),
             const Text('خدمات Nova الرئيسية',style:TextStyle(color:NovaColors.goldLight,fontSize:16,fontWeight:FontWeight.w900)),
             const SizedBox(height:5),
             const Text('كل أزرار Nova الأصلية — نفعّل الوحدات بالتتابع',style:TextStyle(color:NovaColors.muted,fontSize:11,fontWeight:FontWeight.w600)),
@@ -494,31 +494,39 @@ class _HomeScreenState extends State<HomeScreen> {
       width: width,
       child: NovaCard(
         onTap: () => _openNovaService(key),
-        padding: const EdgeInsets.all(13),
-        radius: 18,
-        borderColor: NovaColors.borderStrong,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        radius: 20,
+        borderColor: accent.withAlpha(82),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF1A1D27), Color(0xFF10131C), Color(0xFF090C13)],
+        ),
         child: Row(children: [
           Container(
-            width: 43, height: 43,
+            width: 49, height: 49,
             decoration: BoxDecoration(
-              color: accent.withAlpha(22),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: accent.withAlpha(90)),
+              gradient: LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+                colors:[accent.withAlpha(48),accent.withAlpha(12)]),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: accent.withAlpha(145), width: 1.1),
+              boxShadow:[BoxShadow(color:accent.withAlpha(24),blurRadius:13,spreadRadius:-2)],
             ),
-            child: Icon(icon, color: accent, size: 23),
+            child: Icon(icon, color: accent, size: 25),
           ),
           const SizedBox(width: 10),
           Expanded(child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment:MainAxisAlignment.center,
             children: [
               Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: NovaColors.text, fontSize: 12, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 4),
+                style: const TextStyle(color: Color(0xFFFFF8E8), fontSize: 12.5, height:1.2, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 5),
               Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: NovaColors.muted, fontSize: 9, fontWeight: FontWeight.w600)),
+                style: const TextStyle(color: Color(0xFFAAA99F), fontSize: 9.5, height:1.2, fontWeight: FontWeight.w600)),
             ],
           )),
-          const Icon(Icons.chevron_left_rounded, color: NovaColors.goldLight, size: 18),
+          const Icon(Icons.chevron_left_rounded, color: NovaColors.goldLight, size: 19),
         ]),
       ),
     );
@@ -527,10 +535,28 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _topAction(IconData i,String tip,VoidCallback f)=>Tooltip(message:tip,child:InkWell(onTap:f,borderRadius:BorderRadius.circular(15),
     child:Container(width:42,height:42,decoration:BoxDecoration(color:const Color(0xFF0D111B),borderRadius:BorderRadius.circular(15),border:Border.all(color:NovaColors.borderGold)),
       child:Icon(i,color:NovaColors.goldLight,size:20))));
-  Widget _dashTile(Gradient grad,{required Widget child})=>Container(width:double.infinity,padding:const EdgeInsets.all(9),
-    decoration:BoxDecoration(gradient:grad,borderRadius:BorderRadius.circular(24),border:Border.all(color:Colors.white.withAlpha(65)),
-      boxShadow:[BoxShadow(color:NovaColors.sky.withAlpha(22),blurRadius:18,offset:const Offset(0,7))]),
-    child:DefaultTextStyle(style:const TextStyle(color:Colors.white),child:child));
+  Widget _dashTile(Gradient grad,{required Widget child})=>Container(
+    width:double.infinity,
+    decoration:BoxDecoration(
+      gradient:grad,
+      borderRadius:BorderRadius.circular(23),
+      border:Border.all(color:Colors.white.withAlpha(42),width:0.9),
+      boxShadow:[
+        BoxShadow(color:Colors.black.withAlpha(105),blurRadius:20,offset:const Offset(0,9)),
+        BoxShadow(color:NovaColors.gold.withAlpha(10),blurRadius:18,spreadRadius:-4),
+      ],
+    ),
+    clipBehavior:Clip.antiAlias,
+    child:Stack(children:[
+      Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+        gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomCenter,
+          colors:[Colors.white.withAlpha(34),Colors.white.withAlpha(5),Colors.transparent],
+          stops:const [0,0.24,0.72]),
+      )))),
+      Padding(padding:const EdgeInsets.all(10),
+        child:DefaultTextStyle(style:const TextStyle(color:Colors.white),child:child)),
+    ]),
+  );
   Widget _dashButton(IconData i,String t,VoidCallback f)=>InkWell(onTap:f,borderRadius:BorderRadius.circular(22),
     child:Container(decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF101722),Color(0xFF080D15)]),borderRadius:BorderRadius.circular(22),border:Border.all(color:NovaColors.borderGold)),
       child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(i,color:NovaColors.goldLight,size:25),const SizedBox(height:7),Text(t,style:const TextStyle(color:NovaColors.text,fontSize:11,fontWeight:FontWeight.w900))])));
