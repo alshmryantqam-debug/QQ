@@ -781,7 +781,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     if (payment.newExpiry.isNotEmpty) 'الانتهاء: ${payment.newExpiry}',
                     'العملية: ${payment.kind == 'renew' ? 'دفع وتمديد' : 'تسجيل دفع'}',
                     'التاريخ: ${payment.createdAt}',
-                  ].join('\\n');
+                  ].join('\n');
                   return ListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text('${payment.amount.toStringAsFixed(payment.amount % 1 == 0 ? 0 : 2)} $', style: const TextStyle(color: NovaColors.online, fontWeight: FontWeight.w900)),
