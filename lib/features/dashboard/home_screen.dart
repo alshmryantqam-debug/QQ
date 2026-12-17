@@ -466,6 +466,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _dashButton(IconData i,String t,VoidCallback f)=>InkWell(onTap:f,borderRadius:BorderRadius.circular(22),
     child:Container(decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF101722),Color(0xFF080D15)]),borderRadius:BorderRadius.circular(22),border:Border.all(color:NovaColors.borderGold)),
       child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[Icon(i,color:NovaColors.goldLight,size:25),const SizedBox(height:7),Text(t,style:const TextStyle(color:NovaColors.text,fontSize:11,fontWeight:FontWeight.w900))])));
+}
 
 class _MiniMetric extends StatelessWidget {
   final String label;
