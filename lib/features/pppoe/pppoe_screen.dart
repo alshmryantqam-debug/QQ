@@ -115,7 +115,7 @@ class _PppoeState extends State<PppoeScreen> {
   }
 
   Widget _speedRing(Map<String, String> user, Color color) {
-    final speed = RegExp(r'(\d+)').firstMatch(user['profile'] ?? '')?.group(1);
+    final speed = RegExp(r'(\\d+)').firstMatch(user['profile'] ?? '')?.group(1);
     return SizedBox(width: 49, height: 49, child: Stack(alignment: Alignment.center, children: [
       CircularProgressIndicator(value: active.contains(user['name']) ? .82 : .18,
         strokeWidth: 3.2, backgroundColor: Colors.white10, valueColor: AlwaysStoppedAnimation(color)),
