@@ -2258,7 +2258,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   final sp = spMap[x.username] ?? const LiveSpeed();
                   return GestureDetector(
                     onTap: x.online ? () => _openPingLab(x) : () => _openSubscriberSheet(x),
-                    child: _SpeedRing(online: x.online, speed: sp),
+                    child: RepaintBoundary(child: _SpeedRing(online: x.online, speed: sp)),
                   );
                 },
               ),
