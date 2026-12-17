@@ -216,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       _pingTick++;
       if (_pingTick % 5 == 0) { try { final ping=await api.command('/ping',{'address':'8.8.8.8','count':'1'},const Duration(seconds:5));
-        if(mounted&&ping.ok&&ping.rows.isNotEmpty){final row=ping.rows.first;final m=RegExp(r'([0-9.]+)\\s*(ms|us|s)?').firstMatch(row['time']??'');
+        if(mounted&&ping.ok&&ping.rows.isNotEmpty){final row=ping.rows.first;final m=RegExp(r'([0-9.]+)\s*(ms|us|s)?').firstMatch(row['time']??'');
           if(m!=null&&(row['status']??'').isEmpty){var v=double.tryParse(m.group(1)!)??0;if(m.group(2)=='us')v/=1000;if(m.group(2)=='s')v*=1000;setState((){_pingText=v.toStringAsFixed(0);_pingState=v<60?'ممتاز':'متصل';});}
           else{setState((){_pingText='—';_pingState='لا يوجد رد';});}}
       }catch(_){} }
