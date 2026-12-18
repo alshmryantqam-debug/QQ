@@ -515,6 +515,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       )),
   );
+}
 
 class _MiniMetric extends StatelessWidget {
   final String label;
