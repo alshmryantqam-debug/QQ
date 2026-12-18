@@ -433,8 +433,8 @@ class _BillingScreenState extends State<BillingScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text('المبيعات والتحصيل', style: TextStyle(color: _B.text, fontSize: 19, fontWeight: FontWeight.w600)),
-                          Text('شهر $ym • ${monthPays.length} دفعة مسجلة', style: const TextStyle(color: _B.muted, fontSize: 11.5)),
+                          const Text('المبيعات والتحصيل', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: _B.text, fontSize: 19, fontWeight: FontWeight.w600)),
+                          Text('شهر $ym • ${monthPays.length} دفعة مسجلة', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _B.muted, fontSize: 11.5)),
                         ],
                       ),
                     ),
@@ -481,7 +481,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                           style: const TextStyle(color: _B.g1, fontSize: 28, fontWeight: FontWeight.w300, height: 1.05),
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('${todayPays.length} عملية اليوم', style: const TextStyle(color: _B.muted, fontSize: 11)),
+                                        Text('${todayPays.length} عملية اليوم', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _B.muted, fontSize: 11)),
                                       ],
                                     ),
                                   ),
@@ -500,7 +500,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                           style: const TextStyle(color: _B.ok, fontSize: 28, fontWeight: FontWeight.w300, height: 1.05),
                                         ),
                                         const SizedBox(height: 4),
-                                        Text('${monthPays.length} دفعة بالشهر', style: const TextStyle(color: _B.muted, fontSize: 11)),
+                                        Text('${monthPays.length} دفعة بالشهر', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _B.muted, fontSize: 11)),
                                       ],
                                     ),
                                   ),
@@ -518,9 +518,16 @@ class _BillingScreenState extends State<BillingScreen> {
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                     onTap: () => setState(() => _tab = 1),
                                     child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Text('منتهية الصلاحية', style: TextStyle(color: _B.muted, fontSize: 12)),
+                                        const Expanded(
+                                          child: Text(
+                                            'منتهية الصلاحية',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(color: _B.muted, fontSize: 12),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
                                         _BNum('$expiredCnt', style: const TextStyle(color: _B.err, fontSize: 18, fontWeight: FontWeight.w600)),
                                       ],
                                     ),
@@ -533,9 +540,16 @@ class _BillingScreenState extends State<BillingScreen> {
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                                     onTap: () => setState(() => _tab = 1),
                                     child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Text('تنتهي خلال 3 أيام', style: TextStyle(color: _B.muted, fontSize: 12)),
+                                        const Expanded(
+                                          child: Text(
+                                            'تنتهي خلال 3 أيام',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(color: _B.muted, fontSize: 12),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
                                         _BNum('$soonCnt', style: const TextStyle(color: _B.warn, fontSize: 18, fontWeight: FontWeight.w600)),
                                       ],
                                     ),
@@ -553,12 +567,23 @@ class _BillingScreenState extends State<BillingScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Text('آخر 7 أيام', style: TextStyle(color: _B.g2, fontSize: 13.5, fontWeight: FontWeight.w600)),
-                                      _BNum(
-                                        'الإجمالي: ${_fmtAmt(vals.fold(0.0, (a, b) => a + b))} \$',
-                                        style: const TextStyle(color: _B.muted, fontSize: 11.5),
+                                      const Expanded(
+                                        child: Text(
+                                          'آخر 7 أيام',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(color: _B.g2, fontSize: 13.5, fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: _BNum(
+                                          'الإجمالي: ${_fmtAmt(vals.fold(0.0, (a, b) => a + b))} \$',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(color: _B.muted, fontSize: 11.5),
+                                        ),
                                       ),
                                     ],
                                   ),
