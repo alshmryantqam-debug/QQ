@@ -350,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
             if(_error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:9),child:Text(_error,style:const TextStyle(color:NovaColors.offline,fontSize:11))),
             const SizedBox(height:15),
-            SizedBox(height:small?430:468,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+            SizedBox(height:small?446:484,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               Expanded(child:Column(children:[
                 Expanded(flex:12,child:_dashTile(const LinearGradient(colors:[Color(0xFFF5E4B2),Color(0xFFD4AF6A),Color(0xFF9A7428)]),
                   child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
