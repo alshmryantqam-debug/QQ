@@ -24,57 +24,77 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Bundle Outfit & IBM Plex Sans Arabic fonts offline
+        run: |
+          python3 - << 'PY'
+          import os, re, urllib.request
+
+          os.makedirs("assets/fonts", exist_ok=True)
+          families = [
+              ("Outfit", "https://fonts.googleapis.com/css2?family=Outfit:wght@200;300;400;500;600;700&display=swap"),
+              ("IBMPlexSansArabic", "https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap"),
+          ]
+
+          yaml_entries = []
+          for fam, url in families:
+              try:
+                  req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/4.0"})
+                  css = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
+                  # Collect all (weight, url) candidates; if multiple subsets appear, keep the largest TTF (full glyph set)
+                  candidates = {}
+                  for blk in re.findall(r'@font-face\s*\{([^}]+)\}', css):
+                      wm = re.search(r'font-weight:\s*(\d+)', blk)
+                      um = re.search(r'url\((https://[^)]+\.ttf)\)', blk)
+                      if not wm or not um:
+                          continue
+                      w = int(wm.group(1))
+                      candidates.setdefault(w, []).append(um.group(1))
+
+                  entries = []
+                  for w in sorted(candidates.keys()):
+                      best_data = b""
+                      for f_url in candidates[w]:
+                          try:
+                              data = urllib.request.urlopen(f_url, timeout=20).read()
+                              if len(data) > len(best_data):
+                                  best_data = data
+                          except Exception:
+                              pass
+                      if len(best_data) > 10000:
+                          out_path = f"assets/fonts/{fam}-{w}.ttf"
+                          with open(out_path, "wb") as f:
+                              f.write(best_data)
+                          entries.append((w, out_path))
+                  if entries:
+                      yaml_entries.append((fam, entries))
+                      print(f"Bundled {fam}: {[w for w, _ in entries]}")
+              except Exception as e:
+                  print(f"Font bundling skipped for {fam}: {e}")
+
+          if yaml_entries:
+              with open("pubspec.yaml", "r", encoding="utf-8") as f:
+                  pub = f.read()
+              # Strip any prior injected fonts block cleanly if re-run
+              pub = re.sub(r'\n  fonts:\n[\s\S]*$', '\n', pub)
+              lines = ["", "  fonts:"]
+              for fam, entries in yaml_entries:
+                  lines.append(f"    - family: {fam}")
+                  lines.append("      fonts:")
+                  for w, path in entries:
+                      lines.append(f"        - asset: {path}")
+                      lines.append(f"          weight: {w}")
+              pub = pub.rstrip() + "\n" + "\n".join(lines) + "\n"
+              with open("pubspec.yaml", "w", encoding="utf-8") as f:
+                  f.write(pub)
+              print("Injected Outfit & IBMPlexSansArabic into pubspec.yaml!")
+          PY
+
       - name: Generate clean Android platform files
         run: |
           rm -rf /tmp/nova_skel
           flutter create --platforms=android --org net.saif.nova --project-name nova_isp /tmp/nova_skel
           rm -rf android
           cp -r /tmp/nova_skel/android ./android
-
-      - name: Request highest supported Android display refresh rate
-        run: |
-          python3 - << 'PY'
-          from pathlib import Path
-          import re
-          files = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
-          if not files:
-              raise SystemExit("Generated MainActivity.kt was not found")
-          target = files[0]
-          old = target.read_text(encoding="utf-8")
-          match = re.search(r"^package\s+([A-Za-z0-9_.]+)", old, re.M)
-          if not match:
-              raise SystemExit("Could not resolve generated Kotlin package")
-          package = match.group(1)
-          source = f"""package {package}
-
-          import android.os.Build
-          import io.flutter.embedding.android.FlutterActivity
-          import io.flutter.embedding.engine.FlutterEngine
-          import io.flutter.plugin.common.MethodChannel
-
-          class MainActivity : FlutterActivity() {{
-              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
-                  super.configureFlutterEngine(flutterEngine)
-                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nova/display")
-                      .setMethodCallHandler {{ call, result ->
-                          if (call.method != "requestHighRefreshRate") result.notImplemented()
-                          else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
-                              val best = windowManager.defaultDisplay.supportedModes.maxByOrNull {{ it.refreshRate }}
-                              if (best == null) result.success(0.0)
-                              else {{
-                                  val params = window.attributes
-                                  params.preferredDisplayModeId = best.modeId
-                                  window.attributes = params
-                                  result.success(best.refreshRate.toDouble())
-                              }}
-                          }} else result.success(0.0)
-                      }}
-              }}
-          }}
-          """
-          target.write_text(source, encoding="utf-8")
-          print("High refresh bridge installed:", target)
-          PY
 
       - name: Patch AndroidManifest and Gradle safely
         run: |
@@ -85,7 +105,7 @@ jobs:
           with open(manifest_path, "r", encoding="utf-8") as f:
               m = f.read()
 
-          m = re.sub(r'android:label="[^"]*"', 'android:label="NOVA ISP"', m, count=1)
+          m = re.sub(r'android:label="[^"]*"', 'android:label="Nova"', m, count=1)
 
           if 'android:usesCleartextTraffic' not in m:
               m = m.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
