@@ -329,139 +329,271 @@ class _HomeScreenState extends State<HomeScreen> {
   void _showAlerts(){showModalBottomSheet<void>(context:context,backgroundColor:NovaColors.surface2,
     builder:(c)=>SafeArea(child:Padding(padding:const EdgeInsets.all(18),child:Text(_error.isEmpty?'لا توجد تنبيهات حالياً':_error,
       style:const TextStyle(color:NovaColors.text)))));}
-  @override Widget build(BuildContext context){
-    final dl=fmtSpeedParts(_dlBps),ul=fmtSpeedParts(_ulBps),small=MediaQuery.of(context).size.width<380,g=small?8.0:10.0;
-    return PopScope(canPop:false,onPopInvokedWithResult:(didPop,_){if(didPop)return;final n=DateTime.now();
-      if(_lastBackAt==null||n.difference(_lastBackAt!).inSeconds>2){_lastBackAt=n;showNovaToast(context,'اضغط رجوع مرة ثانية للخروج من التطبيق');}else{Navigator.of(context).maybePop();}},
-      child:Scaffold(backgroundColor:NovaColors.bg,body:NovaScaffoldBg(child:SafeArea(child:RefreshIndicator(
-        color:NovaColors.goldLight,backgroundColor:NovaColors.surface2,onRefresh:_refreshAll,
-        child:SingleChildScrollView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.fromLTRB(14,10,14,28),
-          child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-            Row(children:[
-              _topAction(Icons.logout_rounded,'تبديل الراوتر',_switchRouter),SizedBox(width:g/1.4),
-              _topAction(Icons.notifications_none_rounded,'التنبيهات',_showAlerts),SizedBox(width:g/1.4),
-              _topAction(Icons.wb_sunny_outlined,'تحديث',_refreshAll),SizedBox(width:g/1.4),
-              _topAction(Icons.search_rounded,'الأقسام',_showQuickMenu),const Spacer(),
-              Flexible(child:Text(_identity,maxLines:1,overflow:TextOverflow.ellipsis,textDirection:TextDirection.ltr,
-                style:const TextStyle(color:NovaColors.text,fontSize:19,fontWeight:FontWeight.w900))),
-              const SizedBox(width:9),InkWell(onTap:_showQuickMenu,child:Container(width:52,height:52,
-                decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFF6E4B0),Color(0xFFD4AF6A),Color(0xFF9A7428)]),borderRadius:BorderRadius.circular(17)),
-                child:const Icon(Icons.grid_view_rounded,color:Color(0xFF241A06),size:26))),
-            ]),
-            if(_error.isNotEmpty)Padding(padding:const EdgeInsets.only(top:9),child:Text(_error,style:const TextStyle(color:NovaColors.offline,fontSize:11))),
-            const SizedBox(height:15),
-            SizedBox(height:small?366:382,child:Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-              Expanded(child:Column(children:[
-                Expanded(flex:12,child:_dashTile(const LinearGradient(colors:[Color(0xFFF5E4B2),Color(0xFFD4AF6A),Color(0xFF9A7428)]),
-                  child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                    const Text('المعالج',style:TextStyle(color:Color(0xFF241A06),fontSize:13,fontWeight:FontWeight.w800)),
-                    Text('$_cpu%',style:const TextStyle(color:Color(0xFF241A06),fontSize:48,fontWeight:FontWeight.w300)),
-                    Text((_board.isEmpty?'RouterOS':_board)+' • '+(_version.isEmpty?'—':_version),maxLines:1,overflow:TextOverflow.ellipsis,
-                      style:const TextStyle(color:Color(0xFF241A06),fontSize:10)),const SizedBox(height:7),
-                    SizedBox(height:22,child:CustomPaint(painter:_LiveWavePainter(_waveSamples),size:const Size(double.infinity,22))),
-                  ]))),
-                SizedBox(height:g),Expanded(flex:6,child:_dashTile(const LinearGradient(colors:[Color(0xFF5936A2),Color(0xFF321B70)]),
-                  child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[const Text('مدة التشغيل',style:TextStyle(color:Color(0xFFE0D4FF),fontSize:12)),
-                    const SizedBox(height:7),Text(_uptime.isEmpty?'—':_uptime,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:15,fontWeight:FontWeight.w900))]))),
-                SizedBox(height:g),Expanded(flex:6,child:_dashTile(const LinearGradient(colors:[Color(0xFF202630),Color(0xFF090D15)]),
-                  child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                    Text(_board.isEmpty?'جهاز MikroTik':_board,maxLines:1,overflow:TextOverflow.ellipsis,textDirection:TextDirection.ltr,style:const TextStyle(color:NovaColors.text,fontSize:13,fontWeight:FontWeight.w900)),
-                    Text(_version.isEmpty?'RouterOS':_version,textDirection:TextDirection.ltr,style:const TextStyle(color:NovaColors.goldLight,fontSize:12)),
-                  ]))),
-                SizedBox(height:g),Expanded(flex:7,child:_dashTile(const LinearGradient(colors:[Color(0xFF202630),Color(0xFF0B1019)]),
-                  child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                    Text('الذاكرة $_ramUsedMb / $_ramTotalMb م.ب',style:const TextStyle(color:NovaColors.muted,fontSize:10)),
-                    const SizedBox(height:10),ClipRRect(borderRadius:BorderRadius.circular(30),child:Stack(children:[
-                      Container(height:22,color:const Color(0x33252B38)),
-                      FractionallySizedBox(widthFactor:(_ramPct/100).clamp(0.0,1.0),child:Container(height:22,decoration:const BoxDecoration(
-                        gradient:LinearGradient(colors:[Color(0xFF9A7428),Color(0xFFF6E4B0)]),borderRadius:BorderRadius.all(Radius.circular(30))))),
-                      Positioned.fill(child:Center(child:Text('$_ramPct%',style:const TextStyle(color:Color(0xFF241A06),fontWeight:FontWeight.w900,fontSize:11)))),
+  @override
+  Widget build(BuildContext context) {
+    final dl = fmtSpeedParts(_dlBps);
+    final ul = fmtSpeedParts(_ulBps);
+    final w = MediaQuery.of(context).size.width;
+    final compact = w < 380;
+    final gap = compact ? 9.0 : 12.0;
+    final half = (w - 42 - gap) / 2;
+    final mem = _ramTotalMb > 0 ? _ramUsedMb.toStringAsFixed(0) + ' / ' + _ramTotalMb.toStringAsFixed(0) + ' MB' : '—';
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        final now = DateTime.now();
+        if (_lastBackAt == null || now.difference(_lastBackAt!).inSeconds > 2) {
+          _lastBackAt = now;
+          showNovaToast(context, 'اضغط رجوع مرة ثانية للخروج من التطبيق');
+        } else {
+          Navigator.of(context).maybePop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: NovaColors.bg,
+        body: NovaScaffoldBg(
+          child: SafeArea(
+            child: RefreshIndicator(
+              color: NovaColors.goldLight,
+              backgroundColor: NovaColors.surface2,
+              onRefresh: _refreshAll,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(compact ? 13 : 17, 12, compact ? 13 : 17, 32),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Container(width: 53, height: 53,
+                      decoration: BoxDecoration(gradient: NovaColors.goldGradient, borderRadius: BorderRadius.circular(18),
+                        boxShadow: [BoxShadow(color: NovaColors.gold.withAlpha(55), blurRadius: 22, offset: const Offset(0, 7))]),
+                      child: const Icon(Icons.hub_rounded, color: Color(0xFF171106), size: 29)),
+                    const SizedBox(width: 11),
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('NOVA CONTROL', style: TextStyle(color: NovaColors.goldLight, fontSize: 9, letterSpacing: 2, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 3),
+                      Text(_identity.isEmpty ? 'مركز إدارة الشبكة' : _identity, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.text, fontSize: 18, fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 2),
+                      Text(_board.isEmpty ? 'MikroTik • RouterOS' : _board + ' • ' + (_version.isEmpty ? 'RouterOS' : _version),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, textDirection: TextDirection.ltr,
+                        style: const TextStyle(color: NovaColors.muted, fontSize: 10, fontWeight: FontWeight.w600)),
                     ])),
-                  ]))),
-              ])),
-              SizedBox(width:g),
-              Expanded(child:Column(children:[
-                SizedBox(height:small?108:116,child:Row(children:[
-                  Expanded(child:_dashTile(const LinearGradient(colors:[Color(0xFFB95725),Color(0xFF813A20)]),
-                    child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                      Text(_temp.isEmpty?'—':_temp.replaceAll('°C',''),style:const TextStyle(color:Colors.white,fontSize:39,fontWeight:FontWeight.w300)),
-                      const Text('مئوية',style:TextStyle(color:Color(0xFFFFD9C4),fontSize:11)),
-                    ]))),
-                  SizedBox(width:g),Expanded(child:_dashTile(const LinearGradient(colors:[Color(0xFF08745F),Color(0xFF064A42)]),
-                    child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                      const Text('●  بنج 8.8.8.8',style:TextStyle(color:Color(0xFFD7FFF0),fontSize:10,fontWeight:FontWeight.w800)),
-                      const SizedBox(height:8),Text(_pingText,style:const TextStyle(color:Colors.white,fontSize:31,fontWeight:FontWeight.w900)),
-                      Text(_pingState,style:const TextStyle(color:Color(0xFFB9F4DF),fontSize:10)),
-                    ]))),
-                ])),
-                SizedBox(height:g),Expanded(flex:18,child:_dashTile(const LinearGradient(colors:[Color(0xFF176A91),Color(0xFF0B4566),Color(0xFF063047)]),
-                  child:Column(mainAxisAlignment:MainAxisAlignment.center,children:[
-                    const Text('سرعة الإنترنت',style:TextStyle(color:Color(0xFFD5EFFF),fontSize:12)),
-                    const SizedBox(height:7),Row(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.baseline,textBaseline:TextBaseline.alphabetic,children:[
-                      Text(dl.value,style:const TextStyle(color:Colors.white,fontSize:29,fontWeight:FontWeight.w300)),
-                      const SizedBox(width:5),Text(dl.unit,style:const TextStyle(color:Color(0xFFD5EFFF),fontSize:12)),
+                    _topAction(Icons.refresh_rounded, 'تحديث', _refreshAll),
+                    const SizedBox(width: 6),
+                    _topAction(Icons.notifications_none_rounded, 'التنبيهات', _showAlerts),
+                    const SizedBox(width: 6),
+                    _topAction(Icons.swap_horiz_rounded, 'تبديل الراوتر', _switchRouter),
+                  ]),
+                  const SizedBox(height: 14),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                    decoration: BoxDecoration(color: const Color(0xFF0C1718), borderRadius: BorderRadius.circular(15), border: Border.all(color: const Color(0x5534D399))),
+                    child: Row(children: [
+                      Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF34D399), shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: Color(0xAA34D399), blurRadius: 9)])),
+                      const SizedBox(width: 9),
+                      const Expanded(child: Text('مركز التحكم المباشر', style: TextStyle(color: Color(0xFFD1FAE5), fontSize: 12, fontWeight: FontWeight.w800))),
+                      Text(_loading ? 'مزامنة...' : 'LIVE', style: const TextStyle(color: Color(0xFF6EE7B7), fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w900)),
+                      const SizedBox(width: 8),
+                      const Icon(Icons.wifi_tethering_rounded, color: Color(0xFF34D399), size: 17),
+                    ])),
+                  if (_error.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(padding: const EdgeInsets.all(11), decoration: BoxDecoration(color: NovaColors.offlineBg, borderRadius: BorderRadius.circular(12)),
+                      child: Text(_error, style: const TextStyle(color: Color(0xFFFCA5A5), fontSize: 11))),
+                  ],
+                  const SizedBox(height: 16),
+
+                  // Main live bandwidth hero
+                  Container(height: compact ? 184 : 202, padding: const EdgeInsets.fromLTRB(17, 14, 17, 12),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF123B4A), Color(0xFF0B2635), Color(0xFF09131F)]),
+                      borderRadius: BorderRadius.circular(26), border: Border.all(color: const Color(0x6649B9D2)),
+                      boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 25, offset: Offset(0, 11)), BoxShadow(color: Color(0x2227B7D5), blurRadius: 22, spreadRadius: -5)]),
+                    child: Stack(children: [
+                      Positioned(left: -24, top: -40, child: Container(width: 135, height: 135,
+                        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0x1827B7D5), boxShadow: [BoxShadow(color: Color(0x3327B7D5), blurRadius: 50, spreadRadius: 16)]))),
+                      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Row(children: [
+                          const Icon(Icons.bolt_rounded, color: Color(0xFF7DE8F4), size: 19), const SizedBox(width: 6),
+                          const Expanded(child: Text('حركة الإنترنت المباشرة', style: TextStyle(color: Color(0xFFD7F7FF), fontSize: 12, fontWeight: FontWeight.w900))),
+                          Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                            decoration: BoxDecoration(color: const Color(0x2238D8C8), borderRadius: BorderRadius.circular(20), border: Border.all(color: const Color(0x5538D8C8))),
+                            child: const Text('REAL-TIME', style: TextStyle(color: Color(0xFF8CF5E7), fontSize: 8, letterSpacing: 1, fontWeight: FontWeight.w900))),
+                        ]),
+                        const Spacer(),
+                        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            const Text('تنزيل', style: TextStyle(color: Color(0xFF9CCBD8), fontSize: 11, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 3),
+                            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                              Flexible(child: Text(dl.value, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Colors.white, fontSize: compact ? 39 : 45, height: 1, fontWeight: FontWeight.w300, letterSpacing: -1.4))),
+                              const SizedBox(width: 5), Text(dl.unit, style: const TextStyle(color: Color(0xFF9CCBD8), fontSize: 11, fontWeight: FontWeight.w800)),
+                            ]),
+                          ])),
+                          Container(width: 1, height: 47, color: const Color(0x447BC6D6)), const SizedBox(width: 14),
+                          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            const Text('رفع', style: TextStyle(color: Color(0xFF9CCBD8), fontSize: 11, fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 7),
+                            Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+                              Flexible(child: Text(ul.value, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Color(0xFF8CF5E7), fontSize: 27, height: 1, fontWeight: FontWeight.w700))),
+                              const SizedBox(width: 4), Text(ul.unit, style: const TextStyle(color: Color(0xFF9CCBD8), fontSize: 10, fontWeight: FontWeight.w800)),
+                            ]),
+                          ])),
+                        ]),
+                        const SizedBox(height: 10),
+                        SizedBox(height: 35, child: CustomPaint(painter: _LiveWavePainter(_waveSamples), size: const Size(double.infinity, 35))),
+                      ]),
                     ]),
-                    const SizedBox(height:6),Text('↑ '+ul.value+' '+ul.unit,style:const TextStyle(color:Colors.white,fontSize:13,fontWeight:FontWeight.w800)),
-                    const Spacer(),SizedBox(height:55,child:CustomPaint(painter:_LiveWavePainter(_waveSamples),size:const Size(double.infinity,55))),
-                  ]))),
-                SizedBox(height:g),Expanded(flex:7,child:Row(children:[
-                  Expanded(child:_dashButton(Icons.speed_rounded,'فحص الشبكة',()=>_openRoute(const NetworkDoctorScreen()))),
-                  SizedBox(width:g),Expanded(child:_dashButton(Icons.tune_rounded,'الأقسام',_showQuickMenu)),
-                ])),
-              ])),
-            ])),
-            const SizedBox(height:12),
-            NovaCard(padding:const EdgeInsets.symmetric(horizontal:13,vertical:14),radius:22,borderColor:NovaColors.borderStrong,
-              child:Row(children:[Container(width:8,height:8,decoration:const BoxDecoration(color:NovaColors.gold,shape:BoxShape.circle)),
-                const SizedBox(width:9),Expanded(child:Text('وقت الجهاز: '+DateTime.now().toString().substring(0,19),textAlign:TextAlign.center,
-                  style:const TextStyle(color:NovaColors.muted,fontSize:11,fontWeight:FontWeight.w700))),
-                const NovaTag(text:'LIVE',color:NovaColors.online,bgColor:NovaColors.onlineBg)])),
-            const SizedBox(height:22),
-            Center(child:InkWell(onTap:()=>_openRoute(const NetworkDoctorScreen()),borderRadius:BorderRadius.circular(200),
-              child:SizedBox(width:small?174:184,height:small?174:184,child:Stack(alignment:Alignment.center,children:[
-                Container(decoration:BoxDecoration(shape:BoxShape.circle,border:Border.all(color:NovaColors.borderGold))),
-                Container(width:small?156:166,height:small?156:166,padding:const EdgeInsets.all(3),
-                  decoration:BoxDecoration(shape:BoxShape.circle,gradient:const LinearGradient(colors:[Color(0xFFF6E4B0),Color(0xFFD4AF6A),Color(0xFF9A7428)]),boxShadow:[BoxShadow(color:NovaColors.gold.withAlpha(65),blurRadius:34)]),
-                  child:Container(decoration:const BoxDecoration(shape:BoxShape.circle,color:Color(0xFF07090E)),
-                    child:const Center(child:Text('البحث عن المشاكل',textAlign:TextAlign.center,style:TextStyle(color:NovaColors.goldLight,fontSize:18,fontWeight:FontWeight.w900))))),
-                Positioned(right:0,bottom:0,child:Container(padding:const EdgeInsets.symmetric(horizontal:13,vertical:13),
-                  decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFFF6E4B0),Color(0xFFD4AF6A)]),borderRadius:BorderRadius.circular(18),border:Border.all(color:Color(0xFF090C12),width:3)),
-                  child:const Text('تشخيص ذكي',style:TextStyle(color:Color(0xFF241A06),fontWeight:FontWeight.w900,fontSize:12)))),
-              ])))),
-            const SizedBox(height:8),
-            Align(alignment:AlignmentDirectional.centerEnd,child:InkWell(
-              onTap:()=>showNovaToast(context,'وحدة درع الطبقة الثانية لم تُنقل إلى QQ بعد'),
-              borderRadius:BorderRadius.circular(22),
-              child:Container(padding:const EdgeInsets.symmetric(horizontal:18,vertical:13),
-                decoration:BoxDecoration(gradient:const LinearGradient(colors:[Color(0xFF4C3A16),Color(0xFF17130B)]),
-                  borderRadius:BorderRadius.circular(22),border:Border.all(color:NovaColors.goldLight,width:1.2),
-                  boxShadow:[BoxShadow(color:NovaColors.gold.withAlpha(35),blurRadius:16)]),
-                child:const Text('درع الطبقة الثانية',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900,fontSize:13))),
-            )),
-            const SizedBox(height:14),
-            const Text('خدمات Nova الرئيسية',style:TextStyle(color:NovaColors.goldLight,fontSize:16,fontWeight:FontWeight.w900)),
-            const SizedBox(height:5),
-            const Text('كل أزرار Nova الأصلية — نفعّل الوحدات بالتتابع',style:TextStyle(color:NovaColors.muted,fontSize:11,fontWeight:FontWeight.w600)),
-            const SizedBox(height:12),
-            Wrap(spacing:10,runSpacing:10,children:[
-              _novaServiceTile('الأكتف','الجلسات النشطة',Icons.people_alt_rounded,'act',NovaColors.online),
-              _novaServiceTile('البرودباند','إدارة مشتركي PPPoE',Icons.router_rounded,'ppp',NovaColors.goldLight),
-              _novaServiceTile('يوزر منجر','إدارة User Manager',Icons.manage_accounts_rounded,'um',NovaColors.sky),
-              _novaServiceTile('هوتسبوت','الكروت والبطاقات',Icons.wifi_tethering_rounded,'hot',NovaColors.online),
-              _novaServiceTile('الإضافات و CLI','أدوات وأوامر الراوتر',Icons.terminal_rounded,'tools',NovaColors.goldLight),
-              _novaServiceTile('نسخة ومزامنة DB','النسخ الاحتياطي والمزامنة',Icons.storage_rounded,'bk',NovaColors.sky),
-              _novaServiceTile('المبيعات والمعتمدين','المبيعات وحسابات المعتمدين',Icons.query_stats_rounded,'sales',NovaColors.online),
-              _novaServiceTile('الإشعارات والأمان','التنبيهات والحماية',Icons.notifications_active_rounded,'notif',NovaColors.goldLight),
-              _novaServiceTile('الأبراج SNMP','مراقبة الأبراج',Icons.cell_tower_rounded,'nb',NovaColors.sky),
-              _novaServiceTile('واتساب وشام كاش','التواصل والتحصيل',Icons.chat_rounded,'wa',NovaColors.online),
-              _novaServiceTile('رادار الأعطال','تشخيص الشبكة',Icons.radar_rounded,'radar',NovaColors.offline),
-              _novaServiceTile('المحرك الذاتي 24/7','المراقبة والأتمتة',Icons.memory_rounded,'auto',NovaColors.goldLight),
-              _novaServiceTile('محلّل حوالات شام كاش','تحليل رسالة الحوالة',Icons.receipt_long_rounded,'payParse',NovaColors.online),
-              _novaServiceTile('الواجهات و Multi-WAN / PCC','إدارة WAN وتوزيع الأحمال',Icons.account_tree_rounded,'wan',NovaColors.sky),
-            ]),
-          ])))))),
+                  ),
+                  const SizedBox(height: 19),
+                  _sectionTitle('مؤشرات الشبكة', 'NETWORK OVERVIEW'),
+                  const SizedBox(height: 10),
+                  Wrap(spacing: gap, runSpacing: gap, children: [
+                    _overviewMetric(width: half, icon: Icons.people_alt_rounded, label: 'مشتركو PPPoE', value: '$_pppActive / $_pppTotal', detail: 'متصل / إجمالي', color: NovaColors.online),
+                    _overviewMetric(width: half, icon: Icons.wifi_tethering_rounded, label: 'الهوتسبوت', value: '$_hsActive', detail: 'جلسة نشطة', color: NovaColors.sky),
+                    _overviewMetric(width: half, icon: Icons.lan_rounded, label: 'المنافذ العاملة', value: '$_runningPorts', detail: 'واجهة فعّالة', color: NovaColors.goldLight),
+                    _overviewMetric(width: half, icon: Icons.cell_tower_rounded, label: 'الأبراج المسجلة', value: '$_towersCount', detail: 'برج محفوظ', color: const Color(0xFFB9A0FF)),
+                  ]),
+                  const SizedBox(height: 20),
+                  _sectionTitle('صحة جهاز MikroTik', 'HARDWARE HEALTH'),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: _healthCard(icon: Icons.memory_rounded, title: 'المعالج', value: '$_cpu%', subtitle: _board.isEmpty ? 'CPU LOAD' : _board,
+                      color: _cpu >= 85 ? NovaColors.offline : NovaColors.goldLight, progress: _cpu / 100)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _healthCard(icon: Icons.storage_rounded, title: 'الذاكرة', value: '$_ramPct%', subtitle: mem,
+                      color: _ramPct >= 90 ? NovaColors.offline : NovaColors.sky, progress: _ramPct / 100)),
+                  ]),
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    Expanded(child: _compactInfo(icon: Icons.timer_rounded, title: 'مدة التشغيل', value: _uptime.isEmpty ? '—' : _uptime, color: const Color(0xFFB9A0FF))),
+                    const SizedBox(width: 10),
+                    Expanded(child: _compactInfo(icon: Icons.speed_rounded, title: 'زمن الاستجابة', value: _pingText == '—' ? '—' : '$_pingText ms', color: const Color(0xFF67E8C1), footer: _pingState)),
+                  ]),
+                  if (_temp.isNotEmpty || _voltage.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      if (_temp.isNotEmpty) Expanded(child: _compactInfo(icon: Icons.thermostat_rounded, title: 'حرارة الجهاز', value: _temp, color: const Color(0xFFFFB18B))),
+                      if (_temp.isNotEmpty && _voltage.isNotEmpty) const SizedBox(width: 10),
+                      if (_voltage.isNotEmpty) Expanded(child: _compactInfo(icon: Icons.electrical_services_rounded, title: 'الفولتية', value: _voltage, color: NovaColors.goldLight)),
+                    ]),
+                  ],
+                  const SizedBox(height: 20),
+                  InkWell(onTap: () => _openRoute(const NetworkDoctorScreen()), borderRadius: BorderRadius.circular(24),
+                    child: Container(padding: const EdgeInsets.all(17),
+                      decoration: BoxDecoration(gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft,
+                        colors: [Color(0xFF252039), Color(0xFF171326), Color(0xFF0D101A)]),
+                        borderRadius: BorderRadius.circular(24), border: Border.all(color: const Color(0x887C69D7), width: 1.1),
+                        boxShadow: const [BoxShadow(color: Color(0x332D1C79), blurRadius: 25, offset: Offset(0, 9))]),
+                      child: Row(children: [
+                        Container(width: 58, height: 58, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF9B8AF5), Color(0xFF5543A6)]),
+                          borderRadius: BorderRadius.circular(18), boxShadow: const [BoxShadow(color: Color(0x557C69D7), blurRadius: 17)]),
+                          child: const Icon(Icons.radar_rounded, color: Colors.white, size: 30)),
+                        const SizedBox(width: 13),
+                        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('طبيب الشبكة الذكي', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900)),
+                          SizedBox(height: 5),
+                          Text('افحص الاتصال والواجهات واكتشف الأعطال', maxLines: 2, style: TextStyle(color: Color(0xFFC7BFF0), fontSize: 10.5, height: 1.4, fontWeight: FontWeight.w600)),
+                        ])),
+                        const Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFFD7CCFF), size: 17),
+                      ]))),
+                  const SizedBox(height: 10),
+                  InkWell(onTap: () => showNovaToast(context, 'درع الطبقة الثانية غير مفعّل في إصدار QQ الحالي'), borderRadius: BorderRadius.circular(17),
+                    child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      decoration: BoxDecoration(color: const Color(0xFF17140D), borderRadius: BorderRadius.circular(17), border: Border.all(color: NovaColors.gold.withAlpha(100))),
+                      child: const Row(children: [
+                        Icon(Icons.shield_moon_rounded, color: NovaColors.goldLight, size: 21), SizedBox(width: 9),
+                        Expanded(child: Text('درع الطبقة الثانية', style: TextStyle(color: NovaColors.goldLight, fontSize: 12, fontWeight: FontWeight.w900))),
+                        Text('قريباً', style: TextStyle(color: NovaColors.muted, fontSize: 10, fontWeight: FontWeight.w700)),
+                        SizedBox(width: 5), Icon(Icons.lock_outline_rounded, color: NovaColors.muted, size: 16),
+                      ]))),
+                  const SizedBox(height: 22),
+                  _sectionTitle('خدمات Nova الرئيسية', '14 MODULES'),
+                  const SizedBox(height: 5),
+                  const Text('الخدمات المرتبطة تعمل مباشرة، وغير المرتبطة تبقى واضحة دون بيانات وهمية.',
+                    style: TextStyle(color: NovaColors.muted, fontSize: 10.5, height: 1.5, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  Wrap(spacing: 10, runSpacing: 10, children: [
+                    _novaServiceTile('الأكتف', 'الجلسات النشطة', Icons.people_alt_rounded, 'act', NovaColors.online),
+                    _novaServiceTile('البرودباند', 'إدارة مشتركي PPPoE', Icons.router_rounded, 'ppp', NovaColors.goldLight),
+                    _novaServiceTile('يوزر منجر', 'إدارة User Manager', Icons.manage_accounts_rounded, 'um', NovaColors.sky),
+                    _novaServiceTile('هوتسبوت', 'الكروت والبطاقات', Icons.wifi_tethering_rounded, 'hot', NovaColors.online),
+                    _novaServiceTile('الإضافات و CLI', 'أدوات وأوامر الراوتر', Icons.terminal_rounded, 'tools', NovaColors.goldLight),
+                    _novaServiceTile('نسخة ومزامنة DB', 'النسخ الاحتياطي والمزامنة', Icons.storage_rounded, 'bk', NovaColors.sky),
+                    _novaServiceTile('المبيعات والمعتمدين', 'المبيعات وحسابات المعتمدين', Icons.query_stats_rounded, 'sales', NovaColors.online),
+                    _novaServiceTile('الإشعارات والأمان', 'التنبيهات والحماية', Icons.notifications_active_rounded, 'notif', NovaColors.goldLight),
+                    _novaServiceTile('الأبراج SNMP', 'مراقبة الأبراج', Icons.cell_tower_rounded, 'nb', NovaColors.sky),
+                    _novaServiceTile('واتساب وشام كاش', 'التواصل والتحصيل', Icons.chat_rounded, 'wa', NovaColors.online),
+                    _novaServiceTile('رادار الأعطال', 'تشخيص الشبكة', Icons.radar_rounded, 'radar', NovaColors.offline),
+                    _novaServiceTile('المحرك الذاتي 24/7', 'المراقبة والأتمتة', Icons.memory_rounded, 'auto', NovaColors.goldLight),
+                    _novaServiceTile('محلّل حوالات شام كاش', 'تحليل رسالة الحوالة', Icons.receipt_long_rounded, 'payParse', NovaColors.online),
+                    _novaServiceTile('الواجهات و Multi-WAN / PCC', 'إدارة WAN وتوزيع الأحمال', Icons.account_tree_rounded, 'wan', NovaColors.sky),
+                  ]),
+                  const SizedBox(height: 20),
+                  Center(child: Text('NOVA • ' + DateTime.now().toString().substring(0, 16),
+                    style: const TextStyle(color: Color(0xFF526078), fontSize: 9, letterSpacing: 1.2, fontWeight: FontWeight.w700))),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
+
+  Widget _sectionTitle(String title, String eyebrow) => Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+    Expanded(child: Text(title, style: const TextStyle(color: NovaColors.text, fontSize: 16, fontWeight: FontWeight.w900))),
+    Text(eyebrow, style: const TextStyle(color: NovaColors.goldLight, fontSize: 8, letterSpacing: 1.1, fontWeight: FontWeight.w900)),
+  ]);
+
+  Widget _overviewMetric({required double width, required IconData icon, required String label, required String value, required String detail, required Color color}) {
+    return SizedBox(width: width, child: NovaCard(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13), radius: 19, borderColor: color.withAlpha(75),
+      gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF171D2A), Color(0xFF0C111B)]),
+      child: Row(children: [
+        Container(width: 40, height: 40, decoration: BoxDecoration(color: color.withAlpha(25), borderRadius: BorderRadius.circular(13), border: Border.all(color: color.withAlpha(80))),
+          child: Icon(icon, color: color, size: 21)),
+        const SizedBox(width: 9),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: NovaColors.muted, fontSize: 9.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 19, fontWeight: FontWeight.w900)),
+          Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF64748B), fontSize: 8.5, fontWeight: FontWeight.w600)),
+        ])),
+      ]),
+    ));
+  }
+
+  Widget _healthCard({required IconData icon, required String title, required String value, required String subtitle, required Color color, required double progress}) {
+    return NovaCard(padding: const EdgeInsets.all(13), radius: 19, borderColor: color.withAlpha(80),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [Icon(icon, color: color, size: 18), const SizedBox(width: 7), Text(title, style: const TextStyle(color: NovaColors.textSub, fontSize: 11, fontWeight: FontWeight.w800))]),
+        const SizedBox(height: 10),
+        Text(value, style: TextStyle(color: color, fontSize: 29, fontWeight: FontWeight.w300, height: 1)),
+        const SizedBox(height: 7),
+        ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: progress.clamp(0.0, 1.0), minHeight: 5,
+          backgroundColor: const Color(0x22FFFFFF), valueColor: AlwaysStoppedAnimation<Color>(color))),
+        const SizedBox(height: 7),
+        Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: NovaColors.muted, fontSize: 9, fontWeight: FontWeight.w600)),
+      ]));
+  }
+
+  Widget _compactInfo({required IconData icon, required String title, required String value, required Color color, String? footer}) {
+    return NovaCard(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12), radius: 17, borderColor: color.withAlpha(65),
+      child: Row(children: [
+        Icon(icon, color: color, size: 20), const SizedBox(width: 9),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: NovaColors.muted, fontSize: 9, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w900)),
+          if (footer != null) Text(footer, style: const TextStyle(color: NovaColors.dim, fontSize: 8.5)),
+        ])),
+      ]));
+  }
+
   void _openNovaService(String key) {
     switch (key) {
       case 'act':
