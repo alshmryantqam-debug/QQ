@@ -1,69 +1,87 @@
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
 
+/// ============================================================================
+/// NOVA LUXURY GLOBAL THEME (lib/core/theme/nova_theme.dart)
+/// Matches "نوڨا — معاينة التطبيق" palette & typography:
+/// - Primary font: Outfit (sleek numerals & Latin) -> Fallback: IBMPlexSansArabic
+/// - Obsidian Matte (#07080C) + Liquid Champagne Gold (#F6E4B0 -> #D4AF6A -> #9A7428)
+/// - 1px diagonal hairline gold borders on all NovaCard / NovaIconButton surfaces
+/// - 100% backward-compatible with all screens & proof_card_sheet.dart
+/// ============================================================================
+
 class NovaColors {
-  static const Color bg = Color(0xFF05070C);
-  static const Color bgDeep = Color(0xFF030509);
-  static const Color surface = Color(0xFF0D111B);
-  static const Color surface2 = Color(0xFF121826);
-  static const Color surfaceInput = Color(0xFF080C15);
-  static const Color border = Color(0x12FFFFFF);
-  static const Color borderStrong = Color(0x33FFFFFF);
-  static const Color borderGold = Color(0x66D4AF37);
+  static const Color bg = Color(0xFF07080C);
+  static const Color bgDeep = Color(0xFF050609);
+  static const Color surface = Color(0xFF14161D);
+  static const Color surface2 = Color(0xFF12141B);
+  static const Color surfaceInput = Color(0xFF0D0F15);
+  static const Color border = Color(0x24F6E4B0);
+  static const Color borderStrong = Color(0x4DF6E4B0);
+  static const Color borderGold = Color(0x78D4AF6A);
 
-  static const Color text = Color(0xFFF8FAFC);
-  static const Color textSub = Color(0xFFCBD5E1);
-  static const Color muted = Color(0xFF94A3B8);
-  static const Color dim = Color(0xFF64748B);
+  static const Color text = Color(0xFFF4EFE4);
+  static const Color textSub = Color(0xFFD5CFC2);
+  static const Color muted = Color(0xFF8E8A7E);
+  static const Color dim = Color(0xFF6B675E);
 
-  static const Color goldLight = Color(0xFFF3D677);
-  static const Color gold = Color(0xFFD4AF37);
-  static const Color goldDark = Color(0xFFA67F1B);
-  static const Color goldBg = Color(0x24D4AF37);
+  static const Color goldLight = Color(0xFFF6E4B0);
+  static const Color gold = Color(0xFFD4AF6A);
+  static const Color goldDark = Color(0xFF9A7428);
+  static const Color goldTextDark = Color(0xFF241A06);
+  static const Color goldBg = Color(0x1FF6E4B0);
 
   // Four core subscriber colors
-  static const Color online = Color(0xFF22C55E);
-  static const Color onlineBg = Color(0x2422C55E);
-  static const Color offline = Color(0xFFEF4444);
-  static const Color offlineBg = Color(0x26EF4444);
+  static const Color online = Color(0xFF3FBF8A);
+  static const Color onlineBg = Color(0x243FBF8A);
+  static const Color offline = Color(0xFFEF6A5A);
+  static const Color offlineBg = Color(0x24EF6A5A);
   static const Color fresh = Color(0xFFFACC15);
   static const Color freshBg = Color(0x24FACC15);
-  static const Color disabled = Color(0xFF64748B);
-  static const Color disabledBg = Color(0x2664748B);
+  static const Color disabled = Color(0xFF7B7A76);
+  static const Color disabledBg = Color(0x267B7A76);
 
-  static const Color sky = Color(0xFF38BDF8);
-  static const Color skyBg = Color(0x2438BDF8);
-  static const Color warn = Color(0xFFF59E0B);
-  static const Color warnBg = Color(0x24F59E0B);
+  static const Color sky = Color(0xFF7AA2FF);
+  static const Color skyBg = Color(0x225B8CFF);
+  static const Color warn = Color(0xFFE8A64B);
+  static const Color warnBg = Color(0x24E8A64B);
 
   static const LinearGradient goldGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
     colors: [goldLight, gold, goldDark],
+    stops: [0.0, 0.55, 1.0],
+  );
+
+  static const LinearGradient hairlineGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0x99F6E4B0), Color(0x0DFFFFFF), Color(0x52D4AF6A)],
+    stops: [0.0, 0.38, 1.0],
   );
 
   static const LinearGradient okGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF34D399), Color(0xFF16A34A)],
+    colors: [Color(0xFF3FBF8A), Color(0xFF168258)],
   );
 
   static const LinearGradient dangerGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFFEF4444), Color(0xFFB91C1C)],
+    colors: [Color(0xFFEF6A5A), Color(0xFFB43B2E)],
   );
 
   static const LinearGradient cardGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF121826), Color(0xFF0D111B)],
+    colors: [Color(0xFF14161D), Color(0xFF0A0B10)],
   );
 
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF1A2233), Color(0xFF0D111B), Color(0xFF14110B)],
+    colors: [Color(0xFF1E1B14), Color(0xFF101219), Color(0xFF07080C)],
   );
 }
 
@@ -71,100 +89,59 @@ class NovaTheme {
   static ThemeData build() {
     const scheme = ColorScheme.dark(
       primary: NovaColors.gold,
-      onPrimary: Color(0xFF090C12),
+      onPrimary: NovaColors.goldTextDark,
       secondary: NovaColors.sky,
-      onSecondary: Color(0xFF05131E),
+      onSecondary: Colors.white,
       surface: NovaColors.surface,
       onSurface: NovaColors.text,
       error: NovaColors.offline,
       onError: Colors.white,
     );
 
+    // Matches CSS: font-family: 'Outfit', 'IBM Plex Sans Arabic', system-ui, sans-serif
+    // Outfit renders crisp thin Latin/digits, automatically falling back to IBMPlexSansArabic for all Arabic text.
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: 'Outfit',
+      fontFamilyFallback: const ['IBMPlexSansArabic'],
       colorScheme: scheme,
       scaffoldBackgroundColor: NovaColors.bg,
-      splashColor: Color(0x22D4AF37),
-      highlightColor: Color(0x14D4AF37),
-      dividerColor: NovaColors.border,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.transparent,
-        foregroundColor: NovaColors.text,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleTextStyle: TextStyle(
-          color: NovaColors.text,
-          fontSize: 18,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: Color(0xF205070C),
-        selectedItemColor: NovaColors.goldLight,
-        unselectedItemColor: NovaColors.muted,
-        selectedLabelStyle: TextStyle(fontSize: 11, fontWeight: FontWeight.w900),
-        unselectedLabelStyle: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700),
-        type: BottomNavigationBarType.fixed,
-        elevation: 0,
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xF205070C),
-        indicatorColor: NovaColors.goldBg,
-        elevation: 0,
-        height: 66,
-        labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-          color: states.contains(WidgetState.selected) ? NovaColors.goldLight : NovaColors.muted,
-          fontSize: 11,
-          fontWeight: FontWeight.w800,
-        )),
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-          color: states.contains(WidgetState.selected) ? NovaColors.goldLight : NovaColors.muted,
-        )),
-      ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        backgroundColor: NovaColors.surface,
-        modalBackgroundColor: NovaColors.surface,
-        surfaceTintColor: Colors.transparent,
-        showDragHandle: true,
-        dragHandleColor: NovaColors.dim,
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: NovaColors.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        titleTextStyle: const TextStyle(color: NovaColors.text, fontSize: 18, fontWeight: FontWeight.w900),
-        contentTextStyle: const TextStyle(color: NovaColors.textSub, fontSize: 14),
-      ),
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
-        color: NovaColors.goldLight,
-        linearTrackColor: Color(0x24D4AF37),
-        circularTrackColor: Color(0x24D4AF37),
-      ),
+      splashColor: const Color(0x26F6E4B0),
+      highlightColor: const Color(0x14F6E4B0),
+      dividerColor: const Color(0x14FFFFFF),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: NovaColors.surfaceInput,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        hintStyle: const TextStyle(color: Color(0xFF526078), fontSize: 13.5),
-        labelStyle: const TextStyle(color: NovaColors.textSub, fontSize: 13, fontWeight: FontWeight.w700),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        hintStyle: const TextStyle(color: NovaColors.muted, fontSize: 13.5),
+        labelStyle: const TextStyle(color: NovaColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: Color(0x26FFFFFF), width: 1),
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: Color(0x29F6E4B0), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: const BorderSide(color: NovaColors.gold, width: 1.6),
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: NovaColors.gold, width: 1.4),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(15),
           borderSide: const BorderSide(color: NovaColors.offline, width: 1.4),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: NovaColors.surface2,
-        contentTextStyle: const TextStyle(color: NovaColors.text, fontWeight: FontWeight.w700, fontSize: 13),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: const Color(0xFF171922),
+        contentTextStyle: const TextStyle(
+          color: NovaColors.goldLight,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+          fontFamily: 'Outfit',
+          fontFamilyFallback: ['IBMPlexSansArabic'],
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(30),
+          side: const BorderSide(color: Color(0x55D4AF6A)),
+        ),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -178,22 +155,52 @@ class NovaScaffoldBg extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: NovaColors.bg,
-        gradient: RadialGradient(
-          center: Alignment(0, -1.1),
-          radius: 1.05,
-          colors: [
-            Color(0x1AD4AF37),
-            Color(0x0A1E293B),
-            NovaColors.bg,
-          ],
-          stops: [0.0, 0.35, 0.85],
-        ),
+      color: NovaColors.bg,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _NovaAmbientPainter())),
+          ),
+          child,
+        ],
       ),
-      child: child,
     );
   }
+}
+
+class _NovaAmbientPainter extends CustomPainter {
+  const _NovaAmbientPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final top = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(0, -1.05),
+        radius: 0.95,
+        colors: [Color(0x38D4AF6A), Color(0x00D4AF6A)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.55));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height * 0.55), top);
+
+    final left = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-1.0, 0.0),
+        radius: 0.78,
+        colors: [Color(0x1F9A7428), Color(0x009A7428)],
+      ).createShader(Rect.fromLTWH(0, size.height * 0.15, size.width, size.height * 0.55));
+    canvas.drawRect(Rect.fromLTWH(0, size.height * 0.15, size.width, size.height * 0.55), left);
+
+    final right = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(1.0, 0.5),
+        radius: 0.8,
+        colors: [Color(0x1A5B8CFF), Color(0x005B8CFF)],
+      ).createShader(Rect.fromLTWH(0, size.height * 0.45, size.width, size.height * 0.55));
+    canvas.drawRect(Rect.fromLTWH(0, size.height * 0.45, size.width, size.height * 0.55), right);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class LtrText extends StatelessWidget {
@@ -223,6 +230,8 @@ class LtrText extends StatelessWidget {
         maxLines: maxLines,
         overflow: overflow,
         style: base.copyWith(
+          fontFamily: base.fontFamily ?? 'Outfit',
+          fontFamilyFallback: const ['IBMPlexSansArabic'],
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -247,52 +256,68 @@ class NovaCard extends StatelessWidget {
     this.accentStripe,
     this.gradient,
     this.onTap,
-    this.radius = 18,
+    this.radius = 22,
   });
 
   @override
   Widget build(BuildContext context) {
-    final inner = Container(
+    final innerRadius = (radius - 1).clamp(4.0, 40.0);
+    final body = accentStripe == null
+        ? Padding(padding: padding, child: child)
+        : Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Padding(
+                padding: padding.add(const EdgeInsets.only(right: 6)),
+                child: child,
+              ),
+              Positioned(
+                top: 12,
+                bottom: 12,
+                right: 0,
+                width: 4,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: accentStripe,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+    final core = Container(
       decoration: BoxDecoration(
-        gradient: gradient ?? NovaColors.cardGradient,
+        gradient: borderColor == null ? NovaColors.hairlineGradient : null,
+        color: borderColor,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: borderColor ?? NovaColors.border, width: 1),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x66000000),
-            blurRadius: 20,
-            offset: Offset(0, 8),
+            color: Color(0x99000000),
+            blurRadius: 24,
+            spreadRadius: -10,
+            offset: Offset(0, 14),
           ),
         ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          if (accentStripe != null)
-            Positioned(
-              top: 0,
-              bottom: 0,
-              right: 0,
-              width: 4,
-              child: Container(color: accentStripe),
-            ),
-          Padding(
-            padding: accentStripe != null
-                ? padding.add(const EdgeInsets.only(right: 6))
-                : padding,
-            child: child,
-          ),
-        ],
+      padding: const EdgeInsets.all(1.0),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: gradient ?? NovaColors.cardGradient,
+          borderRadius: BorderRadius.circular(innerRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: body,
       ),
     );
 
-    if (onTap == null) return inner;
+    if (onTap == null) return core;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(radius),
-        child: inner,
+        child: core,
       ),
     );
   }
@@ -314,7 +339,7 @@ class NovaGoldButton extends StatelessWidget {
     this.onPressed,
     this.loading = false,
     this.gradient,
-    this.textColor = const Color(0xFF090C12),
+    this.textColor = NovaColors.goldTextDark,
     this.height = 48,
   });
 
@@ -327,13 +352,12 @@ class NovaGoldButton extends StatelessWidget {
         height: height,
         decoration: BoxDecoration(
           gradient: gradient ?? NovaColors.goldGradient,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Color(0x55FFFFFF), width: 0.8),
+          borderRadius: BorderRadius.circular(16),
           boxShadow: const [
             BoxShadow(
-              color: Color(0x38D4AF37),
-              blurRadius: 16,
-              offset: Offset(0, 6),
+              color: Color(0x40D4AF6A),
+              blurRadius: 18,
+              offset: Offset(0, 7),
             ),
           ],
         ),
@@ -341,14 +365,14 @@ class NovaGoldButton extends StatelessWidget {
           color: Colors.transparent,
           child: InkWell(
             onTap: disabled ? null : onPressed,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             child: Center(
               child: loading
                   ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
+                        strokeWidth: 2.3,
                         valueColor: AlwaysStoppedAnimation<Color>(textColor),
                       ),
                     )
@@ -363,7 +387,7 @@ class NovaGoldButton extends StatelessWidget {
                             style: TextStyle(
                               color: textColor,
                               fontSize: 14.5,
-                              fontWeight: FontWeight.w900,
+                              fontWeight: FontWeight.w700,
                             ),
                           );
                           return Row(
@@ -407,19 +431,19 @@ class NovaGhostButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = color ?? NovaColors.text;
+    final fg = color ?? NovaColors.goldLight;
     return Container(
       height: height,
       decoration: BoxDecoration(
-        color: Color(0xFF141B2B),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor ?? NovaColors.borderStrong, width: 1),
+        color: NovaColors.surface2,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor ?? const Color(0x33F6E4B0), width: 1),
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           child: Center(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -432,7 +456,7 @@ class NovaGhostButton extends StatelessWidget {
                     style: TextStyle(
                       color: fg,
                       fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w600,
                     ),
                   );
                   return Row(
@@ -473,31 +497,49 @@ class NovaIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final box = Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        gradient: gold ? NovaColors.goldGradient : null,
-        color: gold ? null : Color(0xFF141B2B),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: gold ? NovaColors.goldLight : NovaColors.borderStrong,
-          width: 1,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Icon(
-            icon,
-            size: 20,
-            color: gold ? const Color(0xFF090C12) : (color ?? NovaColors.text),
-          ),
-        ),
-      ),
-    );
+    final Widget box = gold
+        ? Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              gradient: NovaColors.goldGradient,
+              borderRadius: BorderRadius.circular(13),
+              boxShadow: const [
+                BoxShadow(color: Color(0x66D4AF6A), blurRadius: 16, spreadRadius: -4, offset: Offset(0, 5)),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(13),
+                child: Icon(icon, size: 20, color: NovaColors.goldTextDark),
+              ),
+            ),
+          )
+        : Container(
+            width: 40,
+            height: 40,
+            padding: const EdgeInsets.all(1),
+            decoration: BoxDecoration(
+              gradient: NovaColors.hairlineGradient,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: NovaColors.cardGradient,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Icon(icon, size: 19, color: color ?? NovaColors.gold),
+                ),
+              ),
+            ),
+          );
     if (tooltip != null) return Tooltip(message: tooltip!, child: box);
     return box;
   }
@@ -513,8 +555,8 @@ class NovaTag extends StatelessWidget {
   const NovaTag({
     super.key,
     required this.text,
-    this.color = NovaColors.textSub,
-    this.bgColor = const Color(0x14FFFFFF),
+    this.color = NovaColors.goldLight,
+    this.bgColor = const Color(0x1AF6E4B0),
     this.icon,
     this.ltr = false,
   });
@@ -522,11 +564,10 @@ class NovaTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withAlpha(80), width: 0.9),
+        borderRadius: BorderRadius.circular(99),
       ),
       child: LayoutBuilder(
         builder: (_, constraints) {
@@ -535,13 +576,13 @@ class NovaTag extends StatelessWidget {
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800),
+                  style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600),
                 )
               : Text(
                   text,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800),
+                  style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600),
                 );
           return Row(
             mainAxisSize: MainAxisSize.min,
@@ -567,21 +608,25 @@ void showNovaToast(BuildContext context, String msg, {bool error = false}) {
       content: Row(
         children: [
           Icon(
-            error ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
-            color: error ? Color(0xFFFCA5A5) : Color(0xFF86EFAC),
-            size: 20,
+            error ? Icons.warning_amber_rounded : Icons.check_circle_outline_rounded,
+            color: error ? NovaColors.offline : NovaColors.goldLight,
+            size: 19,
           ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               msg,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13),
+              style: TextStyle(
+                color: error ? const Color(0xFFFCA5A5) : NovaColors.goldLight,
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+              ),
             ),
           ),
         ],
       ),
-      backgroundColor: error ? const Color(0xFF7F1D1D) : const Color(0xFF14532D),
-      duration: const Duration(milliseconds: 2600),
+      backgroundColor: error ? const Color(0xFF281214) : const Color(0xFF171922),
+      duration: const Duration(milliseconds: 2500),
     ),
   );
 }
