@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
+import '../../core/utils/network_diagnostics.dart';
 import '../../core/theme/nova_theme.dart';
 
 class NetworkDoctorScreen extends StatefulWidget{
@@ -38,15 +39,29 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
     if(!_stop)await _runStage(2,()async{
       final list=await _read('/interface/ethernet/print',{'.proplist':'.id,name,disabled'});
       if(!list.ok){_add('info','فحص Ethernet غير متاح',list.error);return;}
-      final ports=list.rows.where((x)=>x['disabled']!='true').take(10);var bad=0;
-      for(final p in ports){if(_stop)break;final name=p['name']??'';if(name.isEmpty)continue;
-        final m=await _read('/interface/ethernet/monitor',{'numbers':name,'once':''},7);if(!m.ok)continue;
-        final x=m.rows.isEmpty?<String,String>{}:m.rows.first;
+      final ports=list.rows.where((x)=>x['disabled']!='true').take(10);
+      var bad=0, checked=0, failed=0;
+      for(final p in ports){
+        if(_stop)break;
+        final name=p['name']??'';
+        if(name.isEmpty)continue;
+        final m=await _read('/interface/ethernet/monitor',{'numbers':name,'once':''},7);
+        if(!m.ok || m.rows.isEmpty){failed++;continue;}
+        checked++;
+        final x=m.rows.first;
         final status=(x['status']??'').toLowerCase(),rate=(x['rate']??'').toLowerCase();
         if((status.isNotEmpty&&status!='link-ok')||rate.contains('10mbps')||x['full-duplex']=='false'){
-          bad++;_add('warning','ملاحظة على $name','${x['status']??'غير معروف'} • ${x['rate']??'سرعة غير معروفة'} • Full duplex: ${x['full-duplex']??'—'}');
+          bad++;
+          _add('warning','ملاحظة على $name','${x['status']??'غير معروف'} • ${x['rate']??'سرعة غير معروفة'} • Full duplex: ${x['full-duplex']??'—'}');
         }
-      }if(bad==0)_add('ok','منافذ Ethernet','لم تظهر علامات 10Mbps أو Half-Duplex في المنافذ المفحوصة.');
+      }
+      if(bad==0 && failed==0 && checked>0){
+        _add('ok','منافذ Ethernet','لم تظهر علامات 10Mbps أو Half-Duplex في المنافذ المفحوصة ($checked).');
+      } else if(failed>0){
+        _add('info','فحص Ethernet غير مكتمل','تم فحص $checked منفذاً، وتعذر فحص $failed؛ لا يمكن اعتبار المنافذ غير المفحوصة سليمة.');
+      } else if(checked==0){
+        _add('info','لا توجد عينات Ethernet قابلة للفحص','لم تتوفر منافذ مفعّلة أو بيانات مراقبة.');
+      }
     });
     if(!_stop)await _runStage(3,()async{
       final a=await _read('/ip/address/print',{'.proplist':'address,interface,disabled,invalid'});
@@ -60,8 +75,25 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
       final d=await _read('/ip/dns/print'),p=await _read('/ping',{'address':'8.8.8.8','count':'3'},18);
       if(d.ok&&d.rows.isNotEmpty){final dns=d.rows.first['servers']??'';_add(dns.trim().isEmpty?'warning':'ok','خوادم DNS',dns.isEmpty?'قائمة DNS فارغة':dns);}
       else _add('info','قراءة DNS',d.error.isEmpty?'لا توجد بيانات DNS':d.error);
-      if(p.ok)_ping=p.rows.where((x)=>(x['time']??'').isNotEmpty&&(x['status']??'').isEmpty).length;
-      _add(_ping>0?'ok':'critical',_ping>0?'الإنترنت يستجيب':'لا يوجد رد من 8.8.8.8','الردود: $_ping من 3 • ${p.ok?'اكتمل الاختبار':p.error}');
+      final ping = assessRouterPing(p);
+      _ping = ping.successes;
+      switch (ping.state) {
+        case PingEvidenceState.reachable:
+          _add('ok', 'الإنترنت يستجيب', 'الردود الناجحة: ${ping.successes} من ${ping.total}');
+          break;
+        case PingEvidenceState.unreachable:
+          _add('critical', 'فشل الوصول إلى 8.8.8.8', 'اكتمل الاختبار دون أي رد ناجح (${ping.total} محاولات).');
+          break;
+        case PingEvidenceState.partial:
+          _add('warning', 'استجابة متقطعة للإنترنت', 'الردود الناجحة: ${ping.successes} من ${ping.total}');
+          break;
+        case PingEvidenceState.unavailable:
+          _add('info', 'تعذر اختبار الإنترنت', 'فشل أمر Ping: ${ping.message}');
+          break;
+        case PingEvidenceState.unknown:
+          _add('info', 'نتيجة Ping غير حاسمة', 'لم يرجع الراوتر عينات كافية لإثبات نجاح الاتصال أو فشله.');
+          break;
+      }
     });
     if(!_stop)await _runStage(5,()async{
       final s=await _read('/ip/dhcp-server/print',{'.proplist':'name,interface,disabled,invalid'});
