@@ -621,45 +621,51 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _novaServiceTile(String title, String subtitle, IconData icon, String key, Color accent) {
-    final width = (MediaQuery.of(context).size.width - 38) / 2;
+    final width = (MediaQuery.of(context).size.width - 42) / 2;
     return SizedBox(
       width: width,
       child: NovaCard(
         onTap: () => _openNovaService(key),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
-        radius: 20,
-        borderColor: accent.withAlpha(82),
+        padding: const EdgeInsets.all(13),
+        radius: 21,
+        borderColor: accent.withAlpha(95),
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF1A1D27), Color(0xFF10131C), Color(0xFF090C13)],
+          colors: [Color(0xFF1A2230), Color(0xFF111722), Color(0xFF090D15)],
         ),
-        child: Row(children: [
-          Container(
-            width: 49, height: 49,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
-                colors:[accent.withAlpha(48),accent.withAlpha(12)]),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: accent.withAlpha(145), width: 1.1),
-              boxShadow:[BoxShadow(color:accent.withAlpha(24),blurRadius:13,spreadRadius:-2)],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [accent.withAlpha(65), accent.withAlpha(12)],
+                    ),
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: accent.withAlpha(175), width: 1.1),
+                    boxShadow: [BoxShadow(color: accent.withAlpha(30), blurRadius: 15, spreadRadius: -2)],
+                  ),
+                  child: Icon(icon, color: accent, size: 24),
+                ),
+                const Spacer(),
+                Icon(Icons.north_west_rounded, color: accent.withAlpha(190), size: 16),
+              ],
             ),
-            child: Icon(icon, color: accent, size: 25),
-          ),
-          const SizedBox(width: 10),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment:MainAxisAlignment.center,
-            children: [
-              Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFFFF8E8), fontSize: 12.5, height:1.2, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 5),
-              Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Color(0xFFAAA99F), fontSize: 9.5, height:1.2, fontWeight: FontWeight.w600)),
-            ],
-          )),
-          const Icon(Icons.chevron_left_rounded, color: NovaColors.goldLight, size: 19),
-        ]),
+            const SizedBox(height: 13),
+            Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFFFF8E8), fontSize: 12.5, height: 1.25, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 5),
+            Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFFAAAFAF), fontSize: 9.5, height: 1.25, fontWeight: FontWeight.w600)),
+          ],
+        ),
       ),
     );
   }
