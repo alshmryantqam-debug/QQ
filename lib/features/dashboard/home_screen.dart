@@ -972,37 +972,42 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                               const SizedBox(height: 8),
                                               Directionality(
                                                 textDirection: TextDirection.ltr,
-                                                child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  crossAxisAlignment: CrossAxisAlignment.baseline,
-                                                  textBaseline: TextBaseline.alphabetic,
-                                                  children: [
-                                                    _Num(
-                                                      _totalDlMbps.toStringAsFixed(1),
-                                                      style: const TextStyle(
-                                                        color: _A.text,
-                                                        fontSize: 42,
-                                                        fontWeight: FontWeight.w200,
-                                                        height: 1.0,
-                                                        letterSpacing: -1.5,
+                                                child: FittedBox(
+                                                  fit: BoxFit.scaleDown,
+                                                  alignment: Alignment.centerLeft,
+                                                  child: Row(
+                                                    mainAxisSize: MainAxisSize.min,
+                                                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                                                    textBaseline: TextBaseline.alphabetic,
+                                                    children: [
+                                                      _Num(
+                                                        _totalDlMbps.toStringAsFixed(1),
+                                                        style: const TextStyle(
+                                                          color: _A.text,
+                                                          fontSize: 42,
+                                                          fontWeight: FontWeight.w200,
+                                                          height: 1.0,
+                                                          letterSpacing: -1.5,
+                                                        ),
                                                       ),
-                                                    ),
-                                                    const SizedBox(width: 5),
-                                                    const _Num('Mbps', style: TextStyle(color: _A.g2, fontSize: 13, fontWeight: FontWeight.w600)),
-                                                  ],
+                                                      const SizedBox(width: 5),
+                                                      const _Num('Mbps', style: TextStyle(color: _A.g2, fontSize: 13, fontWeight: FontWeight.w600)),
+                                                    ],
+                                                  ),
                                                 ),
                                               ),
                                               const SizedBox(height: 5),
                                               Directionality(
                                                 textDirection: TextDirection.ltr,
                                                 child: Row(
-                                                  mainAxisSize: MainAxisSize.min,
                                                   children: [
                                                     const Icon(Icons.north_rounded, color: _A.cyan, size: 13),
                                                     const SizedBox(width: 2),
                                                     _Num('${_totalUlMbps.toStringAsFixed(1)} Mbps', style: const TextStyle(color: _A.cyan, fontSize: 12, fontWeight: FontWeight.w600)),
                                                     const SizedBox(width: 10),
-                                                    _Num(_clockDisplay, style: const TextStyle(color: _A.dim, fontSize: 11)),
+                                                    Flexible(
+                                                      child: _Num(_clockDisplay, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.dim, fontSize: 11)),
+                                                    ),
                                                   ],
                                                 ),
                                               ),
@@ -1035,7 +1040,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                   children: [
                                                     _Num('$score', style: TextStyle(color: scoreColor, fontSize: 23, fontWeight: FontWeight.w300, height: 1.0)),
                                                     const SizedBox(height: 2),
-                                                    Text(scoreLabel, style: const TextStyle(color: _A.muted, fontSize: 9, fontWeight: FontWeight.w600)),
+                                                    Text(scoreLabel, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.muted, fontSize: 9, fontWeight: FontWeight.w600, height: 1.2)),
                                                   ],
                                                 ),
                                               ],
@@ -1273,7 +1278,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               // C. TACTICAL WEAPONS RIBBON (5 Deep-Control Engines)
                               // =============================================
                               SizedBox(
-                                height: 84,
+                                height: 104,
                                 child: ListView(
                                   scrollDirection: Axis.horizontal,
                                   children: [
@@ -1439,7 +1444,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   Widget _corePair(Widget right, Widget left) {
     return SizedBox(
-      height: 132,
+      height: 140,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -3245,11 +3250,11 @@ class _WeaponChip extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(left: 9),
       child: SizedBox(
-        width: 122,
+        width: 128,
         child: _FrameCard(
           radius: 20,
           subtle: true,
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
           onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -3261,9 +3266,10 @@ class _WeaponChip extends StatelessWidget {
                 decoration: BoxDecoration(color: accent.withAlpha(30), borderRadius: BorderRadius.circular(10)),
                 child: Icon(icon, color: accent, size: 17),
               ),
-              const SizedBox(height: 7),
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.text, fontSize: 12.5, fontWeight: FontWeight.w600)),
-              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.muted, fontSize: 10)),
+              const SizedBox(height: 6),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.text, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.25)),
+              const SizedBox(height: 1),
+              Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.muted, fontSize: 10, height: 1.25)),
             ],
           ),
         ),
@@ -3326,9 +3332,9 @@ class _CoreModuleTile extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.text, fontSize: 15.5, fontWeight: FontWeight.w600, height: 1.25)),
               const SizedBox(height: 2),
-              Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.muted, fontSize: 11)),
+              Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _A.muted, fontSize: 11, height: 1.25)),
             ],
           ),
         ],
