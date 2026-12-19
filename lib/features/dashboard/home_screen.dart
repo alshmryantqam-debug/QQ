@@ -1,12 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
@@ -14,12 +10,16 @@ import '../../core/storage/router_store.dart';
 import '../../core/theme/nova_theme.dart';
 import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
+import '../active/active_sessions_screen.dart';
 import '../auth/login_screen.dart';
+import '../backup/backup_restore_screen.dart';
 import '../billing/billing_screen.dart';
+import '../broadcast/broadcast_devices_screen.dart';
 import '../hotspot/hotspot_screen.dart';
 import '../pppoe/pppoe_screen.dart';
 import '../pppoe/proof_card_sheet.dart';
 import '../towers/towers_screen.dart';
+import '../whatsapp/whatsapp_hub_screen.dart';
 
 /// ============================================================================
 /// NOVA CLASSIC LUXURY — TWO LAYERS DEEPER (lib/features/dashboard/home_screen.dart)
@@ -49,10 +49,7 @@ import '../towers/towers_screen.dart';
 
 const String _kPinKey = 'nova_vault_pin_v1';
 const String _kWanKey = 'nova_selected_wan_v1';
-const String _kWaTplKey = 'nova_wa_tpl_v1';
 const String _kCapTag = 'NOVA_CAP:';
-const String _kDefaultWaTpl =
-    'السلام عليكم {name}، اشتراك الإنترنت ({user}) ينتهي بتاريخ {date}. نرجو التجديد لضمان استمرار الخدمة. شكراً لك';
 
 void _hapticLight() {
   try {
@@ -1273,7 +1270,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                               child: _HairlineCard(
                                                 radius: 24,
                                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                                                onTap: () => _openSheet(const _BackupSheet()),
+                                                onTap: () => _openRoute(const BackupRestoreScreen()),
                                                 child: Column(
                                                   mainAxisAlignment: MainAxisAlignment.center,
                                                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1735,12 +1732,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         sub: '${_pppActive + _hsActive}',
                                         icon: Icons.smartphone_rounded,
                                         goldTint: true,
-                                        onTap: () => _openSheet(_ActiveSessionsSheet(
-                                          onOpenFullPppoe: () {
-                                            Navigator.of(context).pop();
-                                            _openRoute(const PppoeScreen());
-                                          },
-                                        )),
+                                        onTap: () => _openRoute(const ActiveSessionsScreen()),
                                       ),
                                       _ServiceCard(
                                         title: 'البرودباند',
@@ -1776,7 +1768,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         title: 'نسخة/استعادة',
                                         icon: Icons.storage_rounded,
                                         outlineBox: true,
-                                        onTap: () => _openSheet(const _BackupSheet()),
+                                        onTap: () => _openRoute(const BackupRestoreScreen()),
                                       ),
                                     ),
                                     const SizedBox(height: 12),
@@ -1803,13 +1795,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         sub: '$_neighborsCount',
                                         icon: Icons.sensors_rounded,
                                         goldTint: true,
-                                        onTap: () => _openSheet(const _NeighborsSheet()),
+                                        onTap: () => _openRoute(const BroadcastDevicesScreen()),
                                       ),
                                       _ServiceCard(
                                         title: 'تكامل واتساب',
                                         icon: Icons.chat_bubble_outline_rounded,
                                         waStyle: true,
-                                        onTap: () => _openSheet(const _WhatsAppQuickSheet()),
+                                        onTap: () => _openRoute(const WhatsappHubScreen()),
                                       ),
                                     ),
                                   ],
@@ -3488,159 +3480,6 @@ class _DualWavePainter extends CustomPainter {
   bool shouldRepaint(covariant _DualWavePainter oldDelegate) => true;
 }
 
-/// 5. INSTANT ACTIVE SESSIONS SHEET (PPPoE + Hotspot tabs, Search, Kick, Open Router)
-class _ActiveSessionsSheet extends StatefulWidget {
-  final VoidCallback onOpenFullPppoe;
-  const _ActiveSessionsSheet({required this.onOpenFullPppoe});
-
-  @override
-  State<_ActiveSessionsSheet> createState() => _ActiveSessionsSheetState();
-}
-
-class _ActiveSessionsSheetState extends State<_ActiveSessionsSheet> {
-  final _qCtrl = TextEditingController();
-  int _tab = 0; // 0: PPPoE, 1: Hotspot
-  bool _loading = true;
-  List<Map<String, String>> _ppp = [];
-  List<Map<String, String>> _hs = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _qCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final api = MikroTikClient.instance;
-    final p = await api.command('/ppp/active/print', {'.proplist': '.id,name,address,caller-id,uptime'});
-    final h = await api.command('/ip/hotspot/active/print', {'.proplist': '.id,user,address,mac-address,uptime,bytes-out'});
-    if (!mounted) return;
-    setState(() {
-      _ppp = p.ok ? p.rows : [];
-      _hs = h.ok ? h.rows : [];
-      _loading = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    final q = _qCtrl.text.trim().toLowerCase();
-    final list = (_tab == 0 ? _ppp : _hs).where((row) {
-      if (q.isEmpty) return true;
-      return row.values.join(' ').toLowerCase().contains(q);
-    }).toList();
-
-    return _SheetShell(
-      title: 'الأكتف (${_ppp.length + _hs.length} جلسة نشطة)',
-      subtitle: 'إدارة الجلسات الحية الآن — فصل أو فتح راوتر المشترك بلمسة',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: pal.input, borderRadius: BorderRadius.circular(14), border: Border.all(color: pal.g1.withAlpha(0x28))),
-            child: Row(
-              children: [
-                _seg(0, 'PPPoE (${_ppp.length})'),
-                _seg(1, 'هوتسبوت (${_hs.length})'),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _qCtrl,
-            onChanged: (_) => setState(() {}),
-            style: TextStyle(color: pal.text, fontSize: 14),
-            decoration: InputDecoration(hintText: 'بحث بالاسم أو IP أو MAC…', prefixIcon: Icon(Icons.search_rounded, color: pal.g2)),
-          ),
-          const SizedBox(height: 10),
-          if (_loading)
-            Padding(padding: EdgeInsets.symmetric(vertical: 26), child: Center(child: CircularProgressIndicator(color: pal.g1)))
-          else if (list.isEmpty)
-            Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: Text('لا جلسات مطابقة حالياً', style: TextStyle(color: pal.muted))))
-          else
-            ...list.take(60).map((row) {
-              final name = (_tab == 0 ? row['name'] : row['user']) ?? '—';
-              final ip = (row['address'] ?? '').trim();
-              final mac = (_tab == 0 ? row['caller-id'] : row['mac-address']) ?? '';
-              final up = _fmtUptimeAr(row['uptime']);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _HairlineCard(
-                  accentStripe: pal.ok,
-                  padding: const EdgeInsets.all(11),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _NumText(name, style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            _NumText('${ip.isNotEmpty ? ip : '—'}${mac.isNotEmpty ? ' • $mac' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 11)),
-                            const SizedBox(height: 3),
-                            Text('متصل منذ $up', style: TextStyle(color: pal.ok, fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                      if (ip.isNotEmpty)
-                        IconButton(
-                          icon: Icon(Icons.open_in_browser_rounded, color: pal.g2, size: 20),
-                          onPressed: () => openExternalUrl('http://$ip'),
-                        ),
-                      InkWell(
-                        onTap: () async {
-                          final path = _tab == 0 ? '/ppp/active/remove' : '/ip/hotspot/active/remove';
-                          final r = await MikroTikClient.instance.command(path, {'.id': row['.id'] ?? ''});
-                          if (mounted) {
-                            showNovaToast(context, r.ok ? 'تم فصل $name ✓' : r.error, error: !r.ok);
-                            if (r.ok) _load();
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(99),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                          decoration: BoxDecoration(color: pal.errBg, borderRadius: BorderRadius.circular(99)),
-                          child: Text('فصل', style: TextStyle(color: pal.err, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          const SizedBox(height: 8),
-          _LuxBtn(label: 'فتح إدارة البرودباند الكاملة', icon: Icons.router_rounded, primary: true, onTap: widget.onOpenFullPppoe),
-        ],
-      ),
-    );
-  }
-
-  Widget _seg(int i, String lbl) {
-    final pal = NovaThemeScope.of(context);
-    final on = _tab == i;
-    return Expanded(
-      child: InkWell(
-        onTap: () => setState(() => _tab = i),
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(gradient: on ? pal.gold : null, borderRadius: BorderRadius.circular(10)),
-          child: Center(child: Text(lbl, style: TextStyle(color: on ? pal.gDark : pal.muted, fontSize: 12, fontWeight: FontWeight.w700))),
-        ),
-      ),
-    );
-  }
-}
-
 /// 6. PROFILES & USER MANAGER SHEET
 class _ProfilesAndUmSheet extends StatefulWidget {
   const _ProfilesAndUmSheet();
@@ -4792,149 +4631,6 @@ class _SpeedMeasureSheetState extends State<_SpeedMeasureSheet> {
   }
 }
 
-class _NeighborsSheet extends StatefulWidget {
-  const _NeighborsSheet();
-  @override
-  State<_NeighborsSheet> createState() => _NeighborsSheetState();
-}
-
-class _NeighborsSheetState extends State<_NeighborsSheet> {
-  final _qCtrl = TextEditingController();
-  bool _loading = true;
-  String _ifFilter = 'all';
-  List<Map<String, String>> _rows = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _qCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final r = await MikroTikClient.instance.command('/ip/neighbor/print');
-    if (!mounted) return;
-    setState(() {
-      _rows = r.ok ? r.rows : [];
-      _loading = false;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    final counts = <String, int>{};
-    for (final x in _rows) {
-      final iface = (x['interface'] ?? '').trim();
-      if (iface.isNotEmpty) counts[iface] = (counts[iface] ?? 0) + 1;
-    }
-    final q = _qCtrl.text.trim().toLowerCase();
-    final filtered = _rows.where((x) {
-      if (_ifFilter != 'all' && (x['interface'] ?? '').trim() != _ifFilter) return false;
-      if (q.isNotEmpty && !'${x['identity']} ${x['address']} ${x['mac-address']} ${x['board']} ${x['interface']}'.toLowerCase().contains(q)) {
-        return false;
-      }
-      return true;
-    }).toList();
-
-    return _SheetShell(
-      title: 'قطع البث (${_rows.length})',
-      subtitle: 'فلترة حسب المنفذ — اضغط على أي قطعة لفتحها بالمتصفح',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (counts.isNotEmpty) ...[
-            SizedBox(
-              height: 32,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _ifPill('الكل (${_rows.length})', 'all'),
-                  ...counts.entries.map((e) => _ifPill('${e.key} (${e.value})', e.key)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          TextField(
-            controller: _qCtrl,
-            onChanged: (_) => setState(() {}),
-            style: TextStyle(color: pal.text, fontSize: 13.5),
-            decoration: InputDecoration(hintText: 'بحث بالاسم أو IP أو MAC…', prefixIcon: Icon(Icons.search_rounded, color: pal.g2)),
-          ),
-          const SizedBox(height: 10),
-          if (_loading)
-            Padding(padding: EdgeInsets.symmetric(vertical: 28), child: Center(child: CircularProgressIndicator(color: pal.g1)))
-          else if (filtered.isEmpty)
-            Center(child: Padding(padding: EdgeInsets.all(20), child: Text('لا توجد أجهزة مطابقة', style: TextStyle(color: pal.muted))))
-          else
-            ...filtered.take(80).map((x) {
-              final ip = (x['address'] ?? '').split(',').first.trim();
-              final mac = (x['mac-address'] ?? '').trim();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 9),
-                child: _HairlineCard(
-                  padding: const EdgeInsets.all(12),
-                  onTap: ip.isEmpty ? null : () => openExternalUrl('http://$ip'),
-                  child: Row(
-                    children: [
-                      const _IconPod(icon: Icons.sensors_rounded, size: 44, iconSize: 22),
-                      const SizedBox(width: 11),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _NumText(x['identity'] ?? mac, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            _NumText('${ip.isEmpty ? '—' : ip} • ${x['board'] ?? vendorOfMac(mac)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 11.5)),
-                          ],
-                        ),
-                      ),
-                      if ((x['interface'] ?? '').isNotEmpty)
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                          decoration: BoxDecoration(color: pal.warnBg, borderRadius: BorderRadius.circular(99)),
-                          child: _NumText(x['interface']!, style: TextStyle(color: pal.warn, fontSize: 11, fontWeight: FontWeight.w600)),
-                        ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-        ],
-      ),
-    );
-  }
-
-  Widget _ifPill(String label, String key) {
-    final pal = NovaThemeScope.of(context);
-    final on = _ifFilter == key;
-    return Padding(
-      padding: const EdgeInsets.only(left: 7),
-      child: InkWell(
-        onTap: () => setState(() => _ifFilter = key),
-        borderRadius: BorderRadius.circular(99),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            gradient: on ? pal.gold : null,
-            color: on ? null : pal.pill,
-            borderRadius: BorderRadius.circular(99),
-            border: on ? null : Border.all(color: pal.g1.withAlpha(0x28)),
-          ),
-          child: Center(child: Text(label, style: TextStyle(color: on ? pal.gDark : pal.muted, fontSize: 11.5, fontWeight: FontWeight.w600))),
-        ),
-      ),
-    );
-  }
-}
-
 class _ToolsCliSheet extends StatefulWidget {
   const _ToolsCliSheet();
   @override
@@ -5110,322 +4806,6 @@ class _ToolsCliSheetState extends State<_ToolsCliSheet> {
                 ),
               );
             },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BackupSheet extends StatefulWidget {
-  const _BackupSheet();
-  @override
-  State<_BackupSheet> createState() => _BackupSheetState();
-}
-
-class _BackupSheetState extends State<_BackupSheet> {
-  bool _loading = true;
-  List<Map<String, String>> _files = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    final r = await MikroTikClient.instance.command('/file/print');
-    if (!mounted) return;
-    setState(() {
-      _files = r.ok ? r.rows.where((f) => RegExp(r'\.(backup|rsc)$').hasMatch(f['name'] ?? '')).toList() : [];
-      _loading = false;
-    });
-  }
-
-  Future<void> _exportDbJson() async {
-    try {
-      final str = const JsonEncoder.withIndent('  ').convert({
-        'exported_at': DateTime.now().toIso8601String(),
-        'towers': await NovaDb.instance.getCustomTowers(),
-        'subscribers': await NovaDb.instance.getAllMeta(),
-        'payments': (await NovaDb.instance.getPayments(limit: 2000)).map((e) => e.toMap()).toList(),
-      });
-      final dir = await getTemporaryDirectory();
-      final f = File('${dir.path}/nova_db_${fmtDateIso(DateTime.now())}.json');
-      await f.writeAsString(str);
-      await Share.shareXFiles([XFile(f.path)], text: 'نسخة احتياطية لقاعدة بيانات Nova');
-    } catch (e) {
-      if (mounted) showNovaToast(context, 'تعذر التصدير: $e', error: true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    return _SheetShell(
-      title: 'نسخة / استعادة ومزامنة DB',
-      subtitle: 'نسخ الراوتر (.backup / .rsc) + الاستعادة + تصدير الصندوق JSON',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _LuxBtn(
-                  label: 'إنشاء Backup',
-                  icon: Icons.save_rounded,
-                  primary: true,
-                  onTap: () async {
-                    final now = DateTime.now();
-                    final n = 'nova_${fmtDateIso(now)}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-                    final r = await MikroTikClient.instance.command('/system/backup/save', {'name': n});
-                    if (mounted) {
-                      showNovaToast(context, r.ok ? 'تم حفظ $n.backup ✓' : r.error, error: !r.ok);
-                      if (r.ok) _load();
-                    }
-                  },
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _LuxBtn(
-                  label: 'تصدير RSC',
-                  icon: Icons.description_outlined,
-                  onTap: () async {
-                    final n = 'nova_${fmtDateIso(DateTime.now())}';
-                    final r = await MikroTikClient.instance.command('/export', {'file': n});
-                    if (mounted) {
-                      showNovaToast(context, r.ok ? 'تم تصدير $n.rsc ✓' : r.error, error: !r.ok);
-                      if (r.ok) _load();
-                    }
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          _LuxBtn(label: 'مشاركة نسخة قاعدة بيانات الصندوق (JSON)', icon: Icons.ios_share_rounded, onTap: _exportDbJson),
-          const SizedBox(height: 12),
-          if (_loading)
-            Padding(padding: EdgeInsets.symmetric(vertical: 22), child: Center(child: CircularProgressIndicator(color: pal.g1)))
-          else if (_files.isEmpty)
-            Center(child: Padding(padding: EdgeInsets.all(18), child: Text('لا توجد نسخ محفوظة بعد', style: TextStyle(color: pal.muted))))
-          else
-            ..._files.map((f) {
-              final name = f['name'] ?? '';
-              final isBk = name.endsWith('.backup');
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _HairlineCard(
-                  padding: const EdgeInsets.all(11),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _NumText(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w600)),
-                            const SizedBox(height: 2),
-                            _NumText('${fmtBytes(parseNum(f['size']))} • ${f['creation-time'] ?? ''}', style: TextStyle(color: pal.muted, fontSize: 11)),
-                          ],
-                        ),
-                      ),
-                      if (isBk)
-                        InkWell(
-                          onTap: () {
-                            showDialog<void>(
-                              context: context,
-                              builder: (ctx) => AlertDialog(
-                                backgroundColor: pal.cardTop,
-                                title: Text('استعادة النسخة', style: TextStyle(color: pal.warn)),
-                                content: Text('ستُستعاد النسخة $name ويُعاد تشغيل الراوتر فوراً. متأكد؟'),
-                                actions: [
-                                  TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء')),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(backgroundColor: pal.warn, foregroundColor: pal.gDark),
-                                    onPressed: () async {
-                                      Navigator.of(ctx).pop();
-                                      final r = await MikroTikClient.instance.command('/system/backup/load', {'name': name});
-                                      if (mounted) showNovaToast(context, r.ok ? 'بدأت الاستعادة…' : r.error, error: !r.ok);
-                                    },
-                                    child: const Text('استعادة'),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(99),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                            decoration: BoxDecoration(color: pal.warnBg, borderRadius: BorderRadius.circular(99)),
-                            child: Text('استعادة', style: TextStyle(color: pal.warn, fontSize: 11, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                      IconButton(
-                        icon: Icon(Icons.delete_outline_rounded, color: pal.err, size: 20),
-                        onPressed: () async {
-                          final r = await MikroTikClient.instance.command('/file/remove', {'.id': f['.id'] ?? ''});
-                          if (mounted) {
-                            showNovaToast(context, r.ok ? 'تم حذف الملف ✓' : r.error, error: !r.ok);
-                            if (r.ok) _load();
-                          }
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-        ],
-      ),
-    );
-  }
-}
-
-class _WhatsAppQuickSheet extends StatefulWidget {
-  const _WhatsAppQuickSheet();
-  @override
-  State<_WhatsAppQuickSheet> createState() => _WhatsAppQuickSheetState();
-}
-
-class _WhatsAppQuickSheetState extends State<_WhatsAppQuickSheet> {
-  final _tplCtrl = TextEditingController(text: _kDefaultWaTpl);
-  bool _loading = true;
-  bool _editingTpl = false;
-  List<(String user, String name, String exp, String phone, bool expired)> _due = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void dispose() {
-    _tplCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final sp = await SharedPreferences.getInstance();
-      final saved = sp.getString(_kWaTplKey);
-      if (saved != null && saved.trim().isNotEmpty) _tplCtrl.text = saved;
-    } catch (_) {}
-
-    final res = await MikroTikClient.instance.command('/ppp/secret/print', {'.proplist': 'name,disabled,comment'});
-    final meta = await NovaDb.instance.getAllMeta();
-    final list = <(String, String, String, String, bool)>[];
-    if (res.ok) {
-      for (final s in res.rows) {
-        final u = (s['name'] ?? '').trim();
-        if (u.isEmpty || isRouterTrue(s['disabled'])) continue;
-        final info = parseRouterComment(s['comment'], storedMeta: meta[u]);
-        final ei = computeExpiryInfo(info.expiry);
-        if (ei.kind == ExpiryKind.expired || ei.kind == ExpiryKind.soon) {
-          final ph = (meta[u]?['phone'] ?? '').toString().trim();
-          list.add((u, info.fullName.isNotEmpty ? info.fullName : u, info.expiry, ph, ei.kind == ExpiryKind.expired));
-        }
-      }
-    }
-    if (!mounted) return;
-    setState(() {
-      _due = list;
-      _loading = false;
-    });
-  }
-
-  Future<void> _send(String user, String name, String exp, String phone) async {
-    final msg = _tplCtrl.text
-        .replaceAll('{name}', name)
-        .replaceAll('{user}', user)
-        .replaceAll('{date}', exp);
-    var digits = phone.replaceAll(RegExp(r'\D'), '');
-    if (digits.startsWith('0')) digits = '963${digits.substring(1)}';
-    if (digits.length >= 9) {
-      final ok = await openExternalUrl('https://wa.me/$digits?text=${Uri.encodeComponent(msg)}');
-      if (ok) return;
-    }
-    await copyToClipboard(msg);
-    if (mounted) showNovaToast(context, 'تم نسخ رسالة التذكير للواتساب ✓');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    return _SheetShell(
-      title: 'تكامل واتساب وتذكير المنتهين',
-      subtitle: 'تذكير المشتركين المنتهين أو قريبي الانتهاء بقالبك الخاص',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (_editingTpl) ...[
-            TextField(
-              controller: _tplCtrl,
-              maxLines: 3,
-              style: TextStyle(color: pal.text, fontSize: 13),
-              decoration: const InputDecoration(
-                labelText: 'قالب الرسالة (استخدم {name} و {user} و {date})',
-              ),
-            ),
-            const SizedBox(height: 8),
-            _LuxBtn(
-              label: 'حفظ قالب الرسالة',
-              icon: Icons.check_rounded,
-              primary: true,
-              onTap: () async {
-                final sp = await SharedPreferences.getInstance();
-                await sp.setString(_kWaTplKey, _tplCtrl.text.trim());
-                if (mounted) {
-                  setState(() => _editingTpl = false);
-                  showNovaToast(context, 'تم حفظ قالب واتساب ✓');
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-          ],
-          if (_loading)
-            Padding(padding: EdgeInsets.symmetric(vertical: 28), child: Center(child: CircularProgressIndicator(color: pal.g1)))
-          else if (_due.isEmpty)
-            const _AlertBanner(text: 'لا يوجد مشتركون منتهون أو قريبو الانتهاء حالياً', ok: true)
-          else
-            ..._due.take(50).map((it) {
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 9),
-                child: _HairlineCard(
-                  accentStripe: it.$5 ? pal.err : pal.warn,
-                  padding: const EdgeInsets.all(11),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(it.$2, style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w600)),
-                            Text('${it.$5 ? 'انتهى' : 'ينتهي'} ${it.$3}${it.$4.isNotEmpty ? ' • ${it.$4}' : ''}', style: TextStyle(color: pal.muted, fontSize: 11.5)),
-                          ],
-                        ),
-                      ),
-                      InkWell(
-                        onTap: () => _send(it.$1, it.$2, it.$3, it.$4),
-                        borderRadius: BorderRadius.circular(99),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(color: pal.okBg, borderRadius: BorderRadius.circular(99)),
-                          child: Text(it.$4.isNotEmpty ? 'إرسال' : 'نسخ', style: TextStyle(color: pal.ok, fontSize: 12, fontWeight: FontWeight.w600)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
-          const SizedBox(height: 6),
-          _LuxBtn(
-            label: _editingTpl ? 'إغلاق تعديل القالب' : 'تعديل نص رسالة واتساب',
-            icon: Icons.edit_outlined,
-            onTap: () => setState(() => _editingTpl = !_editingTpl),
           ),
         ],
       ),
