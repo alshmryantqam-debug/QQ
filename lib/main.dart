@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'core/theme/nova_theme.dart';
+import 'core/theme/nova_theme_pro.dart';
 import 'features/auth/login_screen.dart';
 
 void main() {
@@ -69,23 +70,44 @@ class _NovaScrollBehavior extends MaterialScrollBehavior {
   }
 }
 
-class NovaIspApp extends StatelessWidget {
+class NovaIspApp extends StatefulWidget {
   const NovaIspApp({super.key});
 
   @override
+  State<NovaIspApp> createState() => _NovaIspAppState();
+}
+
+class _NovaIspAppState extends State<NovaIspApp> {
+  final NovaThemeController _themeCtrl = NovaThemeController.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _themeCtrl.load();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Nova',
-      debugShowCheckedModeBanner: false,
-      theme: NovaTheme.build(),
-      scrollBehavior: const _NovaScrollBehavior(),
-      builder: (context, child) {
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: child ?? const SizedBox.shrink(),
-        );
-      },
-      home: const LoginScreen(),
+    return NovaThemeScope(
+      controller: _themeCtrl,
+      child: ListenableBuilder(
+        listenable: _themeCtrl,
+        builder: (context, _) {
+          return MaterialApp(
+            title: 'Nova',
+            debugShowCheckedModeBanner: false,
+            theme: novaThemeData(_themeCtrl.palette),
+            scrollBehavior: const _NovaScrollBehavior(),
+            builder: (context, child) {
+              return Directionality(
+                textDirection: TextDirection.rtl,
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            home: const LoginScreen(),
+          );
+        },
+      ),
     );
   }
 }
