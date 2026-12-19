@@ -60,13 +60,11 @@ class _A {
   static const Color gDark = Color(0xFF1D1404);
 
   static const Color ok = Color(0xFF39C48E);
-  static const Color okBg = Color(0x2139C48E);
   static const Color err = Color(0xFFF06458);
   static const Color errBg = Color(0x24F06458);
   static const Color warn = Color(0xFFECA848);
   static const Color warnBg = Color(0x24ECA848);
   static const Color cyan = Color(0xFF5AA4FF);
-  static const Color cyanBg = Color(0x215AA4FF);
   static const Color violet = Color(0xFF9C7BFF);
 
   static const LinearGradient goldGrad = LinearGradient(
@@ -219,7 +217,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   String _clockDisplay = '—';
 
   int _cpu = 0;
-  int _cpuCores = 0;
   int _ramPct = 0;
   int _hddPct = 0;
   int _tempC = 0;
@@ -488,7 +485,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _version = (r['version'] ?? '').split(' ').take(2).join(' ').trim();
         _uptime = _fmtUp(r['uptime']);
         _cpu = parseIntVal(r['cpu-load']).clamp(0, 100);
-        _cpuCores = parseIntVal(r['cpu-count']);
         _ramPct = ramPct;
         _hddPct = hddPct;
         _tempC = tempVal;
@@ -790,7 +786,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
     // Compute Multi-WAN share total
     final wanSum = _wanLines.fold<double>(0.0, (s, w) => s + w.dlMbps);
-    final wanPalette = const [_A.g1, _A.cyan, _A.ok, _A.violet];
+    const wanPalette = [_A.g1, _A.cyan, _A.ok, _A.violet];
 
     return PopScope(
       canPop: false,
@@ -2395,7 +2391,7 @@ class _ShamCashSheetState extends State<_ShamCashSheet> {
           const SizedBox(height: 10),
           Row(
             children: [
-              Expanded(child: TextField(controller: _amtCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'المبلغ ($)'))),
+              Expanded(child: TextField(controller: _amtCtrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'المبلغ (\$)'))),
               const SizedBox(width: 8),
               Expanded(child: TextField(controller: _daysCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'الأيام (0=دفع)'))),
             ],
