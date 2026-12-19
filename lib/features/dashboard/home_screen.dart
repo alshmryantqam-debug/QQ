@@ -3276,7 +3276,7 @@ class _TrafficAndHogsSheetState extends State<_TrafficAndHogsSheet> {
     final peak = widget.dlSamples.isEmpty ? 0.0 : widget.dlSamples.reduce(math.max);
     final avg = widget.dlSamples.isEmpty ? 0.0 : widget.dlSamples.reduce((a, b) => a + b) / widget.dlSamples.length;
     final wanSum = widget.wanShares.fold<double>(0, (s, w) => s + w.dlMbps);
-    palette = [pal.g1, pal.sky, pal.ok, pal.violet];
+    final palette = [pal.g1, pal.sky, pal.ok, pal.violet];
 
     return _SheetShell(
       title: 'حركة الإنترنت وأعلى الساحبين',
