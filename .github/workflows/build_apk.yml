@@ -40,7 +40,6 @@ jobs:
               try:
                   req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/4.0"})
                   css = urllib.request.urlopen(req, timeout=20).read().decode("utf-8", errors="ignore")
-                  # Collect all (weight, url) candidates; if multiple subsets appear, keep the largest TTF (full glyph set)
                   candidates = {}
                   for blk in re.findall(r'@font-face\s*\{([^}]+)\}', css):
                       wm = re.search(r'font-weight:\s*(\d+)', blk)
@@ -74,7 +73,6 @@ jobs:
           if yaml_entries:
               with open("pubspec.yaml", "r", encoding="utf-8") as f:
                   pub = f.read()
-              # Strip any prior injected fonts block cleanly if re-run
               pub = re.sub(r'\n  fonts:\n[\s\S]*$', '\n', pub)
               lines = ["", "  fonts:"]
               for fam, entries in yaml_entries:
@@ -95,6 +93,245 @@ jobs:
           flutter create --platforms=android --org net.saif.nova --project-name nova_isp /tmp/nova_skel
           rm -rf android
           cp -r /tmp/nova_skel/android ./android
+
+      - name: Render Luxury Obsidian & Liquid Gold Nova App Icon + Zero-White-Flash Splash
+        run: |
+          python3 - << 'PY'
+          import math, os, struct, zlib
+
+          def clamp01(x):
+              return 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
+
+          def smoothstep(e0, e1, x):
+              t = clamp01((x - e0) / (e1 - e0))
+              return t * t * (3.0 - 2.0 * t)
+
+          def sd_round_box(px, py, bx, by, r):
+              qx = abs(px) - bx + r
+              qy = abs(py) - by + r
+              mx = qx if qx > 0.0 else 0.0
+              my = qy if qy > 0.0 else 0.0
+              return math.hypot(mx, my) + min(max(qx, qy), 0.0) - r
+
+          def render_nova_png(size, adaptive_fg=False):
+              ss = 2
+              W = size * ss
+              H = size * ss
+              inv_W = 1.0 / W
+              inv_H = 1.0 / H
+              aa_px = 1.6 / W
+
+              emblem_half = 0.42 if adaptive_fg else 0.56
+              emblem_rad = emblem_half * 0.34
+              tile_off = emblem_half * 0.255
+              tile_half = emblem_half * 0.175
+              tile_rad = tile_half * 0.36
+              tile_ring = tile_half * 0.34
+
+              raw = bytearray()
+              for y in range(size):
+                  raw.append(0)
+                  for x in range(size):
+                      r_acc = g_acc = b_acc = a_acc = 0.0
+                      for sy in range(ss):
+                          ny = ((y * ss + sy + 0.5) * inv_H) * 2.0 - 1.0
+                          for sx in range(ss):
+                              nx = ((x * ss + sx + 0.5) * inv_W) * 2.0 - 1.0
+
+                              if adaptive_fg:
+                                  r = g = b = a = 0.0
+                              else:
+                                  r, g, b, a = 7.0, 8.0, 12.0, 1.0
+                                  d_glow = math.hypot(nx - 0.12, ny + 0.48)
+                                  glow = max(0.0, 1.0 - d_glow / 1.45) ** 2.1
+                                  r += glow * 52.0
+                                  g += glow * 40.0
+                                  b += glow * 18.0
+                                  d_outer = sd_round_box(nx, ny, 0.91, 0.91, 0.22)
+                                  if abs(d_outer) < 0.022:
+                                      ra = (1.0 - abs(d_outer) / 0.022) * 0.48
+                                      diag = clamp01((nx - ny + 1.4) / 2.8)
+                                      r = r * (1.0 - ra) + (196.0 + 52.0 * diag) * ra
+                                      g = g * (1.0 - ra) + (158.0 + 70.0 * diag) * ra
+                                      b = b * (1.0 - ra) + (92.0 + 84.0 * diag) * ra
+
+                              d_emblem = sd_round_box(nx, ny, emblem_half, emblem_half, emblem_rad)
+                              if d_emblem > 0.0:
+                                  bloom = math.exp(-d_emblem * (5.2 if not adaptive_fg else 6.8)) * 0.46
+                                  if adaptive_fg:
+                                      if bloom > 0.002:
+                                          r, g, b, a = 212.0, 175.0, 106.0, bloom
+                                  else:
+                                      r = min(255.0, r + 212.0 * bloom)
+                                      g = min(255.0, g + 175.0 * bloom)
+                                      b = min(255.0, b + 106.0 * bloom)
+
+                              cov_emb = 1.0 - smoothstep(-aa_px, aa_px, d_emblem)
+                              if cov_emb > 0.001:
+                                  gt = clamp01(((emblem_half - nx) + (ny + emblem_half)) / (4.0 * emblem_half))
+                                  if gt < 0.55:
+                                      lt = gt / 0.55
+                                      er = 248.0 + (212.0 - 248.0) * lt
+                                      eg = 232.0 + (175.0 - 232.0) * lt
+                                      eb = 184.0 + (106.0 - 184.0) * lt
+                                  else:
+                                      lt = (gt - 0.55) / 0.45
+                                      er = 212.0 + (154.0 - 212.0) * lt
+                                      eg = 175.0 + (116.0 - 175.0) * lt
+                                      eb = 106.0 + (40.0 - 106.0) * lt
+
+                                  sheen = clamp01(1.0 - ((emblem_half - nx) * 0.6 + (ny + emblem_half) * 0.9) / (1.35 * emblem_half))
+                                  sheen = (sheen ** 2.4) * 0.30
+                                  er += (255.0 - er) * sheen
+                                  eg += (255.0 - eg) * sheen
+                                  eb += (255.0 - eb) * sheen
+
+                                  if -0.028 < d_emblem < 0.0:
+                                      rim = (1.0 + d_emblem / 0.028) * 0.28
+                                      er += (255.0 - er) * rim
+                                      eg += (248.0 - eg) * rim
+                                      eb += (225.0 - eb) * rim
+
+                                  min_td = 99.0
+                                  for tx_s in (-1.0, 1.0):
+                                      for ty_s in (-1.0, 1.0):
+                                          dx = nx - tx_s * tile_off
+                                          dy = ny - ty_s * tile_off
+                                          d_out = sd_round_box(dx, dy, tile_half, tile_half, tile_rad)
+                                          if tx_s > 0 and ty_s < 0:
+                                              d_tile = d_out
+                                          else:
+                                              d_in = sd_round_box(dx, dy, tile_half - tile_ring, tile_half - tile_ring, tile_rad * 0.42)
+                                              d_tile = max(d_out, -d_in)
+                                          if d_tile < min_td:
+                                              min_td = d_tile
+
+                                  cov_sym = 1.0 - smoothstep(-aa_px, aa_px, min_td)
+                                  if cov_sym > 0.001:
+                                      er = er * (1.0 - cov_sym) + 30.0 * cov_sym
+                                      eg = eg * (1.0 - cov_sym) + 21.0 * cov_sym
+                                      eb = eb * (1.0 - cov_sym) + 5.0 * cov_sym
+
+                                  if adaptive_fg:
+                                      out_a = cov_emb + a * (1.0 - cov_emb)
+                                      if out_a > 1e-6:
+                                          r = (er * cov_emb + r * a * (1.0 - cov_emb)) / out_a
+                                          g = (eg * cov_emb + g * a * (1.0 - cov_emb)) / out_a
+                                          b = (eb * cov_emb + b * a * (1.0 - cov_emb)) / out_a
+                                      a = out_a
+                                  else:
+                                      r = r * (1.0 - cov_emb) + er * cov_emb
+                                      g = g * (1.0 - cov_emb) + eg * cov_emb
+                                      b = b * (1.0 - cov_emb) + eb * cov_emb
+                                      a = 1.0
+
+                              r_acc += r
+                              g_acc += g
+                              b_acc += b
+                              a_acc += a
+
+                      inv_n = 1.0 / (ss * ss)
+                      raw.append(int(clamp01(r_acc * inv_n / 255.0) * 255.0 + 0.5))
+                      raw.append(int(clamp01(g_acc * inv_n / 255.0) * 255.0 + 0.5))
+                      raw.append(int(clamp01(b_acc * inv_n / 255.0) * 255.0 + 0.5))
+                      raw.append(int(clamp01(a_acc * inv_n) * 255.0 + 0.5))
+
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+              ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+              idat = zlib.compress(bytes(raw), level=6)
+              return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", idat) + chunk(b"IEND", b"")
+
+          res_dir = "android/app/src/main/res"
+
+          # 1. Legacy launcher icons across all Android densities
+          densities = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, px in densities.items():
+              d = os.path.join(res_dir, folder)
+              os.makedirs(d, exist_ok=True)
+              with open(os.path.join(d, "ic_launcher.png"), "wb") as f:
+                  f.write(render_nova_png(px, adaptive_fg=False))
+
+          # 2. Android 8–15 Adaptive Icon (zero white borders on HONOR/MagicOS/Samsung/Pixel!)
+          fg_png = render_nova_png(216, adaptive_fg=True)
+          dr_xxx = os.path.join(res_dir, "drawable-xxxhdpi")
+          os.makedirs(dr_xxx, exist_ok=True)
+          with open(os.path.join(dr_xxx, "ic_launcher_foreground.png"), "wb") as f:
+              f.write(fg_png)
+          with open(os.path.join(dr_xxx, "launch_logo.png"), "wb") as f:
+              f.write(render_nova_png(192, adaptive_fg=True))
+
+          anydpi = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/nova_obsidian"/>\n'
+              '    <foreground android:drawable="@drawable/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n'
+          )
+          with open(os.path.join(anydpi, "ic_launcher.xml"), "w", encoding="utf-8") as f:
+              f.write(adaptive_xml)
+
+          val_dir = os.path.join(res_dir, "values")
+          os.makedirs(val_dir, exist_ok=True)
+          colors_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <color name="nova_obsidian">#07080C</color>\n'
+              '</resources>\n'
+          )
+          with open(os.path.join(val_dir, "colors.xml"), "w", encoding="utf-8") as f:
+              f.write(colors_xml)
+
+          # 3. Zero-White-Flash Obsidian Native Launch Screen
+          launch_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <item android:drawable="@color/nova_obsidian" />\n'
+              '    <item>\n'
+              '        <bitmap\n'
+              '            android:gravity="center"\n'
+              '            android:src="@drawable/launch_logo" />\n'
+              '    </item>\n'
+              '</layer-list>\n'
+          )
+          for sub in ("drawable", "drawable-v21"):
+              dd = os.path.join(res_dir, sub)
+              os.makedirs(dd, exist_ok=True)
+              with open(os.path.join(dd, "launch_background.xml"), "w", encoding="utf-8") as f:
+                  f.write(launch_xml)
+
+          dark_style_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources>\n'
+              '    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">\n'
+              '        <item name="android:windowBackground">@drawable/launch_background</item>\n'
+              '        <item name="android:statusBarColor">#07080C</item>\n'
+              '        <item name="android:navigationBarColor">#07080C</item>\n'
+              '    </style>\n'
+              '    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">\n'
+              '        <item name="android:windowBackground">@color/nova_obsidian</item>\n'
+              '        <item name="android:statusBarColor">#07080C</item>\n'
+              '        <item name="android:navigationBarColor">#07080C</item>\n'
+              '    </style>\n'
+              '</resources>\n'
+          )
+          for sub in ("values", "values-night"):
+              vd = os.path.join(res_dir, sub)
+              os.makedirs(vd, exist_ok=True)
+              with open(os.path.join(vd, "styles.xml"), "w", encoding="utf-8") as f:
+                  f.write(dark_style_xml)
+
+          print("Generated luxury Nova adaptive icons and obsidian launch screen!")
+          PY
 
       - name: Patch AndroidManifest and Gradle safely
         run: |
