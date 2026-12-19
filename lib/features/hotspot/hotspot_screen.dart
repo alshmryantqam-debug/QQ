@@ -250,10 +250,10 @@ String _fmtDurAr(int sec) {
   final d = sec ~/ 86400;
   final h = (sec % 86400) ~/ 3600;
   final m = (sec % 3600) ~/ 60;
-  if (d > 0) return '$dي ${h}س';
-  if (h > 0) return '$hس ${m}د';
+  if (d > 0) return '$dي $hس';
+  if (h > 0) return '$hس $mد';
   if (m > 0) return '$mد';
-  return '${sec}ث';
+  return '$secث';
 }
 
 (String batch, double price) _parseBatchComment(String cmt) {
@@ -346,7 +346,8 @@ body { font-family: system-ui, -apple-system, sans-serif; background: #f6f6f6; m
 }
 
 class HotspotScreen extends StatefulWidget {
-  const HotspotScreen({super.key});
+  final bool autoLoad;
+  const HotspotScreen({super.key, this.autoLoad = true});
 
   @override
   State<HotspotScreen> createState() => _HotspotScreenState();
@@ -405,7 +406,10 @@ class _HotspotScreenState extends State<HotspotScreen> {
   @override
   void initState() {
     super.initState();
-    _init();
+    _loading = widget.autoLoad;
+    if (widget.autoLoad) {
+      _init();
+    }
   }
 
   @override
