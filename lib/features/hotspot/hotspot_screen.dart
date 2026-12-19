@@ -15,93 +15,139 @@ import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 
 /// ============================================================================
-/// NOVA HOTSPOT COMMAND STUDIO PRO (lib/features/hotspot/hotspot_screen.dart)
-/// Next-generation MikroTik RouterOS Hotspot Operations Center:
-///  • Fully reactive to all 4 NovaThemePro palettes (Obsidian Gold, Aurora Emerald,
-///    Crimson Noir, Cobalt Ice) with NovaBackdrop & 2-layer novaDepth cards
-///  • Live 4-KPI Telemetry Strip (Active + Live Mbps, Fresh Ready, In-Use, Spent)
-///  • 5 Pro Command Tabs:
-///      1) Vouchers (الكروت): Perforated metallic ticket cards, live Quota & Time
-///         progress bars, Batch/Seller filter strip, Multi-Select bulk actions
-///         (Copy / A4 Print HTML / Enable / Disable / Delete), 1-Tap VIP PNG Card!
-///      2) Live Active (الأكتف): Real-time 2.5s auto-polling with per-user live
-///         speed (↓/↑ Mbps), device brand (Apple/Samsung/Xiaomi/Huawei), 1-tap
-///         Kick, 1-tap VIP Bypass, 1-tap MAC Block.
-///      3) Profiles (الباقات): Full Create, Edit & Delete Hotspot User Profiles
-///         with rate-limit presets, shared-users, session-timeout & MAC cookie.
-///      4) Hosts & Shield (الأجهزة): Live /ip/hotspot/host scanner + full
-///         /ip/hotspot/ip-binding manager (VIP Bypass / MAC Block / Manual Add).
-///      5) Voucher Factory (المصنع): Batch generator (10-200 cards), readable
-///         code styles, Prefix, Quota, Time, Seller/Price tagging, live progress,
-///         A4 Printable HTML Voucher Sheet (30 cards/page), CSV, WhatsApp export,
-///         and 1-tap Billing Ledger settlement (NovaDb.addPayment).
-///  • Built-in Luxury 3.0x High-Res PNG VIP Voucher Card Designer with deterministic
-///    visual QR/Data-Matrix art & instant WhatsApp sharing.
+/// NOVA HOTSPOT COMMAND STUDIO PRO — TURBO 60/120FPS EDITION
+/// File: lib/features/hotspot/hotspot_screen.dart
+///
+/// Zero-lag architecture for hundreds/thousands of MikroTik Hotspot vouchers:
+///  • Pre-compiled RegExp constants + 100% pre-computed card telemetry & search keys
+///  • Cached KPI counts, batch counts & filtered list + 120ms debounced search
+///  • Single active-tab rendering (only builds the visible tab on every frame)
+///  • Tight RouterOS `.proplist` + two-stage lazy loading (instant screen open)
+///  • 2.5s live polling active ONLY on the Live Active tab (zero background jank)
+///  • Zero-overdraw RepaintBoundary ticket cards & blur-free sleek obsidian header
 /// ============================================================================
 
 enum _CardState { active, fresh, inUse, spent, disabled }
+
+final RegExp _reDurW = RegExp(r'(\d+)w');
+final RegExp _reDurD = RegExp(r'(\d+)d');
+final RegExp _reDurH = RegExp(r'(\d+)h');
+final RegExp _reDurM = RegExp(r'(\d+)m(?!s)');
+final RegExp _reDurS = RegExp(r'(\d+)s');
+final RegExp _reDurColon = RegExp(r'^(\d+):(\d+):(\d+)$');
+final RegExp _reBatchTag = RegExp(r'NOVA_B:([^|]+)');
+final RegExp _rePriceTag = RegExp(r'P:(\d+(?:\.\d+)?)');
 
 class _HsUser {
   final String id;
   final String name;
   final String password;
   final String profile;
-  final String comment;
   final String mac;
-  final String uptime;
   final String limitUptime;
-  final double bytesIn;
-  final double bytesOut;
   final double limitBytes;
   final bool disabled;
-  final bool online;
-  final String activeIp;
-  final String activeMac;
   final String batchTag;
   final double cardPrice;
 
-  const _HsUser({
+  // Pre-computed zero-lag fields (computed ONCE at load, never in build/scroll)
+  final double? dataRatio;
+  final double? timeRatio;
+  final _CardState state;
+  final String searchKey;
+  final String subtitleText;
+  final String dataBarLabel;
+  final String timeBarLabel;
+  final String usageFallbackLabel;
+
+  _HsUser._({
     required this.id,
     required this.name,
     required this.password,
     required this.profile,
-    required this.comment,
     required this.mac,
-    required this.uptime,
     required this.limitUptime,
-    required this.bytesIn,
-    required this.bytesOut,
     required this.limitBytes,
     required this.disabled,
-    required this.online,
-    required this.activeIp,
-    required this.activeMac,
     required this.batchTag,
     required this.cardPrice,
+    required this.dataRatio,
+    required this.timeRatio,
+    required this.state,
+    required this.searchKey,
+    required this.subtitleText,
+    required this.dataBarLabel,
+    required this.timeBarLabel,
+    required this.usageFallbackLabel,
   });
 
-  double get usedBytes => bytesIn + bytesOut;
+  factory _HsUser({
+    required String id,
+    required String name,
+    required String password,
+    required String profile,
+    required String comment,
+    required String mac,
+    required String uptime,
+    required String limitUptime,
+    required double bytesIn,
+    required double bytesOut,
+    required double limitBytes,
+    required bool disabled,
+    required bool online,
+    required String activeIp,
+    required String batchTag,
+    required double cardPrice,
+  }) {
+    final used = bytesIn + bytesOut;
+    final upSec = _parseRouterDurationSec(uptime);
+    final limSec = _parseRouterDurationSec(limitUptime);
+    final dRatio = limitBytes > 0 ? (used / limitBytes).clamp(0.0, 1.0) : null;
+    final tRatio = limSec > 0 ? (upSec / limSec).clamp(0.0, 1.0) : null;
 
-  int get uptimeSec => _parseRouterDurationSec(uptime);
-  int get limitSec => _parseRouterDurationSec(limitUptime);
+    final spent = (limitBytes > 0 && used >= limitBytes * 0.995) || (limSec > 0 && upSec >= limSec);
+    final fresh = !online && !disabled && !spent && upSec == 0 && used < 1024;
 
-  double? get dataRatio => limitBytes > 0 ? (usedBytes / limitBytes).clamp(0.0, 1.0) : null;
-  double? get timeRatio => limitSec > 0 ? (uptimeSec / limitSec).clamp(0.0, 1.0) : null;
+    final _CardState st;
+    if (disabled) {
+      st = _CardState.disabled;
+    } else if (online) {
+      st = _CardState.active;
+    } else if (spent) {
+      st = _CardState.spent;
+    } else if (fresh) {
+      st = _CardState.fresh;
+    } else {
+      st = _CardState.inUse;
+    }
 
-  bool get isSpent {
-    if (limitBytes > 0 && usedBytes >= limitBytes * 0.995) return true;
-    if (limitSec > 0 && uptimeSec >= limitSec) return true;
-    return false;
-  }
+    final priceStr = cardPrice > 0 ? ' • ${cardPrice % 1 == 0 ? cardPrice.toInt() : cardPrice}\$' : '';
+    final sub = '$profile${batchTag.isNotEmpty ? ' • $batchTag' : ''}$priceStr';
+    final usedStr = fmtBytes(used);
+    final upStr = _fmtDurAr(upSec);
 
-  bool get isFresh => !online && !disabled && !isSpent && uptimeSec == 0 && usedBytes < 1024;
-
-  _CardState get state {
-    if (disabled) return _CardState.disabled;
-    if (online) return _CardState.active;
-    if (isSpent) return _CardState.spent;
-    if (isFresh) return _CardState.fresh;
-    return _CardState.inUse;
+    return _HsUser._(
+      id: id,
+      name: name,
+      password: password,
+      profile: profile,
+      mac: mac,
+      limitUptime: limitUptime,
+      limitBytes: limitBytes,
+      disabled: disabled,
+      batchTag: batchTag,
+      cardPrice: cardPrice,
+      dataRatio: dRatio,
+      timeRatio: tRatio,
+      state: st,
+      searchKey: '$name $password $profile $comment $mac $activeIp'.toLowerCase(),
+      subtitleText: sub,
+      dataBarLabel: dRatio != null ? '$usedStr / ${fmtBytes(limitBytes)}' : '',
+      timeBarLabel: tRatio != null ? '$upStr / ${_fmtDurAr(limSec)}' : '',
+      usageFallbackLabel: (used > 0 || upSec > 0)
+          ? 'مستهلك: $usedStr • مدة: $upStr${online && activeIp.isNotEmpty ? ' • $activeIp' : ''}'
+          : '',
+    );
   }
 }
 
@@ -110,27 +156,27 @@ class _HsActive {
   final String user;
   final String address;
   final String mac;
-  final String uptime;
+  final String vendor;
+  final String uptimeLabel;
   final String timeLeft;
-  final double bytesIn;
-  final double bytesOut;
   final double dlMbps;
   final double ulMbps;
+  final String totalBytesLabel;
 
-  const _HsActive({
+  _HsActive({
     required this.id,
     required this.user,
     required this.address,
     required this.mac,
-    required this.uptime,
+    required String uptime,
     required this.timeLeft,
-    required this.bytesIn,
-    required this.bytesOut,
+    required double bytesIn,
+    required double bytesOut,
     required this.dlMbps,
     required this.ulMbps,
-  });
-
-  double get totalBytes => bytesIn + bytesOut;
+  })  : vendor = vendorOfMac(mac),
+        uptimeLabel = _fmtDurAr(_parseRouterDurationSec(uptime)),
+        totalBytesLabel = fmtBytes(bytesIn + bytesOut);
 }
 
 class _HsProfile {
@@ -139,8 +185,6 @@ class _HsProfile {
   final String rateLimit;
   final String sharedUsers;
   final String sessionTimeout;
-  final String keepaliveTimeout;
-  final String macCookieTimeout;
   final String addressPool;
   final bool addMacCookie;
 
@@ -150,39 +194,32 @@ class _HsProfile {
     required this.rateLimit,
     required this.sharedUsers,
     required this.sessionTimeout,
-    required this.keepaliveTimeout,
-    required this.macCookieTimeout,
     required this.addressPool,
     required this.addMacCookie,
   });
 }
 
 class _HsHost {
-  final String id;
   final String mac;
   final String address;
   final String toAddress;
-  final String server;
-  final String uptime;
-  final String idleTime;
-  final double bytesIn;
-  final double bytesOut;
+  final String vendor;
+  final String bytesLabel;
+  final String searchKey;
   final bool authorized;
   final bool bypassed;
 
-  const _HsHost({
-    required this.id,
+  _HsHost({
     required this.mac,
     required this.address,
     required this.toAddress,
-    required this.server,
-    required this.uptime,
-    required this.idleTime,
-    required this.bytesIn,
-    required this.bytesOut,
+    required double bytesIn,
+    required double bytesOut,
     required this.authorized,
     required this.bypassed,
-  });
+  })  : vendor = vendorOfMac(mac),
+        bytesLabel = fmtBytes(bytesIn + bytesOut),
+        searchKey = '$mac $address $toAddress ${vendorOfMac(mac)}'.toLowerCase();
 }
 
 class _HsBinding {
@@ -191,16 +228,17 @@ class _HsBinding {
   final String address;
   final String type; // bypassed | blocked | regular
   final String comment;
+  final String searchKey;
   final bool disabled;
 
-  const _HsBinding({
+  _HsBinding({
     required this.id,
     required this.mac,
     required this.address,
     required this.type,
     required this.comment,
     required this.disabled,
-  });
+  }) : searchKey = '$mac $address $type $comment ${vendorOfMac(mac)}'.toLowerCase();
 }
 
 class _GeneratedCard {
@@ -226,17 +264,14 @@ class _GeneratedCard {
 int _parseRouterDurationSec(String raw) {
   final s = raw.trim();
   if (s.isEmpty || s == '0s' || s == 'none') return 0;
-  // Format 1: 1w2d3h4m5s
-  int total = 0;
-  final w = int.tryParse(RegExp(r'(\d+)w').firstMatch(s)?.group(1) ?? '') ?? 0;
-  final d = int.tryParse(RegExp(r'(\d+)d').firstMatch(s)?.group(1) ?? '') ?? 0;
-  final h = int.tryParse(RegExp(r'(\d+)h').firstMatch(s)?.group(1) ?? '') ?? 0;
-  final m = int.tryParse(RegExp(r'(\d+)m(?!s)').firstMatch(s)?.group(1) ?? '') ?? 0;
-  final sec = int.tryParse(RegExp(r'(\d+)s').firstMatch(s)?.group(1) ?? '') ?? 0;
-  total = w * 604800 + d * 86400 + h * 3600 + m * 60 + sec;
+  final w = int.tryParse(_reDurW.firstMatch(s)?.group(1) ?? '') ?? 0;
+  final d = int.tryParse(_reDurD.firstMatch(s)?.group(1) ?? '') ?? 0;
+  final h = int.tryParse(_reDurH.firstMatch(s)?.group(1) ?? '') ?? 0;
+  final m = int.tryParse(_reDurM.firstMatch(s)?.group(1) ?? '') ?? 0;
+  final sec = int.tryParse(_reDurS.firstMatch(s)?.group(1) ?? '') ?? 0;
+  final total = w * 604800 + d * 86400 + h * 3600 + m * 60 + sec;
   if (total > 0) return total;
-  // Format 2: HH:MM:SS (e.g. 01:30:00)
-  final colon = RegExp(r'^(\d+):(\d+):(\d+)$').firstMatch(s);
+  final colon = _reDurColon.firstMatch(s);
   if (colon != null) {
     return (int.tryParse(colon.group(1)!) ?? 0) * 3600 +
         (int.tryParse(colon.group(2)!) ?? 0) * 60 +
@@ -259,8 +294,8 @@ String _fmtDurAr(int sec) {
 (String batch, double price) _parseBatchComment(String cmt) {
   final s = cmt.trim();
   if (s.isEmpty) return ('', 0);
-  final bm = RegExp(r'NOVA_B:([^|]+)').firstMatch(s);
-  final pm = RegExp(r'P:(\d+(?:\.\d+)?)').firstMatch(s);
+  final bm = _reBatchTag.firstMatch(s);
+  final pm = _rePriceTag.firstMatch(s);
   if (bm != null) {
     return (bm.group(1)!.trim(), double.tryParse(pm?.group(1) ?? '') ?? 0);
   }
@@ -358,18 +393,28 @@ class _HotspotScreenState extends State<HotspotScreen> {
   int _tab = 0;
 
   bool _loading = true;
+  bool _loadingShield = false;
+  bool _shieldLoaded = false;
   bool _busyAction = false;
   String _error = '';
   String _networkName = 'SAIF.NET';
 
   // Data sets
   List<_HsUser> _users = [];
+  List<_HsUser> _cachedFiltered = [];
   List<_HsActive> _actives = [];
   List<_HsProfile> _profiles = [];
   List<_HsHost> _hosts = [];
   List<_HsBinding> _bindings = [];
 
-  // Live speed delta tracker for Active tab
+  // Cached aggregates (zero loops inside build!)
+  int _freshCnt = 0;
+  int _inUseCnt = 0;
+  int _spentCnt = 0;
+  Map<String, int> _batchCounts = const {};
+  Map<String, int> _profileCounts = const {};
+
+  // Live speed delta tracker (ONLY runs while on Tab 1!)
   Timer? _activeTimer;
   bool _activeTickBusy = false;
   Map<String, (double rx, double tx)> _prevActBytes = {};
@@ -378,6 +423,8 @@ class _HotspotScreenState extends State<HotspotScreen> {
 
   // Filters & Selection (Tab 0: Vouchers)
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
+  String _searchQuery = '';
   String _stateFilter = 'all'; // all | fresh | inUse | active | spent | disabled
   String _batchFilter = 'all';
   bool _selectMode = false;
@@ -386,6 +433,8 @@ class _HotspotScreenState extends State<HotspotScreen> {
   // Tab 3 sub-tab: 0 Hosts, 1 IP-Bindings
   int _shieldSubTab = 0;
   final _hostSearchCtrl = TextEditingController();
+  Timer? _hostSearchDebounce;
+  String _hostQuery = '';
 
   // Tab 4 Factory state
   final _facCountCtrl = TextEditingController(text: '25');
@@ -415,6 +464,8 @@ class _HotspotScreenState extends State<HotspotScreen> {
   @override
   void dispose() {
     _stopActivePoll();
+    _searchDebounce?.cancel();
+    _hostSearchDebounce?.cancel();
     _searchCtrl.dispose();
     _hostSearchCtrl.dispose();
     _facCountCtrl.dispose();
@@ -435,14 +486,18 @@ class _HotspotScreenState extends State<HotspotScreen> {
     await _loadAll();
   }
 
-  void _startActivePoll() {
-    _stopActivePoll();
-    if (!mounted) return;
-    _activeTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
-      if (_tab == 1 && !_loading && !_activeTickBusy && mounted) {
-        _pollActiveOnly();
+  void _syncActiveTimer() {
+    if (_tab == 1 && !_loading && mounted) {
+      if (_activeTimer == null) {
+        _activeTimer = Timer.periodic(const Duration(milliseconds: 2500), (_) {
+          if (_tab == 1 && !_loading && !_activeTickBusy && mounted) {
+            _pollActiveOnly();
+          }
+        });
       }
-    });
+    } else {
+      _stopActivePoll();
+    }
   }
 
   void _stopActivePoll() {
@@ -450,14 +505,49 @@ class _HotspotScreenState extends State<HotspotScreen> {
     _activeTimer = null;
   }
 
+  void _switchTab(int idx) {
+    if (_tab == idx) return;
+    _hTap();
+    setState(() => _tab = idx);
+    _syncActiveTimer();
+    if (idx == 1) _pollActiveOnly();
+    if (idx == 3 && !_shieldLoaded && !_loadingShield) _loadShieldData();
+  }
+
+  void _recomputeFiltered() {
+    final q = _searchQuery;
+    final st = _stateFilter;
+    final bt = _batchFilter;
+    if (q.isEmpty && st == 'all' && bt == 'all') {
+      _cachedFiltered = _users;
+      return;
+    }
+    final out = <_HsUser>[];
+    for (final u in _users) {
+      if (st == 'fresh' && u.state != _CardState.fresh) continue;
+      if (st == 'inUse' && u.state != _CardState.inUse) continue;
+      if (st == 'active' && u.state != _CardState.active) continue;
+      if (st == 'spent' && u.state != _CardState.spent) continue;
+      if (st == 'disabled' && u.state != _CardState.disabled) continue;
+      if (bt != 'all' && u.batchTag != bt) continue;
+      if (q.isNotEmpty && !u.searchKey.contains(q)) continue;
+      out.add(u);
+    }
+    _cachedFiltered = out;
+  }
+
   Future<void> _loadAll() async {
+    _stopActivePoll();
     setState(() {
       _loading = true;
       _error = '';
     });
     final api = MikroTikClient.instance;
     try {
-      final usrRes = await api.command('/ip/hotspot/user/print');
+      // Stage 1: Tight .proplist on core tables ONLY -> super fast first paint!
+      final usrRes = await api.command('/ip/hotspot/user/print', {
+        '.proplist': '.id,name,password,profile,comment,mac-address,uptime,limit-uptime,bytes-in,bytes-out,limit-bytes-total,disabled,default,dynamic',
+      });
       if (!usrRes.ok) {
         if (mounted) {
           setState(() {
@@ -467,10 +557,12 @@ class _HotspotScreenState extends State<HotspotScreen> {
         }
         return;
       }
-      final actRes = await api.command('/ip/hotspot/active/print');
-      final profRes = await api.command('/ip/hotspot/user/profile/print');
-      final hostRes = await api.command('/ip/hotspot/host/print');
-      final bindRes = await api.command('/ip/hotspot/ip-binding/print');
+      final actRes = await api.command('/ip/hotspot/active/print', {
+        '.proplist': '.id,user,address,mac-address,uptime,session-time-left,bytes-in,bytes-out',
+      });
+      final profRes = await api.command('/ip/hotspot/user/profile/print', {
+        '.proplist': '.id,name,rate-limit,shared-users,session-timeout,address-pool,add-mac-cookie',
+      });
 
       if (!mounted) return;
 
@@ -505,6 +597,12 @@ class _HotspotScreenState extends State<HotspotScreen> {
       _prevActAt = now;
 
       final uList = <_HsUser>[];
+      int freshCnt = 0;
+      int inUseCnt = 0;
+      int spentCnt = 0;
+      final batchCounts = <String, int>{};
+      final profCounts = <String, int>{};
+
       for (final r in usrRes.rows) {
         if (isRouterTrue(r['default']) || isRouterTrue(r['dynamic'])) continue;
         final name = (r['name'] ?? '').trim();
@@ -512,11 +610,12 @@ class _HotspotScreenState extends State<HotspotScreen> {
         final cmt = (r['comment'] ?? '').trim();
         final parsed = _parseBatchComment(cmt);
         final actRow = activeByUser[name];
-        uList.add(_HsUser(
+        final prof = (r['profile'] ?? 'default').trim();
+        final u = _HsUser(
           id: r['.id'] ?? '',
           name: name,
           password: (r['password'] ?? '').trim(),
-          profile: (r['profile'] ?? 'default').trim(),
+          profile: prof,
           comment: cmt,
           mac: (r['mac-address'] ?? '').trim().toUpperCase(),
           uptime: (r['uptime'] ?? '').trim(),
@@ -527,30 +626,20 @@ class _HotspotScreenState extends State<HotspotScreen> {
           disabled: isRouterTrue(r['disabled']),
           online: actRow != null,
           activeIp: (actRow?['address'] ?? '').trim(),
-          activeMac: (actRow?['mac-address'] ?? '').trim().toUpperCase(),
           batchTag: parsed.$1,
           cardPrice: parsed.$2,
-        ));
+        );
+        uList.add(u);
+        if (u.state == _CardState.fresh) freshCnt++;
+        if (u.state == _CardState.inUse) inUseCnt++;
+        if (u.state == _CardState.spent) spentCnt++;
+        if (u.batchTag.isNotEmpty) batchCounts[u.batchTag] = (batchCounts[u.batchTag] ?? 0) + 1;
+        profCounts[prof] = (profCounts[prof] ?? 0) + 1;
       }
 
-      // Sort: Active first -> Fresh -> InUse -> Spent -> Disabled
-      int rank(_CardState st) {
-        switch (st) {
-          case _CardState.active:
-            return 0;
-          case _CardState.fresh:
-            return 1;
-          case _CardState.inUse:
-            return 2;
-          case _CardState.spent:
-            return 3;
-          case _CardState.disabled:
-            return 4;
-        }
-      }
-
+      // Fast sort using pre-computed state enum index
       uList.sort((a, b) {
-        final c = rank(a.state).compareTo(rank(b.state));
+        final c = a.state.index.compareTo(b.state.index);
         if (c != 0) return c;
         return a.name.compareTo(b.name);
       });
@@ -566,25 +655,66 @@ class _HotspotScreenState extends State<HotspotScreen> {
             rateLimit: (p['rate-limit'] ?? '').trim(),
             sharedUsers: (p['shared-users'] ?? '1').trim(),
             sessionTimeout: (p['session-timeout'] ?? '').trim(),
-            keepaliveTimeout: (p['keepalive-timeout'] ?? '').trim(),
-            macCookieTimeout: (p['mac-cookie-timeout'] ?? '').trim(),
             addressPool: (p['address-pool'] ?? 'none').trim(),
             addMacCookie: isRouterTrue(p['add-mac-cookie']),
           ));
         }
       }
 
+      setState(() {
+        _users = uList;
+        _actives = actList;
+        _profiles = pList;
+        _freshCnt = freshCnt;
+        _inUseCnt = inUseCnt;
+        _spentCnt = spentCnt;
+        _batchCounts = batchCounts;
+        _profileCounts = profCounts;
+        if (pList.isNotEmpty && (_facProfile.isEmpty || !pList.any((x) => x.name == _facProfile))) {
+          _facProfile = pList.first.name;
+        }
+        final validIds = uList.map((u) => u.id).toSet();
+        _selectedIds.removeWhere((id) => !validIds.contains(id));
+        if (_selectedIds.isEmpty) _selectMode = false;
+        _recomputeFiltered();
+        _loading = false;
+      });
+
+      _syncActiveTimer();
+
+      // Stage 2: Load Hosts & IP-Bindings lazily in background without blocking UI!
+      if (_tab == 3 || _shieldLoaded) {
+        _loadShieldData();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadShieldData() async {
+    if (_loadingShield) return;
+    setState(() => _loadingShield = true);
+    final api = MikroTikClient.instance;
+    try {
+      final hostRes = await api.command('/ip/hotspot/host/print', {
+        '.proplist': 'mac-address,address,to-address,bytes-in,bytes-out,authorized,bypassed',
+      });
+      final bindRes = await api.command('/ip/hotspot/ip-binding/print', {
+        '.proplist': '.id,mac-address,address,type,comment,disabled',
+      });
+      if (!mounted) return;
       final hList = <_HsHost>[];
       if (hostRes.ok) {
         for (final h in hostRes.rows) {
           hList.add(_HsHost(
-            id: h['.id'] ?? '',
             mac: (h['mac-address'] ?? '').trim().toUpperCase(),
             address: (h['address'] ?? '').trim(),
             toAddress: (h['to-address'] ?? '').trim(),
-            server: (h['server'] ?? '').trim(),
-            uptime: (h['uptime'] ?? '').trim(),
-            idleTime: (h['idle-time'] ?? '').trim(),
             bytesIn: parseNum(h['bytes-in']),
             bytesOut: parseNum(h['bytes-out']),
             authorized: isRouterTrue(h['authorized']),
@@ -592,7 +722,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
           ));
         }
       }
-
       final bList = <_HsBinding>[];
       if (bindRes.ok) {
         for (final b in bindRes.rows) {
@@ -606,35 +735,25 @@ class _HotspotScreenState extends State<HotspotScreen> {
           ));
         }
       }
-
       setState(() {
-        _users = uList;
-        _actives = actList;
-        _profiles = pList;
         _hosts = hList;
         _bindings = bList;
-        if (pList.isNotEmpty && (_facProfile.isEmpty || !pList.any((x) => x.name == _facProfile))) {
-          _facProfile = pList.first.name;
-        }
-        _selectedIds.removeWhere((id) => !uList.any((u) => u.id == id));
-        if (_selectedIds.isEmpty) _selectMode = false;
-        _loading = false;
+        _shieldLoaded = true;
+        _loadingShield = false;
       });
-      _startActivePoll();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _loading = false;
-        });
-      }
+    } catch (_) {
+      if (mounted) setState(() => _loadingShield = false);
     }
   }
 
   Future<void> _pollActiveOnly() async {
     _activeTickBusy = true;
     try {
-      final actRes = await MikroTikClient.instance.command('/ip/hotspot/active/print', null, const Duration(seconds: 6));
+      final actRes = await MikroTikClient.instance.command(
+        '/ip/hotspot/active/print',
+        {'.proplist': '.id,user,address,mac-address,uptime,session-time-left,bytes-in,bytes-out'},
+        const Duration(seconds: 6),
+      );
       if (!mounted || !actRes.ok) return;
       final now = DateTime.now();
       final dt = _prevActAt != null
@@ -654,7 +773,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
         double dl = 0;
         double ul = 0;
         if (prev != null) {
-          // On MikroTik hotspot active, bytes-out is download to client, bytes-in is upload from client
           dl = (((bo >= prev.$2 ? bo - prev.$2 : 0.0) * 8.0) / dt) / 1e6;
           ul = (((bi >= prev.$1 ? bi - prev.$1 : 0.0) * 8.0) / dt) / 1e6;
         }
@@ -686,23 +804,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
     } finally {
       _activeTickBusy = false;
     }
-  }
-
-  List<_HsUser> _filteredUsers() {
-    final q = _searchCtrl.text.trim().toLowerCase();
-    return _users.where((u) {
-      if (_stateFilter == 'fresh' && u.state != _CardState.fresh) return false;
-      if (_stateFilter == 'inUse' && u.state != _CardState.inUse) return false;
-      if (_stateFilter == 'active' && u.state != _CardState.active) return false;
-      if (_stateFilter == 'spent' && u.state != _CardState.spent) return false;
-      if (_stateFilter == 'disabled' && u.state != _CardState.disabled) return false;
-      if (_batchFilter != 'all' && u.batchTag != _batchFilter) return false;
-      if (q.isNotEmpty) {
-        final hay = '${u.name} ${u.password} ${u.profile} ${u.comment} ${u.mac} ${u.activeIp}'.toLowerCase();
-        if (!hay.contains(q)) return false;
-      }
-      return true;
-    }).toList();
   }
 
   // ---------------------------------------------------------------------------
@@ -847,7 +948,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
       r.ok ? (type == 'bypassed' ? 'تم منح الجهاز تجاوز VIP (Bypass) ✓' : 'تم حظر الجهاز ($mac) ✓') : r.error,
       error: !r.ok,
     );
-    if (r.ok) _loadAll();
+    if (r.ok) _loadShieldData();
   }
 
   Future<void> _kickActive(_HsActive a) async {
@@ -1060,7 +1161,9 @@ class _HotspotScreenState extends State<HotspotScreen> {
             price: price,
           ));
         }
-        if (mounted) setState(() => _facDone = i + 1);
+        if (mounted && (i % 2 == 0 || i == count - 1)) {
+          setState(() => _facDone = i + 1);
+        }
       }
     } finally {
       if (mounted) {
@@ -1101,16 +1204,12 @@ class _HotspotScreenState extends State<HotspotScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // BUILD UI
+  // BUILD UI (ZERO BACKDROP BLUR ON SCROLL + SINGLE ACTIVE TAB BUILD!)
   // ---------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-
-    final freshCnt = _users.where((u) => u.state == _CardState.fresh).length;
-    final inUseCnt = _users.where((u) => u.state == _CardState.inUse).length;
-    final spentCnt = _users.where((u) => u.state == _CardState.spent).length;
 
     return Scaffold(
       backgroundColor: pal.bg,
@@ -1118,72 +1217,60 @@ class _HotspotScreenState extends State<HotspotScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              // ===============================================================
-              // 1. FROSTED GLASS TOP COMMAND HEADER
-              // ===============================================================
-              ClipRect(
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                    decoration: BoxDecoration(
-                      color: pal.bg.withAlpha(0xB8),
-                      border: Border(bottom: BorderSide(color: pal.g2.withAlpha(0x2E), width: 1)),
-                    ),
-                    child: Row(
-                      children: [
-                        _TopBtn(icon: Icons.arrow_back_ios_new_rounded, onTap: () => Navigator.of(context).pop()),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'هوتسبوت Nova PRO',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.text, fontSize: 17, fontWeight: FontWeight.w700),
-                              ),
-                              Text(
-                                '${_actives.length} متصل الآن • ${_users.length} كرت • ${_profiles.length} باقة',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.muted, fontSize: 11),
-                              ),
-                            ],
+              // 1. SLEEK ZERO-BLUR TOP COMMAND HEADER (Silky 60/120FPS!)
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: BoxDecoration(
+                  color: pal.bg.withAlpha(0xEA),
+                  border: Border(bottom: BorderSide(color: pal.g2.withAlpha(0x2E), width: 1)),
+                ),
+                child: Row(
+                  children: [
+                    _TopBtn(icon: Icons.arrow_back_ios_new_rounded, onTap: () => Navigator.of(context).pop()),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'هوتسبوت Nova PRO',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: pal.text, fontSize: 17, fontWeight: FontWeight.w700),
                           ),
-                        ),
-                        if (spentCnt > 0) ...[
-                          _TopBtn(
-                            icon: Icons.cleaning_services_rounded,
-                            warn: true,
-                            badge: '$spentCnt',
-                            onTap: _busyAction ? null : _purgeSpentCards,
+                          Text(
+                            '${_actives.length} متصل الآن • ${_users.length} كرت • ${_profiles.length} باقة',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: pal.muted, fontSize: 11),
                           ),
-                          const SizedBox(width: 6),
                         ],
-                        _TopBtn(
-                          icon: Icons.auto_awesome_rounded,
-                          gold: true,
-                          onTap: () {
-                            _hTap();
-                            setState(() => _tab = 4);
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        _TopBtn(
-                          icon: Icons.refresh_rounded,
-                          onTap: _loading ? null : _loadAll,
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    if (_spentCnt > 0) ...[
+                      _TopBtn(
+                        icon: Icons.cleaning_services_rounded,
+                        warn: true,
+                        badge: '$_spentCnt',
+                        onTap: _busyAction ? null : _purgeSpentCards,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    _TopBtn(
+                      icon: Icons.auto_awesome_rounded,
+                      gold: true,
+                      onTap: () => _switchTab(4),
+                    ),
+                    const SizedBox(width: 6),
+                    _TopBtn(
+                      icon: Icons.refresh_rounded,
+                      onTap: _loading ? null : _loadAll,
+                    ),
+                  ],
                 ),
               ),
 
-              // ===============================================================
-              // 2. 4-KPI LIVE TELEMETRY STRIP (Tappable Quick Filters!)
-              // ===============================================================
+              // 2. 4-KPI LIVE TELEMETRY STRIP (Zero per-frame loops — uses cached ints!)
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                 child: Row(
@@ -1194,55 +1281,65 @@ class _HotspotScreenState extends State<HotspotScreen> {
                       _totalLiveMbps > 0.05 ? '${_totalLiveMbps.toStringAsFixed(1)}M' : 'حي',
                       pal.ok,
                       _tab == 1,
-                      () => setState(() => _tab = 1),
+                      () => _switchTab(1),
                       pal,
                     ),
                     const SizedBox(width: 7),
                     _kpi(
                       'للبيع (جديد)',
-                      '$freshCnt',
+                      '$_freshCnt',
                       'جاهز',
                       pal.g1,
                       _tab == 0 && _stateFilter == 'fresh',
-                      () => setState(() {
-                        _tab = 0;
-                        _stateFilter = _stateFilter == 'fresh' ? 'all' : 'fresh';
-                      }),
+                      () {
+                        setState(() {
+                          _tab = 0;
+                          _stateFilter = _stateFilter == 'fresh' ? 'all' : 'fresh';
+                          _recomputeFiltered();
+                        });
+                        _syncActiveTimer();
+                      },
                       pal,
                     ),
                     const SizedBox(width: 7),
                     _kpi(
                       'قيد الاستهلاك',
-                      '$inUseCnt',
+                      '$_inUseCnt',
                       'مفتوح',
                       pal.sky,
                       _tab == 0 && _stateFilter == 'inUse',
-                      () => setState(() {
-                        _tab = 0;
-                        _stateFilter = _stateFilter == 'inUse' ? 'all' : 'inUse';
-                      }),
+                      () {
+                        setState(() {
+                          _tab = 0;
+                          _stateFilter = _stateFilter == 'inUse' ? 'all' : 'inUse';
+                          _recomputeFiltered();
+                        });
+                        _syncActiveTimer();
+                      },
                       pal,
                     ),
                     const SizedBox(width: 7),
                     _kpi(
                       'منتهية',
-                      '$spentCnt',
-                      spentCnt > 0 ? 'نظّف' : 'صفر',
-                      spentCnt > 0 ? pal.err : pal.muted,
+                      '$_spentCnt',
+                      _spentCnt > 0 ? 'نظّف' : 'صفر',
+                      _spentCnt > 0 ? pal.err : pal.muted,
                       _tab == 0 && _stateFilter == 'spent',
-                      () => setState(() {
-                        _tab = 0;
-                        _stateFilter = _stateFilter == 'spent' ? 'all' : 'spent';
-                      }),
+                      () {
+                        setState(() {
+                          _tab = 0;
+                          _stateFilter = _stateFilter == 'spent' ? 'all' : 'spent';
+                          _recomputeFiltered();
+                        });
+                        _syncActiveTimer();
+                      },
                       pal,
                     ),
                   ],
                 ),
               ),
 
-              // ===============================================================
               // 3. 5-TAB LUXURY COMMAND DOCK
-              // ===============================================================
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
                 child: Container(
@@ -1281,22 +1378,11 @@ class _HotspotScreenState extends State<HotspotScreen> {
                   ),
                 ),
 
-              // ===============================================================
-              // 4. ACTIVE TAB VIEWPORT
-              // ===============================================================
+              // 4. SINGLE ACTIVE TAB VIEWPORT (Zero hidden-tab rebuild overhead!)
               Expanded(
                 child: _loading
                     ? Center(child: CircularProgressIndicator(color: pal.g1))
-                    : IndexedStack(
-                        index: _tab,
-                        children: [
-                          _buildVouchersTab(pal),
-                          _buildActiveTab(pal),
-                          _buildProfilesTab(pal),
-                          _buildShieldTab(pal),
-                          _buildFactoryTab(pal),
-                        ],
-                      ),
+                    : _buildCurrentTab(pal),
               ),
             ],
           ),
@@ -1305,18 +1391,27 @@ class _HotspotScreenState extends State<HotspotScreen> {
     );
   }
 
+  Widget _buildCurrentTab(NovaPalette pal) {
+    switch (_tab) {
+      case 0:
+        return _buildVouchersTab(pal);
+      case 1:
+        return _buildActiveTab(pal);
+      case 2:
+        return _buildProfilesTab(pal);
+      case 3:
+        return _buildShieldTab(pal);
+      default:
+        return _buildFactoryTab(pal);
+    }
+  }
+
   // ---------------------------------------------------------------------------
-  // TAB 0: VOUCHERS (TICKET STUBS + BATCHES + BULK SELECTION + VIP PNG)
+  // TAB 0: VOUCHERS (ZERO-LAG VIRTUALIZED TICKET STUBS)
   // ---------------------------------------------------------------------------
 
   Widget _buildVouchersTab(NovaPalette pal) {
-    final filtered = _filteredUsers();
-    final batches = <String, int>{};
-    for (final u in _users) {
-      if (u.batchTag.isNotEmpty) {
-        batches[u.batchTag] = (batches[u.batchTag] ?? 0) + 1;
-      }
-    }
+    final filtered = _cachedFiltered;
 
     return Column(
       children: [
@@ -1329,7 +1424,19 @@ class _HotspotScreenState extends State<HotspotScreen> {
                   Expanded(
                     child: TextField(
                       controller: _searchCtrl,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (v) {
+                        _searchDebounce?.cancel();
+                        _searchDebounce = Timer(const Duration(milliseconds: 120), () {
+                          if (!mounted) return;
+                          final next = v.trim().toLowerCase();
+                          if (next != _searchQuery) {
+                            setState(() {
+                              _searchQuery = next;
+                              _recomputeFiltered();
+                            });
+                          }
+                        });
+                      },
                       style: TextStyle(color: pal.text, fontSize: 13.5),
                       decoration: InputDecoration(
                         hintText: 'ابحث بكود الكرت، الباقة، المندوب، أو IP…',
@@ -1339,7 +1446,10 @@ class _HotspotScreenState extends State<HotspotScreen> {
                                 icon: Icon(Icons.close_rounded, color: pal.muted, size: 18),
                                 onPressed: () {
                                   _searchCtrl.clear();
-                                  setState(() {});
+                                  setState(() {
+                                    _searchQuery = '';
+                                    _recomputeFiltered();
+                                  });
                                 },
                               )
                             : null,
@@ -1366,25 +1476,25 @@ class _HotspotScreenState extends State<HotspotScreen> {
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
-                    _pill('الكل (${_users.length})', _stateFilter == 'all', () => setState(() => _stateFilter = 'all'), pal),
-                    _pill('متصل الآن', _stateFilter == 'active', () => setState(() => _stateFilter = 'active'), pal),
-                    _pill('جديد للبيع', _stateFilter == 'fresh', () => setState(() => _stateFilter = 'fresh'), pal),
-                    _pill('قيد الاستخدام', _stateFilter == 'inUse', () => setState(() => _stateFilter = 'inUse'), pal),
-                    _pill('منتهي', _stateFilter == 'spent', () => setState(() => _stateFilter = 'spent'), pal),
-                    _pill('معطّل', _stateFilter == 'disabled', () => setState(() => _stateFilter = 'disabled'), pal),
+                    _pill('الكل (${_users.length})', _stateFilter == 'all', () => setState(() { _stateFilter = 'all'; _recomputeFiltered(); }), pal),
+                    _pill('متصل الآن', _stateFilter == 'active', () => setState(() { _stateFilter = 'active'; _recomputeFiltered(); }), pal),
+                    _pill('جديد للبيع', _stateFilter == 'fresh', () => setState(() { _stateFilter = 'fresh'; _recomputeFiltered(); }), pal),
+                    _pill('قيد الاستخدام', _stateFilter == 'inUse', () => setState(() { _stateFilter = 'inUse'; _recomputeFiltered(); }), pal),
+                    _pill('منتهي', _stateFilter == 'spent', () => setState(() { _stateFilter = 'spent'; _recomputeFiltered(); }), pal),
+                    _pill('معطّل', _stateFilter == 'disabled', () => setState(() { _stateFilter = 'disabled'; _recomputeFiltered(); }), pal),
                   ],
                 ),
               ),
-              if (batches.isNotEmpty) ...[
+              if (_batchCounts.isNotEmpty) ...[
                 const SizedBox(height: 6),
                 SizedBox(
                   height: 28,
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
-                      _pill('كل الدفعات', _batchFilter == 'all', () => setState(() => _batchFilter = 'all'), pal, subtle: true),
-                      ...batches.entries.take(15).map(
-                            (e) => _pill('${e.key} (${e.value})', _batchFilter == e.key, () => setState(() => _batchFilter = e.key), pal, subtle: true),
+                      _pill('كل الدفعات', _batchFilter == 'all', () => setState(() { _batchFilter = 'all'; _recomputeFiltered(); }), pal, subtle: true),
+                      ..._batchCounts.entries.take(15).map(
+                            (e) => _pill('${e.key} (${e.value})', _batchFilter == e.key, () => setState(() { _batchFilter = e.key; _recomputeFiltered(); }), pal, subtle: true),
                           ),
                     ],
                   ),
@@ -1398,7 +1508,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
         if (_selectMode)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            child: NovaProCard(
+            child: _FastCard(
               radius: 16,
               goldTint: true,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -1459,7 +1569,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
                           label: 'توليد دفعة كروت جديدة الآن',
                           icon: Icons.auto_awesome_rounded,
                           primary: true,
-                          onTap: () => setState(() => _tab = 4),
+                          onTap: () => _switchTab(4),
                         ),
                       ),
                     ],
@@ -1467,9 +1577,11 @@ class _HotspotScreenState extends State<HotspotScreen> {
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
                     itemCount: filtered.length,
+                    addAutomaticKeepAlives: false,
+                    cacheExtent: 450,
                     itemBuilder: (context, index) {
                       final u = filtered[index];
-                      final checked = _selectedIds.contains(u.id);
+                      final checked = _selectMode && _selectedIds.contains(u.id);
                       return _VoucherTicketCard(
                         user: u,
                         selectMode: _selectMode,
@@ -1533,88 +1645,91 @@ class _HotspotScreenState extends State<HotspotScreen> {
           : ListView.builder(
               padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
               itemCount: _actives.length,
+              addAutomaticKeepAlives: false,
+              cacheExtent: 400,
               itemBuilder: (context, i) {
                 final a = _actives[i];
-                final vendor = vendorOfMac(a.mac);
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: NovaProCard(
-                    radius: 22,
-                    accentStripe: pal.ok,
-                    padding: const EdgeInsets.all(12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 40,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                color: pal.okBg,
-                                borderRadius: BorderRadius.circular(13),
-                                border: Border.all(color: pal.ok.withAlpha(0x55)),
+                return RepaintBoundary(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _FastCard(
+                      radius: 22,
+                      accentStripe: pal.ok,
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: pal.okBg,
+                                  borderRadius: BorderRadius.circular(13),
+                                  border: Border.all(color: pal.ok.withAlpha(0x55)),
+                                ),
+                                child: Icon(Icons.wifi_tethering_rounded, color: pal.ok, size: 21),
                               ),
-                              child: Icon(Icons.wifi_tethering_rounded, color: pal.ok, size: 21),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _Ltr(a.user, style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w700)),
+                                    _Ltr(
+                                      '${a.address}${a.vendor.isNotEmpty ? ' • ${a.vendor}' : ''}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: pal.muted, fontSize: 11.5),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  _Ltr(a.user, style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w700)),
                                   _Ltr(
-                                    '${a.address}${vendor.isNotEmpty ? ' • $vendor' : ''}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(color: pal.muted, fontSize: 11.5),
+                                    '↓ ${a.dlMbps.toStringAsFixed(1)}M',
+                                    style: TextStyle(color: a.dlMbps > 2 ? pal.g1 : pal.ok, fontSize: 13.5, fontWeight: FontWeight.w800),
+                                  ),
+                                  _Ltr(
+                                    '↑ ${a.ulMbps.toStringAsFixed(1)}M',
+                                    style: TextStyle(color: pal.sky, fontSize: 11, fontWeight: FontWeight.w600),
                                   ),
                                 ],
                               ),
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                _Ltr(
-                                  '↓ ${a.dlMbps.toStringAsFixed(1)}M',
-                                  style: TextStyle(color: a.dlMbps > 2 ? pal.g1 : pal.ok, fontSize: 13.5, fontWeight: FontWeight.w800),
-                                ),
-                                _Ltr(
-                                  '↑ ${a.ulMbps.toStringAsFixed(1)}M',
-                                  style: TextStyle(color: pal.sky, fontSize: 11, fontWeight: FontWeight.w600),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 4,
-                          children: [
-                            _tag('سحب: ${fmtBytes(a.totalBytes)}', pal.g1, pal),
-                            _tag('مدة: ${_fmtDurAr(_parseRouterDurationSec(a.uptime))}', pal.text, pal),
-                            if (a.timeLeft.isNotEmpty) _tag('متبقي: ${a.timeLeft}', pal.warn, pal),
-                            if (a.mac.isNotEmpty) _tag(a.mac, pal.muted, pal, ltr: true),
-                          ],
-                        ),
-                        const SizedBox(height: 9),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _smallPillBtn('فصل الجلسة', Icons.link_off_rounded, pal.err, () => _kickActive(a)),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _smallPillBtn('تجاوز VIP', Icons.verified_user_outlined, pal.ok, () => _addQuickBinding(mac: a.mac, type: 'bypassed', comment: 'VIP_${a.user}')),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: _smallPillBtn('حظر MAC', Icons.block_rounded, pal.warn, () => _addQuickBinding(mac: a.mac, type: 'blocked', comment: 'BLOCK_${a.user}')),
-                            ),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              _tag('سحب: ${a.totalBytesLabel}', pal.g1, pal),
+                              _tag('مدة: ${a.uptimeLabel}', pal.text, pal),
+                              if (a.timeLeft.isNotEmpty) _tag('متبقي: ${a.timeLeft}', pal.warn, pal),
+                              if (a.mac.isNotEmpty) _tag(a.mac, pal.muted, pal, ltr: true),
+                            ],
+                          ),
+                          const SizedBox(height: 9),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _smallPillBtn('فصل الجلسة', Icons.link_off_rounded, pal.err, () => _kickActive(a)),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: _smallPillBtn('تجاوز VIP', Icons.verified_user_outlined, pal.ok, () => _addQuickBinding(mac: a.mac, type: 'bypassed', comment: 'VIP_${a.user}')),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: _smallPillBtn('حظر MAC', Icons.block_rounded, pal.warn, () => _addQuickBinding(mac: a.mac, type: 'blocked', comment: 'BLOCK_${a.user}')),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -1628,11 +1743,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildProfilesTab(NovaPalette pal) {
-    final counts = <String, int>{};
-    for (final u in _users) {
-      counts[u.profile] = (counts[u.profile] ?? 0) + 1;
-    }
-
     return Column(
       children: [
         Padding(
@@ -1652,57 +1762,60 @@ class _HotspotScreenState extends State<HotspotScreen> {
             child: ListView.builder(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 34),
               itemCount: _profiles.length,
+              addAutomaticKeepAlives: false,
               itemBuilder: (context, i) {
                 final p = _profiles[i];
-                final cnt = counts[p.name] ?? 0;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: NovaProCard(
-                    radius: 22,
-                    goldTint: cnt > 0,
-                    accentStripe: p.rateLimit.isNotEmpty ? pal.g1 : pal.sky,
-                    padding: const EdgeInsets.all(13),
-                    onTap: () => _openProfileEditor(p),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  _Ltr(p.name, style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w700)),
-                                  const SizedBox(height: 2),
-                                  Text('$cnt كرت مربوط بهذه الباقة', style: TextStyle(color: pal.muted, fontSize: 11.5)),
-                                ],
+                final cnt = _profileCounts[p.name] ?? 0;
+                return RepaintBoundary(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _FastCard(
+                      radius: 22,
+                      goldTint: cnt > 0,
+                      accentStripe: p.rateLimit.isNotEmpty ? pal.g1 : pal.sky,
+                      padding: const EdgeInsets.all(13),
+                      onTap: () => _openProfileEditor(p),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _Ltr(p.name, style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w700)),
+                                    const SizedBox(height: 2),
+                                    Text('$cnt كرت مربوط بهذه الباقة', style: TextStyle(color: pal.muted, fontSize: 11.5)),
+                                  ],
+                                ),
                               ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                              decoration: BoxDecoration(
-                                gradient: pal.gold,
-                                borderRadius: BorderRadius.circular(99),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                                decoration: BoxDecoration(
+                                  gradient: pal.gold,
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: _Ltr(
+                                  p.rateLimit.isNotEmpty ? p.rateLimit : 'سرعة مفتوحة',
+                                  style: TextStyle(color: pal.gDark, fontSize: 11.5, fontWeight: FontWeight.w800),
+                                ),
                               ),
-                              child: _Ltr(
-                                p.rateLimit.isNotEmpty ? p.rateLimit : 'سرعة مفتوحة',
-                                style: TextStyle(color: pal.gDark, fontSize: 11.5, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 9),
-                        Wrap(
-                          spacing: 7,
-                          runSpacing: 5,
-                          children: [
-                            _tag('مستخدمون: ${p.sharedUsers}', pal.sky, pal),
-                            if (p.sessionTimeout.isNotEmpty) _tag('جلسة: ${p.sessionTimeout}', pal.warn, pal),
-                            if (p.addMacCookie) _tag('MAC Cookie ✓', pal.ok, pal),
-                            if (p.addressPool.isNotEmpty && p.addressPool != 'none') _tag('Pool: ${p.addressPool}', pal.muted, pal, ltr: true),
-                          ],
-                        ),
-                      ],
+                            ],
+                          ),
+                          const SizedBox(height: 9),
+                          Wrap(
+                            spacing: 7,
+                            runSpacing: 5,
+                            children: [
+                              _tag('مستخدمون: ${p.sharedUsers}', pal.sky, pal),
+                              if (p.sessionTimeout.isNotEmpty) _tag('جلسة: ${p.sessionTimeout}', pal.warn, pal),
+                              if (p.addMacCookie) _tag('MAC Cookie ✓', pal.ok, pal),
+                              if (p.addressPool.isNotEmpty && p.addressPool != 'none') _tag('Pool: ${p.addressPool}', pal.muted, pal, ltr: true),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -1715,19 +1828,13 @@ class _HotspotScreenState extends State<HotspotScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // TAB 3: HOSTS & IP-BINDING SHIELD
+  // TAB 3: HOSTS & IP-BINDING SHIELD (LAZY-LOADED!)
   // ---------------------------------------------------------------------------
 
   Widget _buildShieldTab(NovaPalette pal) {
-    final q = _hostSearchCtrl.text.trim().toLowerCase();
-    final fHosts = _hosts.where((h) {
-      if (q.isEmpty) return true;
-      return '${h.mac} ${h.address} ${h.toAddress} ${vendorOfMac(h.mac)}'.toLowerCase().contains(q);
-    }).toList();
-    final fBinds = _bindings.where((b) {
-      if (q.isEmpty) return true;
-      return '${b.mac} ${b.address} ${b.type} ${b.comment} ${vendorOfMac(b.mac)}'.toLowerCase().contains(q);
-    }).toList();
+    final q = _hostQuery;
+    final fHosts = q.isEmpty ? _hosts : _hosts.where((h) => h.searchKey.contains(q)).toList();
+    final fBinds = q.isEmpty ? _bindings : _bindings.where((b) => b.searchKey.contains(q)).toList();
 
     return Column(
       children: [
@@ -1748,7 +1855,14 @@ class _HotspotScreenState extends State<HotspotScreen> {
                   Expanded(
                     child: TextField(
                       controller: _hostSearchCtrl,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (v) {
+                        _hostSearchDebounce?.cancel();
+                        _hostSearchDebounce = Timer(const Duration(milliseconds: 120), () {
+                          if (!mounted) return;
+                          final next = v.trim().toLowerCase();
+                          if (next != _hostQuery) setState(() => _hostQuery = next);
+                        });
+                      },
                       style: TextStyle(color: pal.text, fontSize: 13.5),
                       decoration: InputDecoration(
                         hintText: 'بحث بـ MAC أو IP أو نوع الهاتف…',
@@ -1764,118 +1878,128 @@ class _HotspotScreenState extends State<HotspotScreen> {
           ),
         ),
         Expanded(
-          child: RefreshIndicator(
-            color: pal.g1,
-            backgroundColor: pal.cardTop,
-            onRefresh: _loadAll,
-            child: _shieldSubTab == 0
-                ? ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
-                    itemCount: fHosts.length,
-                    itemBuilder: (context, i) {
-                      final h = fHosts[i];
-                      final col = h.bypassed ? pal.g1 : (h.authorized ? pal.ok : pal.muted);
-                      final badge = h.bypassed ? 'VIP Bypass' : (h.authorized ? 'مسجّل دخول' : 'بانتظار الدخول');
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 9),
-                        child: NovaProCard(
-                          radius: 20,
-                          accentStripe: col,
-                          padding: const EdgeInsets.all(11),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        _Ltr('${h.address.isNotEmpty ? h.address : h.toAddress} • ${vendorOfMac(h.mac)}', style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w700)),
-                                        _Ltr('${h.mac} • سحب ${fmtBytes(h.bytesIn + h.bytesOut)}', style: TextStyle(color: pal.muted, fontSize: 11)),
-                                      ],
-                                    ),
+          child: _loadingShield && !_shieldLoaded
+              ? Center(child: CircularProgressIndicator(color: pal.g1))
+              : RefreshIndicator(
+                  color: pal.g1,
+                  backgroundColor: pal.cardTop,
+                  onRefresh: _loadShieldData,
+                  child: _shieldSubTab == 0
+                      ? ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
+                          itemCount: fHosts.length,
+                          addAutomaticKeepAlives: false,
+                          cacheExtent: 400,
+                          itemBuilder: (context, i) {
+                            final h = fHosts[i];
+                            final col = h.bypassed ? pal.g1 : (h.authorized ? pal.ok : pal.muted);
+                            final badge = h.bypassed ? 'VIP Bypass' : (h.authorized ? 'مسجّل دخول' : 'بانتظار الدخول');
+                            return RepaintBoundary(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 9),
+                                child: _FastCard(
+                                  radius: 20,
+                                  accentStripe: col,
+                                  padding: const EdgeInsets.all(11),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                _Ltr('${h.address.isNotEmpty ? h.address : h.toAddress}${h.vendor.isNotEmpty ? ' • ${h.vendor}' : ''}', style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                                _Ltr('${h.mac} • سحب ${h.bytesLabel}', style: TextStyle(color: pal.muted, fontSize: 11)),
+                                              ],
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(color: col.withAlpha(0x24), borderRadius: BorderRadius.circular(99)),
+                                            child: Text(badge, style: TextStyle(color: col, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: _smallPillBtn('تجاوز VIP', Icons.verified_outlined, pal.ok, () => _addQuickBinding(mac: h.mac, type: 'bypassed', comment: 'VIP_${h.vendor}')),
+                                          ),
+                                          const SizedBox(width: 7),
+                                          Expanded(
+                                            child: _smallPillBtn('حظر فوري', Icons.block_rounded, pal.err, () => _addQuickBinding(mac: h.mac, type: 'blocked', comment: 'BLOCK_${h.vendor}')),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                    decoration: BoxDecoration(color: col.withAlpha(0x24), borderRadius: BorderRadius.circular(99)),
-                                    child: Text(badge, style: TextStyle(color: col, fontSize: 10.5, fontWeight: FontWeight.w700)),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _smallPillBtn('تجاوز VIP', Icons.verified_outlined, pal.ok, () => _addQuickBinding(mac: h.mac, type: 'bypassed', comment: 'VIP_${vendorOfMac(h.mac)}')),
-                                  ),
-                                  const SizedBox(width: 7),
-                                  Expanded(
-                                    child: _smallPillBtn('حظر فوري', Icons.block_rounded, pal.err, () => _addQuickBinding(mac: h.mac, type: 'blocked', comment: 'BLOCK_${vendorOfMac(h.mac)}')),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
-                    itemCount: fBinds.length,
-                    itemBuilder: (context, i) {
-                      final b = fBinds[i];
-                      final isBy = b.type == 'bypassed';
-                      final isBlk = b.type == 'blocked';
-                      final col = b.disabled ? pal.muted : (isBy ? pal.ok : (isBlk ? pal.err : pal.sky));
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 9),
-                        child: NovaProCard(
-                          radius: 20,
-                          accentStripe: col,
-                          padding: const EdgeInsets.all(11),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    _Ltr(b.mac.isNotEmpty ? b.mac : b.address, style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w700)),
-                                    Text(
-                                      '${isBy ? 'تجاوز VIP' : (isBlk ? 'محظور' : b.type)}${b.comment.isNotEmpty ? ' • ${b.comment}' : ''}',
-                                      style: TextStyle(color: col, fontSize: 11.5, fontWeight: FontWeight.w600),
-                                    ),
-                                  ],
                                 ),
                               ),
-                              IconButton(
-                                icon: Icon(b.disabled ? Icons.play_arrow_rounded : Icons.pause_rounded, color: pal.g1, size: 20),
-                                onPressed: () async {
-                                  final r = await MikroTikClient.instance.command('/ip/hotspot/ip-binding/set', {'.id': b.id, 'disabled': b.disabled ? 'no' : 'yes'});
-                                  if (mounted) {
-                                    showNovaToast(context, r.ok ? 'تم تحديث القاعدة ✓' : r.error, error: !r.ok);
-                                    if (r.ok) _loadAll();
-                                  }
-                                },
+                            );
+                          },
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
+                          itemCount: fBinds.length,
+                          addAutomaticKeepAlives: false,
+                          cacheExtent: 400,
+                          itemBuilder: (context, i) {
+                            final b = fBinds[i];
+                            final isBy = b.type == 'bypassed';
+                            final isBlk = b.type == 'blocked';
+                            final col = b.disabled ? pal.muted : (isBy ? pal.ok : (isBlk ? pal.err : pal.sky));
+                            return RepaintBoundary(
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 9),
+                                child: _FastCard(
+                                  radius: 20,
+                                  accentStripe: col,
+                                  padding: const EdgeInsets.all(11),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            _Ltr(b.mac.isNotEmpty ? b.mac : b.address, style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                            Text(
+                                              '${isBy ? 'تجاوز VIP' : (isBlk ? 'محظور' : b.type)}${b.comment.isNotEmpty ? ' • ${b.comment}' : ''}',
+                                              style: TextStyle(color: col, fontSize: 11.5, fontWeight: FontWeight.w600),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: Icon(b.disabled ? Icons.play_arrow_rounded : Icons.pause_rounded, color: pal.g1, size: 20),
+                                        onPressed: () async {
+                                          final r = await MikroTikClient.instance.command('/ip/hotspot/ip-binding/set', {'.id': b.id, 'disabled': b.disabled ? 'no' : 'yes'});
+                                          if (mounted) {
+                                            showNovaToast(context, r.ok ? 'تم تحديث القاعدة ✓' : r.error, error: !r.ok);
+                                            if (r.ok) _loadShieldData();
+                                          }
+                                        },
+                                      ),
+                                      IconButton(
+                                        icon: Icon(Icons.delete_outline_rounded, color: pal.err, size: 20),
+                                        onPressed: () async {
+                                          final r = await MikroTikClient.instance.command('/ip/hotspot/ip-binding/remove', {'.id': b.id});
+                                          if (mounted) {
+                                            showNovaToast(context, r.ok ? 'تم حذف القاعدة ✓' : r.error, error: !r.ok);
+                                            if (r.ok) _loadShieldData();
+                                          }
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                              IconButton(
-                                icon: Icon(Icons.delete_outline_rounded, color: pal.err, size: 20),
-                                onPressed: () async {
-                                  final r = await MikroTikClient.instance.command('/ip/hotspot/ip-binding/remove', {'.id': b.id});
-                                  if (mounted) {
-                                    showNovaToast(context, r.ok ? 'تم حذف القاعدة ✓' : r.error, error: !r.ok);
-                                    if (r.ok) _loadAll();
-                                  }
-                                },
-                              ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
-          ),
+                ),
         ),
       ],
     );
@@ -1891,7 +2015,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NovaProCard(
+          _FastCard(
             radius: 26,
             goldTint: true,
             padding: const EdgeInsets.all(15),
@@ -2113,7 +2237,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
           // Post-Generation Instant Studio
           if (_lastGenerated.isNotEmpty) ...[
             const SizedBox(height: 14),
-            NovaProCard(
+            _FastCard(
               radius: 24,
               accentStripe: pal.ok,
               padding: const EdgeInsets.all(14),
@@ -2193,7 +2317,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
 
   Widget _kpi(String label, String val, String sub, Color col, bool active, VoidCallback onTap, NovaPalette pal) {
     return Expanded(
-      child: NovaProCard(
+      child: _FastCard(
         radius: 18,
         goldTint: active,
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
@@ -2215,14 +2339,9 @@ class _HotspotScreenState extends State<HotspotScreen> {
     final on = _tab == idx;
     return Expanded(
       child: InkWell(
-        onTap: () {
-          _hTap();
-          setState(() => _tab = idx);
-          if (idx == 1) _pollActiveOnly();
-        },
+        onTap: () => _switchTab(idx),
         borderRadius: BorderRadius.circular(12),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 170),
+        child: Container(
           padding: const EdgeInsets.symmetric(vertical: 7),
           decoration: BoxDecoration(
             gradient: on ? pal.gold : null,
@@ -2368,7 +2487,78 @@ class _HotspotScreenState extends State<HotspotScreen> {
 }
 
 /* ============================================================================
- * LUXURY PERFORATED VOUCHER TICKET CARD
+ * ZERO-OVERDRAW LUXURY CARD (Same metallic aesthetic, 0 ClipRRect / 0 double blur)
+ * ==========================================================================*/
+
+class _FastCard extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final bool goldTint;
+  final Color? accentStripe;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  const _FastCard({
+    required this.child,
+    this.radius = 22,
+    this.padding = const EdgeInsets.all(14),
+    this.goldTint = false,
+    this.accentStripe,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NovaThemeScope.of(context);
+    final stripe = accentStripe;
+
+    final Widget inner = stripe == null
+        ? Padding(padding: padding, child: child)
+        : Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Padding(padding: padding.add(const EdgeInsets.only(right: 6)), child: child),
+              Positioned(
+                top: 12,
+                bottom: 12,
+                right: 2,
+                width: 3.5,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: stripe, borderRadius: BorderRadius.circular(4)),
+                ),
+              ),
+            ],
+          );
+
+    final box = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: goldTint ? p.cardGoldBg : p.cardBg,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(
+          color: goldTint ? p.g1.withAlpha(0x52) : p.g1.withAlpha(0x28),
+          width: 1,
+        ),
+      ),
+      child: inner,
+    );
+
+    if (onTap == null && onLongPress == null) return box;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.circular(radius),
+        child: box,
+      ),
+    );
+  }
+}
+
+/* ============================================================================
+ * ZERO-LAG PERFORATED VOUCHER TICKET CARD (100% Pre-computed Fields!)
  * ==========================================================================*/
 
 class _VoucherTicketCard extends StatelessWidget {
@@ -2417,16 +2607,16 @@ class _VoucherTicketCard extends StatelessWidget {
     final hasTimeBar = user.timeRatio != null;
     final samePass = user.password.isEmpty || user.password == user.name;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GestureDetector(
-        onLongPress: onLongPress,
-        child: NovaProCard(
+    return RepaintBoundary(
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: _FastCard(
           radius: 22,
           goldTint: checked || user.state == _CardState.fresh,
           accentStripe: col,
           padding: const EdgeInsets.fromLTRB(12, 11, 12, 11),
           onTap: onTap,
+          onLongPress: onLongPress,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2458,7 +2648,7 @@ class _VoucherTicketCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${user.profile}${user.batchTag.isNotEmpty ? ' • ${user.batchTag}' : ''}${user.cardPrice > 0 ? ' • ${user.cardPrice % 1 == 0 ? user.cardPrice.toInt() : user.cardPrice}\$' : ''}',
+                          user.subtitleText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: pal.muted, fontSize: 11.5),
@@ -2474,7 +2664,6 @@ class _VoucherTicketCard extends StatelessWidget {
                 ],
               ),
 
-              // Quota & Time live bars
               if (hasDataBar || hasTimeBar) ...[
                 const SizedBox(height: 9),
                 Row(
@@ -2482,7 +2671,7 @@ class _VoucherTicketCard extends StatelessWidget {
                     if (hasDataBar)
                       Expanded(
                         child: _miniBar(
-                          '${fmtBytes(user.usedBytes)} / ${fmtBytes(user.limitBytes)}',
+                          user.dataBarLabel,
                           user.dataRatio!,
                           user.dataRatio! >= 0.9 ? pal.err : pal.g1,
                           pal,
@@ -2492,7 +2681,7 @@ class _VoucherTicketCard extends StatelessWidget {
                     if (hasTimeBar)
                       Expanded(
                         child: _miniBar(
-                          '${_fmtDurAr(user.uptimeSec)} / ${_fmtDurAr(user.limitSec)}',
+                          user.timeBarLabel,
                           user.timeRatio!,
                           user.timeRatio! >= 0.9 ? pal.err : pal.sky,
                           pal,
@@ -2500,16 +2689,12 @@ class _VoucherTicketCard extends StatelessWidget {
                       ),
                   ],
                 ),
-              ] else if (user.usedBytes > 0 || user.uptimeSec > 0) ...[
+              ] else if (user.usageFallbackLabel.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Text(
-                  'مستهلك: ${fmtBytes(user.usedBytes)} • مدة: ${_fmtDurAr(user.uptimeSec)}${user.online && user.activeIp.isNotEmpty ? ' • ${user.activeIp}' : ''}',
-                  style: TextStyle(color: pal.sub, fontSize: 11),
-                ),
+                Text(user.usageFallbackLabel, style: TextStyle(color: pal.sub, fontSize: 11)),
               ],
 
               const SizedBox(height: 9),
-              // Quick Ticket Action Strip
               Row(
                 children: [
                   Expanded(
@@ -2561,15 +2746,14 @@ class _VoucherTicketCard extends StatelessWidget {
       children: [
         _Ltr(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 10)),
         const SizedBox(height: 4),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(99),
-          child: Container(
-            height: 5,
-            color: const Color(0x18FFFFFF),
-            alignment: AlignmentDirectional.centerStart,
-            child: FractionallySizedBox(
-              widthFactor: ratio.clamp(0.03, 1.0),
-              child: Container(color: col),
+        Container(
+          height: 5,
+          decoration: BoxDecoration(color: const Color(0x18FFFFFF), borderRadius: BorderRadius.circular(99)),
+          alignment: AlignmentDirectional.centerStart,
+          child: FractionallySizedBox(
+            widthFactor: ratio.clamp(0.03, 1.0),
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: col, borderRadius: BorderRadius.circular(99)),
             ),
           ),
         ),
