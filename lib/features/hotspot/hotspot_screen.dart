@@ -15,7 +15,7 @@ import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 
 /// ============================================================================
-/// NOVA HOTSPOT COMMAND STUDIO PRO — TURBO 60/120FPS EDITION
+/// NOVA HOTSPOT COMMAND STUDIO PRO — TURBO 60/120FPS EDITION · V2 DEPTH
 /// File: lib/features/hotspot/hotspot_screen.dart
 ///
 /// Zero-lag architecture for hundreds/thousands of MikroTik Hotspot vouchers:
@@ -1415,6 +1415,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
 
     return Column(
       children: [
+        _ValueStrip(users: _users, pal: pal),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Column(
@@ -2536,6 +2537,7 @@ class _FastCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: goldTint ? p.cardGoldBg : p.cardBg,
         borderRadius: BorderRadius.circular(radius),
+        boxShadow: novaDepth(p),
         border: Border.all(
           color: goldTint ? p.g1.withAlpha(0x52) : p.g1.withAlpha(0x28),
           width: 1,
@@ -3393,6 +3395,7 @@ class _TopBtn extends StatelessWidget {
               color: warn ? pal.warnBg : null,
               borderRadius: BorderRadius.circular(13),
               border: gold ? null : Border.all(color: warn ? pal.warn.withAlpha(0x88) : pal.g1.withAlpha(0x32)),
+              boxShadow: gold ? novaDepth(pal, lift: .5) : null,
             ),
             child: Icon(icon, size: 18.5, color: gold ? pal.gDark : (warn ? pal.warn : pal.g1)),
           ),
@@ -3455,6 +3458,7 @@ class _HsBtn extends StatelessWidget {
             color: grad == null ? pal.pill : null,
             borderRadius: BorderRadius.circular(16),
             border: grad != null ? null : Border.all(color: danger ? pal.err.withAlpha(0x66) : pal.g1.withAlpha(0x30)),
+            boxShadow: grad != null ? novaDepth(pal, lift: .6) : null,
           ),
           child: Center(
             child: loading
@@ -3481,4 +3485,72 @@ class _HsBtn extends StatelessWidget {
       ),
     );
   }
+}
+
+/* ============================================================================
+ * V2 VALUE STRIP: المُباع والمخزون ونسبة البيع، محسوبة مباشرة من الكروت
+ * ==========================================================================*/
+
+class _ValueStrip extends StatelessWidget {
+  final List<_HsUser> users;
+  final NovaPalette pal;
+
+  const _ValueStrip({required this.users, required this.pal});
+
+  static String _money(double v) => v % 1 == 0 ? '${v.toInt()}\$' : '${v.toStringAsFixed(1)}\$';
+
+  @override
+  Widget build(BuildContext context) {
+    double sold = 0;
+    double stock = 0;
+    int soldCount = 0;
+    int total = 0;
+    for (final u in users) {
+      if (u.state == _CardState.disabled) continue;
+      total++;
+      if (u.state == _CardState.fresh) {
+        stock += u.cardPrice;
+      } else {
+        soldCount++;
+        sold += u.cardPrice;
+      }
+    }
+    if (total == 0) return const SizedBox.shrink();
+    final pct = (soldCount * 100 / total).round();
+    final freshCount = total - soldCount;
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: pal.cardGoldBg,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: pal.g1.withAlpha(0x33)),
+        boxShadow: novaDepth(pal, lift: .7),
+      ),
+      child: Row(
+        children: [
+          _stat('المُباع', _money(sold), '$soldCount بطاقة', pal.ok),
+          _sep(),
+          _stat('المخزون', _money(stock), '$freshCount جاهزة', pal.g1),
+          _sep(),
+          _stat('نسبة البيع', '$pct%', 'من $total بطاقة', pal.sky),
+        ],
+      ),
+    );
+  }
+
+  Widget _sep() => Container(width: 1, height: 34, color: pal.g1.withAlpha(0x26));
+
+  Widget _stat(String label, String value, String sub, Color col) => Expanded(
+        child: Column(
+          children: [
+            Text(label, style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 3),
+            _Ltr(value, style: TextStyle(color: col, fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 1),
+            Text(sub, style: TextStyle(color: pal.muted, fontSize: 10)),
+          ],
+        ),
+      );
 }
