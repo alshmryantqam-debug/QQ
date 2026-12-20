@@ -457,7 +457,11 @@ class _HotspotScreenState extends State<HotspotScreen> {
     super.initState();
     _loading = widget.autoLoad;
     if (widget.autoLoad) {
-      _init();
+      // Let the route paint its first frame before starting RouterOS I/O.
+      // This keeps navigation responsive even when the router responds slowly.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _init();
+      });
     }
   }
 
