@@ -1819,8 +1819,20 @@ class _PppoeScreenState extends State<PppoeScreen> {
               Container(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 decoration: const BoxDecoration(
-                  color: Color(0xEB05070C),
-                  border: Border(bottom: BorderSide(color: Color(0x33D4AF37))),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF171B27), Color(0xFF090B12), Color(0xFF050609)],
+                    stops: [0, 0.42, 1],
+                  ),
+                  border: Border(
+                    bottom: BorderSide(color: Color(0x99D4AF6A), width: 1.2),
+                    top: BorderSide(color: Color(0x1FFFFFFF), width: 1),
+                  ),
+                  boxShadow: [
+                    BoxShadow(color: Color(0x66000000), blurRadius: 22, offset: Offset(0, 9)),
+                    BoxShadow(color: Color(0x18D4AF6A), blurRadius: 18, spreadRadius: -8),
+                  ],
                 ),
                 child: Column(
                   children: [
@@ -1833,7 +1845,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('البرودباند', style: TextStyle(color: NovaColors.goldLight, fontSize: 19, fontWeight: FontWeight.w900)),
+                              const Text('البرودباند', style: TextStyle(color: Color(0xFFFFE9B5), fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: 0.25, shadows: [Shadow(color: Color(0x88D4AF6A), blurRadius: 13)])),
                               Text(
                                 'الإجمالي: ${_items.length}${_towerFilter.isNotEmpty ? ' • برج $_towerFilter' : ''}',
                                 style: const TextStyle(color: NovaColors.muted, fontSize: 11.5, fontWeight: FontWeight.w700),
@@ -2217,15 +2229,24 @@ class _TopMiniStat extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
       decoration: BoxDecoration(
-        gradient: NovaColors.cardGradient,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: NovaColors.border),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF293142), Color(0xFF171D2A), Color(0xFF0B0F18)],
+          stops: [0, 0.48, 1],
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0x66D4AF6A), width: 1),
+        boxShadow: const [
+          BoxShadow(color: Color(0x77000000), blurRadius: 12, offset: Offset(0, 6)),
+          BoxShadow(color: Color(0x22D4AF6A), blurRadius: 12, spreadRadius: -5),
+        ],
       ),
       child: Column(
         children: [
-          LtrText(value, style: TextStyle(color: color, fontSize: 16.5, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis),
+          LtrText(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(color: color.withAlpha(105), blurRadius: 10)]), maxLines: 1, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 2),
-          Text(label, style: const TextStyle(color: NovaColors.textSub, fontSize: 10.5, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(label, style: const TextStyle(color: Color(0xFFE1E7F0), fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.1), maxLines: 1, overflow: TextOverflow.ellipsis),
         ],
       ),
     );
@@ -2251,9 +2272,11 @@ class _FilterPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
             gradient: active ? NovaColors.goldGradient : null,
-            color: active ? null : const Color(0xFF141B2B),
+            gradient: active
+                ? NovaColors.goldGradient
+                : const LinearGradient(colors: [Color(0xFF202A3A), Color(0xFF101722)]),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: active ? NovaColors.goldLight : NovaColors.borderStrong),
+            border: Border.all(color: active ? const Color(0xFFFFE7AE) : const Color(0xFF43516A), width: 1),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -2265,9 +2288,9 @@ class _FilterPill extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: active ? const Color(0xFF090C12) : NovaColors.text,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+                  color: active ? const Color(0xFF090C12) : const Color(0xFFF0F3F8),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ],
@@ -2295,17 +2318,19 @@ class _TowerChip extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: active ? NovaColors.sky : const Color(0x1838BDF8),
+            gradient: active
+                ? const LinearGradient(colors: [Color(0xFF8BE4FF), Color(0xFF279AD4)])
+                : const LinearGradient(colors: [Color(0xFF172A3A), Color(0xFF0D1825)]),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: active ? const Color(0xFF7DD3FC) : const Color(0x4538BDF8)),
+            border: Border.all(color: active ? const Color(0xFFB8F0FF) : const Color(0x6655BDEB), width: 1),
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
-                color: active ? const Color(0xFF061522) : const Color(0xFF93C5FD),
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
+                color: active ? const Color(0xFF061522) : const Color(0xFFB9E8FF),
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
