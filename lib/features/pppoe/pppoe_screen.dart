@@ -2271,7 +2271,6 @@ class _FilterPill extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
-            gradient: active ? NovaColors.goldGradient : null,
             gradient: active
                 ? NovaColors.goldGradient
                 : const LinearGradient(colors: [Color(0xFF202A3A), Color(0xFF101722)]),
