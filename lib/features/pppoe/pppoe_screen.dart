@@ -33,6 +33,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
 
   List<PppoeSubscriber> _items = [];
   List<String> _profiles = [];
+  Map<String, String> _profileRateLimits = {};
   List<String> _towers = [];
   OutageAlert? _outage;
 
@@ -122,7 +123,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
       }
 
       // 3. Profiles, Clock, Simple Queues (Turbo), Logs (Flapping)
-      final profRes = await api.command('/ppp/profile/print', {'.proplist': 'name'}, const Duration(seconds: 15));
+      final profRes = await api.command('/ppp/profile/print', {'.proplist': 'name,rate-limit'}, const Duration(seconds: 15));
       final clkRes = await api.command('/system/clock/print', null, const Duration(seconds: 8));
       final qRes = await api.command('/queue/simple/print', {'.proplist': '.id,max-limit,comment'}, const Duration(seconds: 15));
       final logRes = await api.command('/log/print', {'.proplist': 'message'}, const Duration(seconds: 12));
@@ -252,6 +253,13 @@ class _PppoeScreenState extends State<PppoeScreen> {
       final profiles = profRes.ok
           ? profRes.rows.map((e) => (e['name'] ?? '').trim()).where((e) => e.isNotEmpty).toList()
           : <String>[];
+      final profileRateLimits = <String, String>{};
+      if (profRes.ok) {
+        for (final row in profRes.rows) {
+          final name = (row['name'] ?? '').trim();
+          if (name.isNotEmpty) profileRateLimits[name] = (row['rate-limit'] ?? '').trim();
+        }
+      }
       final towersList = towerSet.toList()..sort();
       final outage = _detectMassOutage(list);
 
@@ -259,6 +267,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
       setState(() {
         _items = list;
         _profiles = profiles;
+        _profileRateLimits = profileRateLimits;
         _towers = towersList;
         _outage = outage;
         _loading = false;
@@ -1808,6 +1817,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
     final disCnt = _items.where((x) => x.connState == ConnState.disabled).length;
     final flapCnt = _items.where((x) => x.flaps >= 3).length;
     final expCnt = _items.where((x) => x.expiryInfo.kind == ExpiryKind.expired || x.expiryInfo.kind == ExpiryKind.soon).length;
+    final turboCnt = _items.where((x) => x.turbo != null).length;
 
     return Scaffold(
       backgroundColor: NovaColors.bg,
@@ -1903,6 +1913,33 @@ class _PppoeScreenState extends State<PppoeScreen> {
                               label: 'السحب الحي',
                               color: NovaColors.goldLight,
                             ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(child: _TopMiniStat(value: '$disCnt', label: 'معطّل', color: NovaColors.disabled)),
+                        const SizedBox(width: 6),
+                        Expanded(child: _TopMiniStat(value: '$turboCnt', label: 'تيربو مفعّل', color: NovaColors.sky)),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: ValueListenableBuilder<Map<String, LiveSpeed>>(
+                            valueListenable: _speedsVN,
+                            builder: (_, speeds, __) {
+                              PppoeSubscriber? top;
+                              double peak = 0;
+                              for (final sub in _items) {
+                                final value = speeds[sub.username]?.dlBps ?? 0;
+                                if (sub.online && value > peak) { peak = value; top = sub; }
+                              }
+                              return _TopMiniStat(
+                                value: top == null ? '—' : top.username,
+                                label: top == null ? 'أعلى سحب' : 'أعلى سحب • ${fmtMbps(peak)}',
+                                color: NovaColors.goldLight,
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -2194,7 +2231,13 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   final sp = spMap[x.username] ?? const LiveSpeed();
                   return GestureDetector(
                     onTap: x.online ? () => _openPingLab(x) : () => _openSubscriberSheet(x),
-                    child: _SpeedRing(online: x.online, speed: sp),
+                    child: _SpeedRing(
+                      online: x.online,
+                      speed: sp,
+                      assignedLimit: x.turbo?.maxLimit.isNotEmpty == true
+                          ? x.turbo!.maxLimit
+                          : (_profileRateLimits[x.profile] ?? ''),
+                    ),
                   );
                 },
               ),
@@ -2339,17 +2382,39 @@ class _TowerChip extends StatelessWidget {
   }
 }
 
+double _assignedLimitBps(String raw) {
+  if (raw.trim().isEmpty || raw == '0/0') return 0;
+  // RouterOS rate-limit is expressed as rx/tx; use the larger configured side
+  // as the visual capacity ceiling, not as a measured traffic value.
+  final match = RegExp(r'(\\d+(?:\\.\\d+)?)([KMG]?)', caseSensitive: false).allMatches(raw);
+  double maxBps = 0;
+  for (final m in match) {
+    final n = double.tryParse(m.group(1) ?? '') ?? 0;
+    final unit = (m.group(2) ?? '').toUpperCase();
+    final multiplier = unit == 'G' ? 1000000000.0 : unit == 'M' ? 1000000.0 : unit == 'K' ? 1000.0 : 1.0;
+    maxBps = math.max(maxBps, n * multiplier * 8.0);
+  }
+  return maxBps;
+}
+
 class _SpeedRing extends StatelessWidget {
   final bool online;
   final LiveSpeed speed;
+  final String assignedLimit;
 
-  const _SpeedRing({required this.online, required this.speed});
+  const _SpeedRing({required this.online, required this.speed, required this.assignedLimit});
 
   @override
   Widget build(BuildContext context) {
     final dl = fmtSpeedParts(speed.dlBps);
     final ul = fmtSpeedParts(speed.ulBps);
-    final pct = online ? (speed.dlBps / 6000000.0).clamp(0.06, 1.0) : 0.0;
+    final limitBps = _assignedLimitBps(assignedLimit);
+    final pct = online
+        ? (limitBps > 0 ? (speed.dlBps / limitBps).clamp(0.0, 1.0) : 0.0)
+        : 0.0;
+    final diameter = limitBps <= 0
+        ? 52.0
+        : (44.0 + (math.log(limitBps / 1000000.0 + 1) / math.ln10 * 13.0)).clamp(48.0, 76.0);
     final col = !online
         ? const Color(0xFF334155)
         : (speed.dlBps >= 3500000
@@ -2357,12 +2422,12 @@ class _SpeedRing extends StatelessWidget {
             : (speed.dlBps >= 1500000 ? NovaColors.warn : NovaColors.online));
 
     return SizedBox(
-      width: 58,
+      width: diameter + 6,
       child: Column(
         children: [
           SizedBox(
-            width: 52,
-            height: 52,
+            width: diameter,
+            height: diameter,
             child: CustomPaint(
               painter: _RingPainter(pct: pct, color: col),
               child: Center(
