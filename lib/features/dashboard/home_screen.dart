@@ -18,6 +18,7 @@ import '../broadcast/broadcast_devices_screen.dart';
 import '../hotspot/hotspot_screen.dart';
 import '../pppoe/pppoe_screen.dart';
 import '../pppoe/proof_card_sheet.dart';
+import '../smart_ops/smart_ops_screen.dart';
 import '../towers/towers_screen.dart';
 import '../whatsapp/whatsapp_hub_screen.dart';
 
@@ -1903,6 +1904,34 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         ],
                                       ),
                                     ),
+                                    const SizedBox(height: 12),
+                                    _HairlineCard(
+                                      radius: 26,
+                                      goldTint: true,
+                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                                      onTap: () => _openRoute(const SmartOpsScreen()),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text('مركز التحكم الذكي والإصلاح الفوري', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'الحارس الذكي + تلغرام • دمج PCC • ChatGPT • ضبط السرعات • DHCP • الطوارئ',
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: pal.muted, fontSize: 12),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          const _IconPod(icon: Icons.auto_fix_high_rounded, size: 58, iconSize: 27),
+                                        ],
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -2101,7 +2130,7 @@ class _GlassBento extends StatelessWidget {
         gradient: gradient,
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: borderColor, width: 1),
-        boxShadow: [BoxShadow(color: glowColor, blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 14))],
+        boxShadow: [BoxShadow(color: glowColor, blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 14)), ...novaDepth(NovaThemeScope.of(context), lift: .6)],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
@@ -2119,6 +2148,7 @@ class _GlassBento extends StatelessWidget {
               ),
             ),
           ),
+          const Positioned.fill(child: IgnorePointer(child: _ShineSweep())),
           child,
         ],
       ),
@@ -2225,7 +2255,7 @@ class _IconPod extends StatelessWidget {
   }
 }
 
-class _ServiceCard extends StatelessWidget {
+class _ServiceCardCore extends StatelessWidget {
   final String title;
   final String sub;
   final IconData icon;
@@ -2234,7 +2264,7 @@ class _ServiceCard extends StatelessWidget {
   final bool waStyle;
   final VoidCallback onTap;
 
-  const _ServiceCard({
+  const _ServiceCardCore({
     required this.title,
     this.sub = '',
     required this.icon,
@@ -4811,4 +4841,153 @@ class _ToolsCliSheetState extends State<_ToolsCliSheet> {
       ),
     );
   }
+}
+
+/* ============================================================================
+ * V2 VISUAL FX: دخول متدرج، لمعة تمر على البطاقات، وطبقة ظل ثانية
+ * ==========================================================================*/
+
+class _ServiceCard extends StatelessWidget {
+  final String title;
+  final String sub;
+  final IconData icon;
+  final bool goldTint;
+  final bool outlineBox;
+  final bool waStyle;
+  final VoidCallback onTap;
+
+  const _ServiceCard({
+    required this.title,
+    this.sub = '',
+    required this.icon,
+    this.goldTint = false,
+    this.outlineBox = false,
+    this.waStyle = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _EnterFx(
+      delay: Duration(milliseconds: 40 + (title.hashCode.abs() % 8) * 60),
+      child: _ServiceCardCore(
+        title: title,
+        sub: sub,
+        icon: icon,
+        goldTint: goldTint,
+        outlineBox: outlineBox,
+        waStyle: waStyle,
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+class _EnterFx extends StatefulWidget {
+  final Widget child;
+  final Duration delay;
+
+  const _EnterFx({required this.child, required this.delay});
+
+  @override
+  State<_EnterFx> createState() => _EnterFxState();
+}
+
+class _EnterFxState extends State<_EnterFx> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 560),
+  );
+  late final Animation<double> _a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(widget.delay, () {
+      if (mounted) _c.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _a,
+      child: SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0, .12), end: Offset.zero).animate(_a),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _ShineSweep extends StatefulWidget {
+  const _ShineSweep();
+
+  @override
+  State<_ShineSweep> createState() => _ShineSweepState();
+}
+
+class _ShineSweepState extends State<_ShineSweep> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 4200),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) {
+        final t = _c.value;
+        final sweeping = t < .35;
+        final pos = sweeping ? t / .35 : 1.0;
+        return CustomPaint(
+          painter: _SweepPainter(
+            pos: pos,
+            color: pal.g1.withAlpha(sweeping ? 0x30 : 0),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SweepPainter extends CustomPainter {
+  final double pos;
+  final Color color;
+
+  _SweepPainter({required this.pos, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (color.alpha == 0) return;
+    final band = size.width * .5;
+    final cx = size.width * (-.3 + pos * 1.6);
+    final rect = Rect.fromLTWH(cx - band / 2, 0, band, size.height);
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Colors.transparent, color, Colors.transparent],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SweepPainter old) => old.pos != pos || old.color != color;
 }
