@@ -2386,13 +2386,13 @@ double _assignedLimitBps(String raw) {
   if (raw.trim().isEmpty || raw == '0/0') return 0;
   // RouterOS rate-limit is expressed as rx/tx; use the larger configured side
   // as the visual capacity ceiling, not as a measured traffic value.
-  final match = RegExp(r'(\\d+(?:\\.\\d+)?)([KMG]?)', caseSensitive: false).allMatches(raw);
+  final match = RegExp(r'(\d+(?:\.\d+)?)([KMG]?)', caseSensitive: false).allMatches(raw);
   double maxBps = 0;
   for (final m in match) {
     final n = double.tryParse(m.group(1) ?? '') ?? 0;
     final unit = (m.group(2) ?? '').toUpperCase();
     final multiplier = unit == 'G' ? 1000000000.0 : unit == 'M' ? 1000000.0 : unit == 'K' ? 1000.0 : 1.0;
-    maxBps = math.max(maxBps, n * multiplier * 8.0);
+    maxBps = math.max(maxBps, n * multiplier);
   }
   return maxBps;
 }
