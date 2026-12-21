@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
 import '../../core/storage/router_store.dart';
-import '../../core/theme/nova_theme.dart';
+import '../../core/theme/nova_theme.dart' hide NovaCard;
 import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 import '../active/active_sessions_screen.dart';
