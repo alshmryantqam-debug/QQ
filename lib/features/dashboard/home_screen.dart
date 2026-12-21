@@ -4899,17 +4899,19 @@ class _EnterFxState extends State<_EnterFx> with SingleTickerProviderStateMixin 
     duration: const Duration(milliseconds: 560),
   );
   late final Animation<double> _a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+  Timer? _enterTimer;
 
   @override
   void initState() {
     super.initState();
-    Future.delayed(widget.delay, () {
+    _enterTimer = Timer(widget.delay, () {
       if (mounted) _c.forward();
     });
   }
 
   @override
   void dispose() {
+    _enterTimer?.cancel();
     _c.dispose();
     super.dispose();
   }
