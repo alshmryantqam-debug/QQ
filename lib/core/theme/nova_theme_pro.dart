@@ -59,6 +59,11 @@ class NovaPalette {
   final LinearGradient gold, okGrad, hairline, cardBg, cardGoldBg, cpuGrad, iconBox;
   final LinearGradient uptimeGrad, voltGrad, tempGrad, speedGrad, waGrad;
 
+  /// ألوان مشتقة تستخدمها الشاشات (نص ثانوي، ذهب فاتح، بنفسجي)
+  Color get sub => Color.lerp(text, muted, .25)!;
+  Color get g0 => Color.lerp(g1, Colors.white, .35)!;
+  Color get violet => Color.lerp(blue, const Color(0xFF9B7BFF), .5)!;
+
   NovaPalette({
     required this.id,
     required this.name,
@@ -258,6 +263,7 @@ List<BoxShadow> novaDepth(NovaPalette p, {double lift = 1}) {
 
 class NovaThemeController extends ChangeNotifier {
   static const _key = 'nova_theme_id_v1';
+  static final NovaThemeController instance = NovaThemeController();
   NovaThemeId _id = NovaThemeId.obsidianGold;
 
   NovaThemeId get id => _id;
@@ -598,7 +604,8 @@ class _FxPainter extends CustomPainter {
 }
 
 /// شيت اختيار الثيم: كل ثيم يُعاينَ بهندسته الحقيقية.
-Future<void> showNovaThemePicker(BuildContext context, NovaThemeController controller) {
+Future<void> showNovaThemePicker(BuildContext context, [NovaThemeController? picked]) {
+  final controller = picked ?? NovaThemeController.instance;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
@@ -680,3 +687,23 @@ class _ThemeTile extends StatelessWidget {
     );
   }
 }
+
+/// توافق مع الشاشات التي ما زالت تستدعي NovaProCard: تعيد NovaCard الجديدة.
+Widget NovaProCard({
+  Key? key,
+  required Widget child,
+  double? radius,
+  EdgeInsetsGeometry padding = const EdgeInsets.all(14),
+  bool goldTint = false,
+  Color? accentStripe,
+  VoidCallback? onTap,
+}) =>
+    NovaCard(
+      key: key,
+      radius: radius,
+      padding: padding,
+      goldTint: goldTint,
+      accentStripe: accentStripe,
+      onTap: onTap,
+      child: child,
+    );
