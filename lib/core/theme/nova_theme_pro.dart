@@ -53,6 +53,10 @@ class NovaPalette {
 
   final Color bg, cardTop, cardBot, input, pill, text, muted;
   final Color g1, g2, g3, gDark, depthGlow;
+  // Compatibility aliases used by existing feature screens.
+  Color get sub => muted;
+  Color get g0 => g1;
+  Color get violet => const Color(0xFF9B7CFF);
   final Color ok, okBg, err, errBg, warn, warnBg, blue, sky;
   final Color glowTop, glowLeft, glowRight;
 
@@ -257,6 +261,8 @@ List<BoxShadow> novaDepth(NovaPalette p, {double lift = 1}) {
 }
 
 class NovaThemeController extends ChangeNotifier {
+  static final NovaThemeController instance = NovaThemeController._();
+  NovaThemeController._();
   static const _key = 'nova_theme_id_v1';
   NovaThemeId _id = NovaThemeId.obsidianGold;
 
@@ -443,6 +449,36 @@ class _PressState extends State<_Press> {
   }
 }
 
+/// Backward-compatible card API used by existing Nova feature screens.
+class NovaProCard extends StatelessWidget {
+  final Widget child;
+  final double? radius;
+  final EdgeInsetsGeometry padding;
+  final bool goldTint;
+  final Color? accentStripe;
+  final VoidCallback? onTap;
+
+  const NovaProCard({
+    super.key,
+    required this.child,
+    this.radius,
+    this.padding = const EdgeInsets.all(14),
+    this.goldTint = false,
+    this.accentStripe,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) => NovaCard(
+        radius: radius,
+        padding: padding,
+        goldTint: goldTint,
+        accentStripe: accentStripe,
+        onTap: onTap,
+        child: child,
+      );
+}
+
 /// خلفية حيّة: كل ثيم له حركة مختلفة (هالات، أمواج، شرر، شبكة مع لمعة).
 class NovaBackdrop extends StatefulWidget {
   final Widget child;
@@ -598,12 +634,13 @@ class _FxPainter extends CustomPainter {
 }
 
 /// شيت اختيار الثيم: كل ثيم يُعاينَ بهندسته الحقيقية.
-Future<void> showNovaThemePicker(BuildContext context, NovaThemeController controller) {
+Future<void> showNovaThemePicker(BuildContext context, [NovaThemeController? controller]) {
+  final themeController = controller ?? NovaThemeController.instance;
   return showModalBottomSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
     builder: (sheetCtx) => ListenableBuilder(
-      listenable: controller,
+      listenable: themeController,
       builder: (_, __) {
         final p = NovaThemeScope.of(sheetCtx);
         return Container(
@@ -621,9 +658,9 @@ Future<void> showNovaThemePicker(BuildContext context, NovaThemeController contr
               for (final t in NovaPalettes.all)
                 _ThemeTile(
                   palette: t,
-                  selected: t.id == controller.id,
+                  selected: t.id == themeController.id,
                   onTap: () {
-                    controller.select(t.id);
+                    themeController.select(t.id);
                     Navigator.pop(sheetCtx);
                   },
                 ),
