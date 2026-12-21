@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -153,6 +154,7 @@ class SmartOpsScreen extends StatefulWidget {
 }
 
 class _SmartOpsScreenState extends State<SmartOpsScreen> {
+  Timer? _bannerTimer;
   bool _loading = true;
   bool _busyGlobal = false;
   String _error = '';
@@ -219,6 +221,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
 
   @override
   void dispose() {
+    _bannerTimer?.cancel();
     _tgTokenCtrl.dispose();
     _tgChatCtrl.dispose();
     super.dispose();
@@ -258,7 +261,8 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
       _lastOpOk = ok;
     });
     showNovaToast(context, msg, error: !ok);
-    Future.delayed(const Duration(seconds: 9), () {
+    _bannerTimer?.cancel();
+    _bannerTimer = Timer(const Duration(seconds: 9), () {
       if (mounted && _lastOpResult == msg) setState(() => _lastOpResult = '');
     });
   }
