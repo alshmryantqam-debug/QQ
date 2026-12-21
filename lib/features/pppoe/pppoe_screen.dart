@@ -2414,7 +2414,7 @@ class _SpeedRing extends StatelessWidget {
         : 0.0;
     final diameter = limitBps <= 0
         ? 52.0
-        : (44.0 + (math.log(limitBps / 1000000.0 + 1) / math.ln10 * 13.0)).clamp(48.0, 76.0);
+        : (44.0 + (math.log(limitBps / 1000000.0 + 1) / math.ln10 * 13.0)).clamp(48.0, 76.0).toDouble();
     final col = !online
         ? const Color(0xFF334155)
         : (speed.dlBps >= 3500000
