@@ -1189,7 +1189,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                               ),
                                                               const SizedBox(height: 2),
                                                               Text(
-                                                                'الرام $_ramPct%',
+                                                                'الرام \u2066$_ramPct%\u2069',
                                                                 maxLines: 1,
                                                                 overflow: TextOverflow.ellipsis,
                                                                 style: TextStyle(color: pal.gDark.withAlpha(0xCC), fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.2),
@@ -1680,7 +1680,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                           borderRadius: BorderRadius.circular(99),
                                                         ),
                                                         child: _NumText(
-                                                          'صحة الشبكة $healthScore%',
+                                                          'صحة الشبكة \u2066$healthScore%\u2069',
                                                           style: TextStyle(
                                                             color: healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err),
                                                             fontSize: 10.5,
@@ -2099,7 +2099,7 @@ class _HairlineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NovaProCard(
+    return NovaCard(
       radius: radius,
       padding: padding,
       goldTint: goldTint,
@@ -2125,30 +2125,58 @@ class _GlassBento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final g = gradient;
+    // لون الوهج مأخوذ من آخر لون في تدرج البطاقة، فيبدو الضوء منها
+    final accent = g is LinearGradient && g.colors.isNotEmpty ? g.colors.last : glowColor;
     return Container(
       decoration: BoxDecoration(
         gradient: gradient,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor, width: 1),
-        boxShadow: [BoxShadow(color: glowColor, blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 14)), ...novaDepth(NovaThemeScope.of(context), lift: .6)],
+        border: Border.all(color: borderColor.withAlpha(0x3A), width: 1),
+        boxShadow: [
+          BoxShadow(color: accent.withAlpha(0x59), blurRadius: 30, spreadRadius: -8, offset: const Offset(0, 12)),
+          const BoxShadow(color: Color(0x80000000), blurRadius: 26, spreadRadius: -10, offset: Offset(0, 16)),
+        ],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
+          // لمعة علوية ناعمة
           const IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
-                  colors: [Color(0x2EFFFFFF), Color(0x00FFFFFF)],
+                  colors: [Color(0x38FFFFFF), Color(0x00FFFFFF)],
                   stops: [0.0, 0.42],
                 ),
               ),
             ),
           ),
-          const Positioned.fill(child: IgnorePointer(child: _ShineSweep())),
+          // عتمة سفلية تعطي إحساس العمق
+          const IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x00000000), Color(0x33000000)],
+                  stops: [0.6, 1.0],
+                ),
+              ),
+            ),
+          ),
+          // حافة داخلية مضيئة
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: const Color(0x14FFFFFF), width: 1),
+              ),
+            ),
+          ),
           child,
         ],
       ),
@@ -4899,19 +4927,17 @@ class _EnterFxState extends State<_EnterFx> with SingleTickerProviderStateMixin 
     duration: const Duration(milliseconds: 560),
   );
   late final Animation<double> _a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
-  Timer? _enterTimer;
 
   @override
   void initState() {
     super.initState();
-    _enterTimer = Timer(widget.delay, () {
+    Future.delayed(widget.delay, () {
       if (mounted) _c.forward();
     });
   }
 
   @override
   void dispose() {
-    _enterTimer?.cancel();
     _c.dispose();
     super.dispose();
   }
