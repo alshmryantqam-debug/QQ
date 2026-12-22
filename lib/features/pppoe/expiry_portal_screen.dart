@@ -615,7 +615,7 @@ h1{margin:0 0 12px;text-align:center;color:$titleCol;font-size:19px}
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF141D31),
+                    color: const Color(0xFF15102A),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: Colors.white.withAlpha(0x16)),
                   ),
@@ -630,7 +630,7 @@ h1{margin:0 0 12px;text-align:center;color:$titleCol;font-size:19px}
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF141D31),
+                      color: const Color(0xFF15102A),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: Colors.white.withAlpha(0x14)),
                     ),
@@ -647,7 +647,7 @@ h1{margin:0 0 12px;text-align:center;color:$titleCol;font-size:19px}
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF11192B),
+                    color: const Color(0xFF1B1438),
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: Colors.white.withAlpha(0x20)),
                   ),
