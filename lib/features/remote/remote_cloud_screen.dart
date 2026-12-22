@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
@@ -100,6 +103,8 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   bool _busyVerify = false;
   bool _busySync = false;
   bool _busyDelete = false;
+  bool _busyExportBth = false;
+  bool _busyConnectBth = false;
   String _error = '';
   String _toastBanner = '';
   bool _toastOk = true;
@@ -119,6 +124,10 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   bool _bthSupported = false;
   bool _bthEnabled = false;
   String _bthRelay = '';
+  String _bthVpnStatus = '';
+  String _bthVpnInterface = '';
+  String _bthClientConfig = ''; // Sensitive: memory only; never persist or log.
+  String _bthTunnelAddress = '';
   bool _behindCgnat = false;
 
   bool _apiEnabled = true;
@@ -146,6 +155,9 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     if (_mode == _LinkMode.customTunnel && _customHost.trim().isNotEmpty) {
       return _customHost.trim();
     }
+    if (_mode == _LinkMode.bthCloud) {
+      return _bthTunnelAddress.trim().isNotEmpty ? _bthTunnelAddress.trim() : widget.routerProfile.host;
+    }
     if (_ddnsName.trim().isNotEmpty) return _ddnsName.trim();
     if (_bthRelay.trim().isNotEmpty) return _bthRelay.trim();
     if (_publicIp.trim().isNotEmpty) return _publicIp.trim();
@@ -158,11 +170,11 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   }
 
   bool get _isLinked {
-    // DDNS and saved endpoints are not proof of a working remote tunnel.
-    return _tunnels.any((t) =>
-        !t.disabled &&
-        t.running &&
-        (t.kind == 'bth' || t.info.startsWith('آخر مصافحة:')));
+    // A running router-side tunnel is not proof that THIS phone can reach the API.
+    // Mark linked only after the app has authenticated through the BTH tunnel address.
+    final host = _bthTunnelAddress.trim().toLowerCase();
+    final api = MikroTikClient.instance;
+    return host.isNotEmpty && api.isConnected && api.currentHost.trim().toLowerCase() == host;
   }
 
   @override
@@ -250,15 +262,15 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
 
       final resRes = await api.command('/system/resource/print', {'.proplist': 'board-name,version,architecture-name'});
       final rbRes = await api.command('/system/routerboard/print', {'.proplist': 'serial-number,model'});
-      final clRes = await api.command('/ip/cloud/print');
+      final clRes = await api.command('/ip/cloud/print', {
+        '.proplist': 'ddns-enabled,dns-name,public-address,status,back-to-home-vpn,vpn-status,vpn-interface,vpn-port,vpn-wireguard-client-config,vpn-relay-ipv4-status,vpn-relay-ipv6-status',
+      });
       final svcRes = await api.command('/ip/service/print', {'?name': 'api', '.proplist': '.id,port,disabled,address'});
       final fwRes = await api.command('/ip/firewall/filter/print', {'.proplist': '.id,chain,action,dst-port,comment,disabled,src-address,in-interface,in-interface-list'});
-      final addrRes = await api.command('/ip/address/print', {'.proplist': 'address,disabled'});
+      final addrRes = await api.command('/ip/address/print', {'.proplist': 'address,interface,disabled'});
       final ifRes = await api.command('/interface/print', {'.proplist': '.id,name,type,running,disabled'});
       final wgPeerRes = await api.command('/interface/wireguard/peers/print', {'.proplist': 'interface,last-handshake,endpoint-address,disabled'});
 
-      // Check Back-To-Home VPN support (RouterOS 7.12+ ARM/ARM64)
-      final bthRes = await api.command('/ip/cloud/back-to-home-users/print');
 
       if (!mounted) return;
 
@@ -279,7 +291,31 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final cStat = (cRow['status'] ?? '').trim();
       final bthVal = (cRow['back-to-home-vpn'] ?? '').toLowerCase().trim();
       final bthEn = bthVal == 'enabled' || bthVal == 'true' || bthVal == 'yes';
-      final bthSupp = bthVal.isNotEmpty || bthRes.ok || arch.toLowerCase().contains('arm');
+      final vpnStatus = (cRow['vpn-status'] ?? '').trim();
+      final vpnInterface = (cRow['vpn-interface'] ?? '').trim();
+      final bthClientConfig = (cRow['vpn-wireguard-client-config'] ?? '').trim();
+      final versionMatch = RegExp(r'^(\\d+)\\.(\\d+)').firstMatch(ver);
+      final rosMajor = int.tryParse(versionMatch?.group(1) ?? '') ?? 0;
+      final rosMinor = int.tryParse(versionMatch?.group(2) ?? '') ?? 0;
+      final versionSupportsBth = rosMajor > 7 || (rosMajor == 7 && rosMinor >= 12);
+      final archKey = arch.toLowerCase();
+      final archSupportsBth = archKey.contains('arm') || archKey.contains('tile');
+      final bthSupp = versionSupportsBth && archSupportsBth;
+
+      // BTH creates its own WireGuard interface. Use its actual RouterOS address,
+      // never the public DDNS name, as the API endpoint inside the VPN.
+      String vpnTunnelAddress = '';
+      if (vpnInterface.isNotEmpty && addrRes.ok) {
+        for (final addressRow in addrRes.rows) {
+          if (isRouterTrue(addressRow['disabled'])) continue;
+          if ((addressRow['interface'] ?? '').trim() != vpnInterface) continue;
+          final candidate = (addressRow['address'] ?? '').split('/').first.trim();
+          if (candidate.isNotEmpty && candidate != '0.0.0.0') {
+            vpnTunnelAddress = candidate;
+            break;
+          }
+        }
+      }
 
       // Detect CGNAT: Public IP is NOT directly assigned on any router interface
       bool cgnat = false;
@@ -334,12 +370,13 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       }
 
       final tunnels = <_TunnelSummary>[];
-      String bthRel = '';
+      final bthRel = (cRow['vpn-relay-ipv4-status'] ?? cRow['vpn-relay-ipv6-status'] ?? '').trim();
       if (ifRes.ok) {
         for (final row in ifRes.rows) {
           final t = (row['type'] ?? '').toLowerCase();
           final name = (row['name'] ?? '').trim();
-          if (t == 'wg' || t == 'wireguard' || t == 'sstp-out' || t == 'l2tp-out' || t == 'ovpn-out' || name.contains('back-to-home')) {
+          final isBthInterface = vpnInterface.isNotEmpty && name == vpnInterface;
+          if (t == 'wg' || t == 'wireguard' || t == 'sstp-out' || t == 'l2tp-out' || t == 'ovpn-out' || isBthInterface || name.toLowerCase().contains('back-to-home')) {
             final isBth = name.contains('back-to-home');
             final hs = wgHsByIf[name] ?? '';
             tunnels.add(_TunnelSummary(
@@ -353,15 +390,13 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           }
         }
       }
-      if (bthRes.ok && bthRes.rows.isNotEmpty) {
-        bthRel = (bthRes.rows.first['relay'] ?? bthRes.rows.first['endpoint'] ?? '').trim();
-      }
-
       // Check if Cloud profile already exists inside RouterStore saved networks!
       final savedAll = await RouterStore.loadAll();
       final expectedHost = (_mode == _LinkMode.customTunnel && _customHost.isNotEmpty)
           ? _customHost
-          : (ddnsDns.isNotEmpty ? ddnsDns : (pubIp.isNotEmpty ? pubIp : widget.routerProfile.host));
+          : (_mode == _LinkMode.bthCloud && vpnTunnelAddress.isNotEmpty
+              ? vpnTunnelAddress
+              : (ddnsDns.isNotEmpty ? ddnsDns : (pubIp.isNotEmpty ? pubIp : widget.routerProfile.host)));
       final expectedPort = (_mode == _LinkMode.customTunnel && _customPort > 0) ? _customPort : apiPort;
 
       bool inNets = false;
@@ -392,6 +427,10 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         _bthSupported = bthSupp;
         _bthEnabled = bthEn;
         _bthRelay = bthRel;
+        _bthVpnStatus = vpnStatus;
+        _bthVpnInterface = vpnInterface;
+        _bthClientConfig = bthClientConfig;
+        _bthTunnelAddress = vpnTunnelAddress;
         _behindCgnat = cgnat;
         _apiEnabled = apiOn;
         _apiPort = apiPort;
