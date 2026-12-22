@@ -751,7 +751,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         setState(() => _auditLog = steps);
       }
       await _refreshAll();
-      _banner('تم تنفيذ الربط الخارجي بنجاح ✓');
+      _banner('تم تحديث إعدادات IP Cloud. لم يتم فتح API؛ يلزم نفق VPN فعلي لاختبار الدخول من الخارج.');
     } catch (e) {
       _banner('فشل الربط الخارجي: ${e.toString().replaceFirst('Exception: ', '')}', ok: false);
     } finally {
