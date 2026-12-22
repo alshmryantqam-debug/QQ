@@ -257,6 +257,74 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     return '';
   }
 
+  Future<void> _syncBthApiFirewallRule({
+    required bool allowLan,
+    required String clientAddress,
+  }) async {
+    final api = MikroTikClient.instance;
+    final fw = await api.command('/ip/firewall/filter/print', {
+      '.proplist': '.id,comment,disabled,src-address,in-interface,dst-port,protocol,chain,action',
+    });
+    if (!fw.ok) throw Exception('تعذرت قراءة جدار الحماية لإعداد مسار BTH الآمن: ${fw.error}');
+
+    final matches = fw.rows.where((r) => (r['comment'] ?? '').trim() == _kFwCommentApi).toList();
+    if (!allowLan || !_apiEnabled || clientAddress.trim().isEmpty) {
+      for (final row in matches) {
+        final id = (row['.id'] ?? '').trim();
+        if (id.isNotEmpty) {
+          final removed = await api.command('/ip/firewall/filter/remove', {'.id': id});
+          if (!removed.ok) throw Exception('تعذر إزالة قاعدة NOVA_BTH_API القديمة: ${removed.error}');
+        }
+      }
+      return;
+    }
+
+    final sourceIp = clientAddress.split(',').first.trim();
+    final existing = matches.isEmpty ? null : matches.first;
+    final fieldsMatch = existing != null &&
+        !isRouterTrue(existing['disabled']) &&
+        (existing['chain'] ?? '') == 'input' &&
+        (existing['action'] ?? '') == 'accept' &&
+        (existing['protocol'] ?? '') == 'tcp' &&
+        (existing['dst-port'] ?? '') == '$_apiPort' &&
+        (existing['src-address'] ?? '') == sourceIp &&
+        (existing['in-interface'] ?? '') == _bthVpnInterface;
+
+    if (!fieldsMatch) {
+      if (existing != null && (existing['.id'] ?? '').trim().isNotEmpty) {
+        final updated = await api.command('/ip/firewall/filter/set', {
+          '.id': existing['.id']!,
+          'chain': 'input',
+          'action': 'accept',
+          'protocol': 'tcp',
+          'dst-port': '$_apiPort',
+          'src-address': sourceIp,
+          'in-interface': _bthVpnInterface,
+          'disabled': 'no',
+          'comment': _kFwCommentApi,
+        });
+        if (!updated.ok) throw Exception('تعذر تحديث قاعدة API المقيّدة بنفق BTH: ${updated.error}');
+      } else {
+        final added = await api.command('/ip/firewall/filter/add', {
+          'chain': 'input',
+          'action': 'accept',
+          'protocol': 'tcp',
+          'dst-port': '$_apiPort',
+          'src-address': sourceIp,
+          'in-interface': _bthVpnInterface,
+          'comment': _kFwCommentApi,
+          'place-before': '0',
+        });
+        if (!added.ok) throw Exception('تعذر إضافة سماح API لمستخدم BTH المحدد: ${added.error}');
+      }
+    }
+
+    for (final duplicate in matches.skip(1)) {
+      final id = (duplicate['.id'] ?? '').trim();
+      if (id.isNotEmpty) await api.command('/ip/firewall/filter/remove', {'.id': id});
+    }
+  }
+
   Future<void> _prepareBthClientConfig({required bool allowLan}) async {
     final api = MikroTikClient.instance;
     if (_bthUserMenuPath.isEmpty) {
@@ -373,6 +441,9 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         _bthClientConfig = config;
       });
     }
+    // Permit only this BTH client to reach the RouterOS API, on the VPN
+    // interface and port only. Never expose API to a WAN interface.
+    await _syncBthApiFirewallRule(allowLan: allowLan, clientAddress: address);
     await _savePrefs();
   }
 
@@ -1063,14 +1134,15 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
 
   Future<void> _exportBthConfig() async {
     if (_busyExportBth) return;
-    final config = _bthClientConfig.trim();
-    if (config.isEmpty) {
-      _banner('ملف WireGuard غير متاح من الراوتر حالياً. أعد تحديث حالة BTH.', ok: false);
-      return;
-    }
-
     setState(() => _busyExportBth = true);
     try {
+      if (_bthClientConfig.trim().isEmpty) {
+        await _prepareBthClientConfig(allowLan: _bthUserAllowLan);
+      }
+      final config = _bthClientConfig.trim();
+      if (config.isEmpty) {
+        throw Exception('لم يرجع الراوتر إعداد WireGuard لهذا المستخدم.');
+      }
       final dir = await getTemporaryDirectory();
       final safeId = widget.routerProfile.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final file = File('${dir.path}/NOVA_BTH_$safeId.conf');
@@ -1094,6 +1166,14 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     if (_busyConnectBth) return;
     if (!_bthEnabled || _bthTunnelAddress.isEmpty) {
       _banner('BTH غير جاهز بعد. أعد الربط وتأكد من ظهور عنوان واجهة WireGuard.', ok: false);
+      return;
+    }
+    if (!_bthUserAllowLan) {
+      _banner('مستخدم BTH مضبوط على الإنترنت فقط. أعد الربط وفعّل خيار السماح بالوصول إلى LAN حتى تتمكن NOVA من إدارة الراوتر.', ok: false);
+      return;
+    }
+    if (!_apiEnabled) {
+      _banner('خدمة RouterOS API معطّلة على الراوتر؛ لم يتم تغييرها تلقائياً.', ok: false);
       return;
     }
     if (widget.routerProfile.password.isEmpty) {
@@ -1382,11 +1462,11 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     setState(() => _busyDelete = true);
     final api = MikroTikClient.instance;
     try {
-      // Remove NOVA_CLOUD_API firewall rules
+      // Remove only NOVA-owned, narrowly scoped BTH/API firewall rules.
       final fw = await api.command('/ip/firewall/filter/print', {'.proplist': '.id,comment'});
       if (fw.ok) {
         for (final r in fw.rows) {
-          if ((r['comment'] ?? '').trim() == _kFwCommentApi) {
+          if ((r['comment'] ?? '').trim() == _kFwCommentApi || (r['comment'] ?? '').trim() == 'NOVA_CLOUD_API') {
             final id = r['.id'] ?? '';
             if (id.isNotEmpty) await api.command('/ip/firewall/filter/remove', {'.id': id});
           }
