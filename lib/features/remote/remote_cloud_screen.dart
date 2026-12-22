@@ -32,7 +32,7 @@ import '../../core/utils/router_parsers.dart';
 /// ============================================================================
 
 const String _kRemotePrefsPrefix = 'nova_remote_cloud_v2_';
-const String _kFwCommentApi = 'NOVA_CLOUD_API';
+const String _kFwCommentApi = 'NOVA_BTH_API';
 
 enum _LinkMode { bthCloud, ipCloudDdns, customTunnel }
 
@@ -1710,6 +1710,8 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                         if (_bthEnabled) _chip('Back-To-Home VPN ✓', pal.ok, pal),
                                         if (_bthVpnStatus.isNotEmpty) _chip('BTH: $_bthVpnStatus', pal.sky, pal),
                                         if (_bthTunnelAddress.isNotEmpty) _chip('VPN IP: $_bthTunnelAddress', pal.ok, pal, ltr: true),
+                                        if (_bthUserName.isNotEmpty) _chip('مستخدم: $_bthUserName', pal.g1, pal),
+                                        if (_bthUserAllowLan) _chip('LAN مسموح', pal.ok, pal),
                                         if (_behindCgnat) _chip('خلف CGNAT / ستارلينك', pal.warn, pal),
                                         _chip(_apiEnabled ? 'API:$_apiPort ✓' : 'API معطّل ⚠️', _apiEnabled ? pal.ok : pal.err, pal, ltr: true),
                                         _chip(_fwRulePresent ? 'Firewall مقيّد ✓' : 'Firewall يحتاج تقييد VPN', _fwRulePresent ? pal.ok : pal.warn, pal),
@@ -1762,11 +1764,11 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                               if (_mode == _LinkMode.bthCloud || _bthEnabled) ...[
                                 const SizedBox(height: 9),
                                 _ActionBtn(
-                                  label: _bthClientConfig.isNotEmpty ? 'تصدير ملف WireGuard للهاتف' : 'ملف WireGuard غير جاهز بعد',
+                                  label: (_bthClientConfig.isNotEmpty || _bthUserId.isNotEmpty) ? 'تصدير ملف WireGuard للهاتف' : 'ملف WireGuard غير جاهز بعد',
                                   icon: Icons.file_download_outlined,
                                   filledSoft: true,
                                   loading: _busyExportBth,
-                                  onTap: anyBusy || _bthClientConfig.isEmpty ? null : _exportBthConfig,
+                                  onTap: anyBusy || (_bthClientConfig.isEmpty && _bthUserId.isEmpty) ? null : _exportBthConfig,
                                 ),
                                 const SizedBox(height: 8),
                                 Padding(
