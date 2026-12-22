@@ -2466,9 +2466,9 @@ class _HotspotScreenState extends State<HotspotScreen> {
                     textColor: Colors.white,
                     onTap: () async {
                       final txt = '🎟 كروت إنترنت $_networkName\n'
-                          'الدفعة: \${_lastGenerated.first.batchTag}\n'
-                          'العدد: \${_lastGenerated.length}\n\n'
-                          '\${_lastGenerated.map((c) => c.password == c.code ? c.code : '\${c.code} | \${c.password}').join('\n')}';
+                          'الدفعة: ${_lastGenerated.first.batchTag}\n'
+                          'العدد: ${_lastGenerated.length}\n\n'
+                          '${_lastGenerated.map((c) => c.password == c.code ? c.code : '${c.code} | ${c.password}').join('\n')}';
                       await Share.share(txt, subject: 'كروت $_networkName');
                     },
                   ),
