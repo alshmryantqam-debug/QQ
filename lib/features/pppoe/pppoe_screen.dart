@@ -1544,7 +1544,20 @@ class _PppoeScreenState extends State<PppoeScreen> {
               border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
             ),
             padding: EdgeInsets.fromLTRB(16, 14, 16, 22 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: SingleChildScrollView(
+            child: Theme(
+              data: Theme.of(ctx).copyWith(
+                inputDecorationTheme: InputDecorationTheme(
+                  filled: true,
+                  fillColor: const Color(0xFF171F2D),
+                  labelStyle: const TextStyle(color: Color(0xFFE6D3A5), fontWeight: FontWeight.w700),
+                  hintStyle: const TextStyle(color: Color(0xFF8995A8), fontSize: 12),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF354257))),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF354257))),
+                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: NovaColors.gold, width: 1.6)),
+                ),
+              ),
+              child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1561,16 +1574,21 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  if (isAdd) ...[
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: TextField(
-                        controller: userCtrl,
-                        decoration: const InputDecoration(labelText: 'PPPoE Username', hintText: 'AHMAD'),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: TextField(
+                      controller: userCtrl,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: InputDecoration(
+                        labelText: 'اسم المستخدم (PPPoE)',
+                        hintText: 'مثال: AHMAD_01',
+                        helperText: isAdd ? 'اسم الدخول الذي سيستخدمه المشترك' : 'يمكنك تغيير اسم الدخول الحالي',
+                        prefixIcon: const Icon(Icons.person_outline_rounded, color: NovaColors.gold),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                  ],
+                  ),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
@@ -1675,10 +1693,15 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     label: 'حفظ على الراوتر',
                     icon: Icons.check_rounded,
                     onPressed: () async {
-                      final uname = isAdd ? userCtrl.text.trim() : existing.username;
+                      final uname = userCtrl.text.trim();
+                      final oldUsername = existing?.username ?? '';
                       final pwd = passCtrl.text.trim();
                       if (uname.isEmpty || (isAdd && pwd.isEmpty)) {
                         showNovaToast(ctx, 'أدخل اسم المستخدم وكلمة المرور', error: true);
+                        return;
+                      }
+                      if (!isAdd && uname != oldUsername && _items.any((x) => x.username.toLowerCase() == uname.toLowerCase())) {
+                        showNovaToast(ctx, 'اسم المستخدم موجود مسبقاً، اختر اسماً آخر', error: true);
                         return;
                       }
                       Navigator.of(ctx).pop();
@@ -1709,6 +1732,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                         } else {
                           final params = <String, String>{
                             '.id': existing.secretId,
+                            'name': uname,
                             'profile': selectedProf,
                             'caller-id': macCtrl.text.trim().toUpperCase(),
                             'comment': cmt,
@@ -1718,14 +1742,22 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           if (!r.ok) throw Exception(r.error);
                         }
 
-                        await NovaDb.instance.upsertMeta(uname, {
+                        final metaPatch = <String, dynamic>{
                           'full_name': fullCtrl.text.trim(),
                           'tower': tower,
                           'price': priceCtrl.text.trim(),
                           'expiry': expCtrl.text.trim(),
                           'script_tail': existing?.scriptTail ?? '',
                           'phone': phoneCtrl.text.trim(),
-                        });
+                        };
+                        if (!isAdd && uname != oldUsername) {
+                          // Preserve all locally stored subscriber details when the PPPoE username changes.
+                          final previousMeta = (await NovaDb.instance.getAllMeta())[oldUsername] ?? <String, dynamic>{};
+                          await NovaDb.instance.upsertMeta(uname, {...previousMeta, ...metaPatch});
+                          await NovaDb.instance.deleteMeta(oldUsername);
+                        } else {
+                          await NovaDb.instance.upsertMeta(uname, metaPatch);
+                        }
                       });
 
                       if (ok && mounted) {
@@ -1735,6 +1767,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     },
                   ),
                 ],
+              ),
               ),
             ),
           ),
