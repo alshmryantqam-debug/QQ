@@ -511,7 +511,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         host: h,
         port: p,
         username: widget.routerProfile.username,
-        password: widget.routerProfile.password,
+        password: '', // Never duplicate router secrets into a cloud shortcut.
       );
       await RouterStore.upsert(cloudProfile, makeDefault: false);
 
@@ -519,7 +519,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         _customHost = h;
         _customPort = p;
       }
-      _linkedFlag = true;
+      _linkedFlag = false; // Saving an endpoint is not proof of an authenticated remote tunnel.
       await _savePrefs();
 
       if (mounted) {
@@ -528,7 +528,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           _cloudNetworkId = cloudId;
         });
       }
-      _banner('تمت إضافة «$lbl» ($h:$p) إلى قائمة الشبكات بنجاح ✓');
+      _banner('تم حفظ نقطة الاتصال «$lbl» في القائمة. كلمة المرور لم تُنسخ، والحفظ لا يعني أن النفق الخارجي متصل.');
     } catch (e) {
       _banner('فشل إضافة الكلاود للشبكات: $e', ok: false);
     } finally {
@@ -735,7 +735,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
             host: _effectiveRemoteHost,
             port: _effectiveRemotePort,
             username: widget.routerProfile.username,
-            password: widget.routerProfile.password,
+            password: '', // Never duplicate router secrets into a cloud shortcut.
           ),
           makeDefault: false,
         );
