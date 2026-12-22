@@ -1,709 +1,632 @@
-// lib/core/theme/nova_theme_pro.dart  (V2)
-// أربع هويات بصرية حقيقية: هندسة بطاقة، زجاج، حافة، ظل، وخلفية متحركة لكل ثيم.
-// نفس واجهة V1 (NovaPalette, NovaThemeScope, NovaCard, NovaBackdrop, novaDepth) لتكون بديلاً مباشراً.
-import 'dart:math' as math;
-import 'dart:ui' as ui;
-
+import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-enum NovaThemeId { obsidianGold, auroraEmerald, crimsonNoir, cobaltIce }
+/// ============================================================================
+/// NOVA LUXURY GLOBAL THEME (lib/core/theme/nova_theme.dart)
+/// Matches "نوڨا — معاينة التطبيق" palette & typography:
+/// - Primary font: Outfit (sleek numerals & Latin) -> Fallback: IBMPlexSansArabic
+/// - Obsidian Matte (#07080C) + Liquid Champagne Gold (#F6E4B0 -> #D4AF6A -> #9A7428)
+/// - 1px diagonal hairline gold borders on all NovaCard / NovaIconButton surfaces
+/// - 100% backward-compatible with all screens & proof_card_sheet.dart
+/// ============================================================================
 
-/// حركة الخلفية. لكل ثيم حركة مختلفة تماماً.
-enum NovaPattern { halo, aurora, embers, grid }
+class NovaColors {
+  static const Color bg = Color(0xFF07080C);
+  static const Color bgDeep = Color(0xFF050609);
+  static const Color surface = Color(0xFF14161D);
+  static const Color surface2 = Color(0xFF12141B);
+  static const Color surfaceInput = Color(0xFF0D0F15);
+  static const Color border = Color(0x24F6E4B0);
+  static const Color borderStrong = Color(0x4DF6E4B0);
+  static const Color borderGold = Color(0x78D4AF6A);
 
-/// الهوية الهندسية: ما يجعل الثيم مختلفاً فعلياً وليس مجرد ألوان.
-class NovaStyle {
-  final double radius; // نصف قطر البطاقات
-  final double glassSigma; // 0 = سطح صلب، أكبر من 0 = زجاج مصنفر
-  final double deepBlur; // طبقة الظل العميق
-  final double deepAlpha;
-  final double deepOffset;
-  final bool doubleRule; // حافة مزدوجة داخلية
-  final bool topSheen; // لمعة علوية على الحافة
-  final NovaPattern pattern;
+  static const Color text = Color(0xFFF4EFE4);
+  static const Color textSub = Color(0xFFD5CFC2);
+  static const Color muted = Color(0xFF8E8A7E);
+  static const Color dim = Color(0xFF6B675E);
 
-  const NovaStyle({
-    required this.radius,
-    this.glassSigma = 0,
-    required this.deepBlur,
-    required this.deepAlpha,
-    required this.deepOffset,
-    this.doubleRule = false,
-    this.topSheen = false,
-    required this.pattern,
-  });
+  static const Color goldLight = Color(0xFFF6E4B0);
+  static const Color gold = Color(0xFFD4AF6A);
+  static const Color goldDark = Color(0xFF9A7428);
+  static const Color goldTextDark = Color(0xFF241A06);
+  static const Color goldBg = Color(0x1FF6E4B0);
+
+  // Four core subscriber colors
+  static const Color online = Color(0xFF3FBF8A);
+  static const Color onlineBg = Color(0x243FBF8A);
+  static const Color offline = Color(0xFFEF6A5A);
+  static const Color offlineBg = Color(0x24EF6A5A);
+  static const Color fresh = Color(0xFFFACC15);
+  static const Color freshBg = Color(0x24FACC15);
+  static const Color disabled = Color(0xFF7B7A76);
+  static const Color disabledBg = Color(0x267B7A76);
+
+  static const Color sky = Color(0xFF7AA2FF);
+  static const Color skyBg = Color(0x225B8CFF);
+  static const Color warn = Color(0xFFE8A64B);
+  static const Color warnBg = Color(0x24E8A64B);
+
+  static const LinearGradient goldGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [goldLight, gold, goldDark],
+    stops: [0.0, 0.55, 1.0],
+  );
+
+  static const LinearGradient hairlineGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0x99F6E4B0), Color(0x0DFFFFFF), Color(0x52D4AF6A)],
+    stops: [0.0, 0.38, 1.0],
+  );
+
+  static const LinearGradient okGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFF3FBF8A), Color(0xFF168258)],
+  );
+
+  static const LinearGradient dangerGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFFEF6A5A), Color(0xFFB43B2E)],
+  );
+
+  static const LinearGradient cardGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFF14161D), Color(0xFF0A0B10)],
+  );
+
+  static const LinearGradient heroGradient = LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFF1E1B14), Color(0xFF101219), Color(0xFF07080C)],
+  );
 }
 
-LinearGradient _diag(List<Color> colors, [List<double>? stops]) => LinearGradient(
-      begin: Alignment.topRight,
-      end: Alignment.bottomLeft,
-      colors: colors,
-      stops: stops,
+class NovaTheme {
+  static ThemeData build() {
+    const scheme = ColorScheme.dark(
+      primary: NovaColors.gold,
+      onPrimary: NovaColors.goldTextDark,
+      secondary: NovaColors.sky,
+      onSecondary: Colors.white,
+      surface: NovaColors.surface,
+      onSurface: NovaColors.text,
+      error: NovaColors.offline,
+      onError: Colors.white,
     );
 
-LinearGradient _pair((Color, Color) c) => _diag([c.$1, c.$2]);
-
-class NovaPalette {
-  final NovaThemeId id;
-  final String name;
-  final String tagline;
-  final NovaStyle style;
-
-  final Color bg, cardTop, cardBot, input, pill, text, muted;
-  final Color g1, g2, g3, gDark, depthGlow;
-  final Color ok, okBg, err, errBg, warn, warnBg, blue, sky;
-  final Color glowTop, glowLeft, glowRight;
-
-  final LinearGradient gold, okGrad, hairline, cardBg, cardGoldBg, cpuGrad, iconBox;
-  final LinearGradient uptimeGrad, voltGrad, tempGrad, speedGrad, waGrad;
-
-  /// ألوان مشتقة تستخدمها الشاشات (نص ثانوي، ذهب فاتح، بنفسجي)
-  Color get sub => Color.lerp(text, muted, .25)!;
-  Color get g0 => Color.lerp(g1, Colors.white, .35)!;
-  Color get violet => Color.lerp(blue, const Color(0xFF9B7BFF), .5)!;
-
-  NovaPalette({
-    required this.id,
-    required this.name,
-    required this.tagline,
-    required this.style,
-    required this.bg,
-    required this.cardTop,
-    required this.cardBot,
-    required this.text,
-    required this.muted,
-    required this.g1,
-    required this.g2,
-    required this.g3,
-    required this.ok,
-    required this.err,
-    required this.warn,
-    required this.blue,
-    required this.sky,
-    required this.glowTop,
-    required this.glowLeft,
-    required this.glowRight,
-    required (Color, Color) uptime,
-    required (Color, Color) volt,
-    required (Color, Color) temp,
-    required (Color, Color) speed,
-    required (Color, Color) wa,
-  })  : depthGlow = g2,
-        gDark = Color.lerp(g3, Colors.black, .75)!,
-        input = Color.lerp(bg, cardTop, .35)!,
-        pill = Color.lerp(bg, cardTop, .6)!,
-        okBg = ok.withAlpha(0x24),
-        errBg = err.withAlpha(0x24),
-        warnBg = warn.withAlpha(0x24),
-        gold = _diag([g1, g2, g3], const [0, .55, 1]),
-        okGrad = _diag([ok, Color.lerp(ok, Colors.black, .45)!]),
-        hairline = _diag(
-          [g1.withAlpha(0xA6), Colors.white.withAlpha(0x0D), g2.withAlpha(0x5C)],
-          const [0, .38, 1],
-        ),
-        cardBg = _diag([cardTop, cardBot]),
-        cardGoldBg = _diag(
-          [Color.lerp(cardTop, g3, .22)!, Color.lerp(cardTop, cardBot, .5)!, cardBot],
-          const [0, .45, 1],
-        ),
-        cpuGrad = _diag([Color.lerp(g1, Colors.white, .25)!, g2, g3], const [0, .55, 1]),
-        iconBox = _diag([
-          Color.lerp(cardTop, Colors.white, .08)!,
-          Color.lerp(cardBot, Colors.black, .2)!,
-        ]),
-        uptimeGrad = _pair(uptime),
-        voltGrad = _pair(volt),
-        tempGrad = _pair(temp),
-        speedGrad = _pair(speed),
-        waGrad = _pair(wa);
-}
-
-abstract final class NovaPalettes {
-  // ذهب العقيق: فخامة كلاسيكية بهالات دائرية ولمعة ذهبية، وظل عميق مريح.
-  static final obsidianGold = NovaPalette(
-    id: NovaThemeId.obsidianGold,
-    name: 'ذهب العقيق',
-    tagline: 'بطاقات مرفوعة بذهب ناري وهالات دائرية',
-    style: NovaStyle(radius: 24, deepBlur: 42, deepAlpha: .72, deepOffset: 22, topSheen: true, pattern: NovaPattern.halo),
-    bg: Color(0xFF07080C),
-    cardTop: Color(0xFF14161D),
-    cardBot: Color(0xFF0A0B10),
-    text: Color(0xFFF4EFE4),
-    muted: Color(0xFF8E8A7E),
-    g1: Color(0xFFF6E4B0),
-    g2: Color(0xFFD4AF6A),
-    g3: Color(0xFF9A7428),
-    ok: Color(0xFF3FBF8A),
-    err: Color(0xFFEF6A5A),
-    warn: Color(0xFFE8A64B),
-    blue: Color(0xFF5B8CFF),
-    sky: Color(0xFF7AA2FF),
-    glowTop: Color(0x3AD4AF6A),
-    glowLeft: Color(0x1F9A7428),
-    glowRight: Color(0x1A5B8CFF),
-    uptime: (Color(0xFF2B1D4F), Color(0xFF7A5CC9)),
-    volt: (Color(0xFF0F3D30), Color(0xFF3CC79A)),
-    temp: (Color(0xFF4D2A1A), Color(0xFFE58F5E)),
-    speed: (Color(0xFF10305E), Color(0xFF5B9BFF)),
-    wa: (Color(0xFF13473A), Color(0xFF2FBF8A)),
-  );
-
-  // زمرد الشفق: زجاج مصنفر حقيقي فوق خلفية أورورا متموجة تتحرك ببطء.
-  static final auroraEmerald = NovaPalette(
-    id: NovaThemeId.auroraEmerald,
-    name: 'زمرد الشفق',
-    tagline: 'زجاج مصنفر فوق أمواج شفق حيّة',
-    style: NovaStyle(radius: 30, glassSigma: 16, deepBlur: 56, deepAlpha: .55, deepOffset: 26, topSheen: true, pattern: NovaPattern.aurora),
-    bg: Color(0xFF030908),
-    cardTop: Color(0xCC0C1A16),
-    cardBot: Color(0xCC060E0C),
-    text: Color(0xFFECFFF6),
-    muted: Color(0xFF7FA596),
-    g1: Color(0xFFC9FFE8),
-    g2: Color(0xFF4BE0AE),
-    g3: Color(0xFF0E8A63),
-    ok: Color(0xFF6BE3A0),
-    err: Color(0xFFFF6F7D),
-    warn: Color(0xFFF2B84B),
-    blue: Color(0xFF4FC3F7),
-    sky: Color(0xFF8FDCFF),
-    glowTop: Color(0x404BE0AE),
-    glowLeft: Color(0x280E8A63),
-    glowRight: Color(0x204FC3F7),
-    uptime: (Color(0xFF0D3140), Color(0xFF2AA3C0)),
-    volt: (Color(0xFF1C4B3A), Color(0xFF5FE0B0)),
-    temp: (Color(0xFF3B2B12), Color(0xFFEBB052)),
-    speed: (Color(0xFF0B2B45), Color(0xFF58B8FF)),
-    wa: (Color(0xFF0F4A34), Color(0xFF33D48A)),
-  );
-
-  // قرمزي الليل: زوايا حادة، حافة مزدوجة كالمجوهرات، وشرر يتصاعد من الأسفل.
-  static final crimsonNoir = NovaPalette(
-    id: NovaThemeId.crimsonNoir,
-    name: 'قرمزي الليل',
-    tagline: 'حافة مزدوجة وشرر يتصاعد في الظلام',
-    style: NovaStyle(radius: 6, deepBlur: 20, deepAlpha: .9, deepOffset: 10, doubleRule: true, pattern: NovaPattern.embers),
-    bg: Color(0xFF0B0406),
-    cardTop: Color(0xFF1B0C11),
-    cardBot: Color(0xFF0C0508),
-    text: Color(0xFFFBEFF0),
-    muted: Color(0xFFA08387),
-    g1: Color(0xFFFFD6D0),
-    g2: Color(0xFFF0646E),
-    g3: Color(0xFF9E1F33),
-    ok: Color(0xFF4ED6A0),
-    err: Color(0xFFFF5A6E),
-    warn: Color(0xFFF5B25B),
-    blue: Color(0xFF8AA4FF),
-    sky: Color(0xFFB3C4FF),
-    glowTop: Color(0x3AF0646E),
-    glowLeft: Color(0x209E1F33),
-    glowRight: Color(0x1A8E2A6A),
-    uptime: (Color(0xFF3D1030), Color(0xFFA3457F)),
-    volt: (Color(0xFF0E3A2C), Color(0xFF34C28F)),
-    temp: (Color(0xFF4D1B12), Color(0xFFFF8A5B)),
-    speed: (Color(0xFF1E2050), Color(0xFF7383FF)),
-    wa: (Color(0xFF13463A), Color(0xFF2FD08F)),
-  );
-
-  // كوبالت الجليد: زجاج بارد فوق شبكة مخططات تتخللها لمعة تمسح الشاشة.
-  static final cobaltIce = NovaPalette(
-    id: NovaThemeId.cobaltIce,
-    name: 'كوبالت الجليد',
-    tagline: 'زجاج بارد فوق شبكة مخططات ولمعة تمسح',
-    style: NovaStyle(radius: 16, glassSigma: 10, deepBlur: 36, deepAlpha: .6, deepOffset: 18, topSheen: true, pattern: NovaPattern.grid),
-    bg: Color(0xFF03050B),
-    cardTop: Color(0xCC0B1628),
-    cardBot: Color(0xCC050A14),
-    text: Color(0xFFEEF6FF),
-    muted: Color(0xFF7E93B3),
-    g1: Color(0xFFF2FAFF),
-    g2: Color(0xFF8CC8FF),
-    g3: Color(0xFF2F5FD0),
-    ok: Color(0xFF3FD0B0),
-    err: Color(0xFFFF6B8A),
-    warn: Color(0xFFF2C14E),
-    blue: Color(0xFF4D8BFF),
-    sky: Color(0xFFA6D8FF),
-    glowTop: Color(0x3A8CC8FF),
-    glowLeft: Color(0x1F2F5FD0),
-    glowRight: Color(0x1A4D8BFF),
-    uptime: (Color(0xFF1A2A5E), Color(0xFF5C86EE)),
-    volt: (Color(0xFF0C3B3D), Color(0xFF45CCC6)),
-    temp: (Color(0xFF3A2622), Color(0xFFE8917A)),
-    speed: (Color(0xFF102C6A), Color(0xFF8ACBFF)),
-    wa: (Color(0xFF10473A), Color(0xFF2FC08A)),
-  );
-
-  static final List<NovaPalette> all = [obsidianGold, auroraEmerald, crimsonNoir, cobaltIce];
-
-  static NovaPalette byId(NovaThemeId id) => all.firstWhere((p) => p.id == id);
-}
-
-/// ظل بطبقتين: عميق يتغير حسب الثيم، ووهج قريب بلون الثيم.
-List<BoxShadow> novaDepth(NovaPalette p, {double lift = 1}) {
-  final s = p.style;
-  return [
-    BoxShadow(
-      color: Color.fromRGBO(0, 0, 0, s.deepAlpha),
-      blurRadius: s.deepBlur * lift,
-      spreadRadius: -12,
-      offset: Offset(0, s.deepOffset * lift),
-    ),
-    BoxShadow(
-      color: p.depthGlow.withAlpha(0x2E),
-      blurRadius: 14 * lift,
-      spreadRadius: -6,
-      offset: Offset(0, 4 * lift),
-    ),
-  ];
-}
-
-class NovaThemeController extends ChangeNotifier {
-  static const _key = 'nova_theme_id_v1';
-  static final NovaThemeController instance = NovaThemeController();
-  NovaThemeId _id = NovaThemeId.obsidianGold;
-
-  NovaThemeId get id => _id;
-  NovaPalette get palette => NovaPalettes.byId(_id);
-
-  Future<void> load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    _id = NovaThemeId.values.firstWhere((e) => e.name == raw, orElse: () => NovaThemeId.obsidianGold);
-    notifyListeners();
-  }
-
-  Future<void> select(NovaThemeId id) async {
-    _id = id;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_key, id.name);
-  }
-}
-
-class NovaThemeScope extends InheritedNotifier<NovaThemeController> {
-  NovaThemeScope({super.key, required NovaThemeController controller, required super.child})
-      : super(notifier: controller);
-
-  static NovaPalette of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<NovaThemeScope>()?.notifier?.palette ??
-      NovaPalettes.obsidianGold;
-}
-
-ThemeData novaThemeData(NovaPalette p) => ThemeData(
+    // Matches CSS: font-family: 'Outfit', 'IBM Plex Sans Arabic', system-ui, sans-serif
+    // Outfit renders crisp thin Latin/digits, automatically falling back to IBMPlexSansArabic for all Arabic text.
+    return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
-      scaffoldBackgroundColor: p.bg,
-      colorScheme: ColorScheme.dark(
-        primary: p.g1,
-        secondary: p.g2,
-        surface: p.cardTop,
-        error: p.err,
-      ),
-      dividerColor: p.muted.withAlpha(0x33),
-    );
-
-/// بطاقة تتشكل حسب هوية الثيم: نصف القطر، الزجاج، الحافة المزدوجة، واللمعة العلوية.
-class NovaCard extends StatelessWidget {
-  final Widget child;
-  final double? radius;
-  final EdgeInsetsGeometry padding;
-  final bool goldTint;
-  final Color? accentStripe;
-  final VoidCallback? onTap;
-
-  const NovaCard({
-    super.key,
-    required this.child,
-    this.radius,
-    this.padding = const EdgeInsets.all(14),
-    this.goldTint = false,
-    this.accentStripe,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final p = NovaThemeScope.of(context);
-    final s = p.style;
-    final r = radius ?? s.radius;
-    final inner = BorderRadius.circular(r - 1);
-    final stripe = accentStripe;
-
-    final content = stripe == null
-        ? Padding(padding: padding, child: child)
-        : Stack(
-            fit: StackFit.passthrough,
-            children: [
-              Padding(padding: padding.add(const EdgeInsets.only(right: 6)), child: child),
-              Positioned(
-                top: 12,
-                bottom: 12,
-                right: 0,
-                width: 4,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(color: stripe, borderRadius: BorderRadius.circular(4)),
-                ),
-              ),
-            ],
-          );
-
-    final surface = DecoratedBox(
-      decoration: BoxDecoration(gradient: goldTint ? p.cardGoldBg : p.cardBg),
-      child: content,
-    );
-    final glass = s.glassSigma > 0
-        ? BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: s.glassSigma, sigmaY: s.glassSigma),
-            child: surface,
-          )
-        : surface;
-
-    final layers = <Widget>[ClipRRect(borderRadius: inner, child: glass)];
-
-    if (s.doubleRule) {
-      layers.add(Positioned.fill(
-        child: IgnorePointer(
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: p.g2.withAlpha(0x4D), width: .8),
-                borderRadius: BorderRadius.circular(math.max(r - 5, 2.0)),
-              ),
-            ),
-          ),
+      fontFamily: 'Outfit',
+      fontFamilyFallback: const ['IBMPlexSansArabic'],
+      colorScheme: scheme,
+      scaffoldBackgroundColor: NovaColors.bg,
+      splashColor: const Color(0x26F6E4B0),
+      highlightColor: const Color(0x14F6E4B0),
+      dividerColor: const Color(0x14FFFFFF),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: NovaColors.surfaceInput,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        hintStyle: const TextStyle(color: NovaColors.muted, fontSize: 13.5),
+        labelStyle: const TextStyle(color: NovaColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: Color(0x29F6E4B0), width: 1),
         ),
-      ));
-    }
-
-    if (s.topSheen) {
-      layers.add(Positioned(
-        top: 0,
-        left: r,
-        right: r,
-        height: 1,
-        child: IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Colors.transparent, Colors.white.withAlpha(0x66), Colors.transparent],
-              ),
-            ),
-          ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: NovaColors.gold, width: 1.4),
         ),
-      ));
-    }
-
-    final card = DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: p.hairline,
-        borderRadius: BorderRadius.circular(r),
-        boxShadow: novaDepth(p),
+        errorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: NovaColors.offline, width: 1.4),
+        ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(1),
-        child: Stack(children: layers),
-      ),
-    );
-
-    final tap = onTap;
-    return tap == null ? card : _Press(onTap: tap, child: card);
-  }
-}
-
-class _Press extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onTap;
-
-  const _Press({required this.child, required this.onTap});
-
-  @override
-  State<_Press> createState() => _PressState();
-}
-
-class _PressState extends State<_Press> {
-  bool _down = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _down = true),
-      onTapCancel: () => setState(() => _down = false),
-      onTapUp: (_) {
-        setState(() => _down = false);
-        HapticFeedback.selectionClick();
-        widget.onTap();
-      },
-      child: AnimatedScale(
-        scale: _down ? .975 : 1,
-        duration: const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-        child: widget.child,
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: const Color(0xFF171922),
+        contentTextStyle: const TextStyle(
+          color: NovaColors.goldLight,
+          fontWeight: FontWeight.w600,
+          fontSize: 13,
+          fontFamily: 'Outfit',
+          fontFamilyFallback: ['IBMPlexSansArabic'],
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(30),
+          side: const BorderSide(color: Color(0x55D4AF6A)),
+        ),
+        behavior: SnackBarBehavior.floating,
       ),
     );
   }
 }
 
-/// خلفية حيّة: كل ثيم له حركة مختلفة (هالات، أمواج، شرر، شبكة مع لمعة).
-class NovaBackdrop extends StatefulWidget {
+class NovaScaffoldBg extends StatelessWidget {
   final Widget child;
-
-  const NovaBackdrop({super.key, required this.child});
-
-  @override
-  State<NovaBackdrop> createState() => _NovaBackdropState();
-}
-
-class _NovaBackdropState extends State<NovaBackdrop> with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 16),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  const NovaScaffoldBg({super.key, required this.child});
 
   @override
   Widget build(BuildContext context) {
-    final p = NovaThemeScope.of(context);
-    return ColoredBox(
-      color: p.bg,
+    return Container(
+      color: NovaColors.bg,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _FxPainter(p, _ctrl)))),
-          widget.child,
+          const Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _NovaAmbientPainter())),
+          ),
+          child,
         ],
       ),
     );
   }
 }
 
-class _FxPainter extends CustomPainter {
-  final NovaPalette p;
-  final Animation<double> anim;
-
-  _FxPainter(this.p, this.anim) : super(repaint: anim);
+class _NovaAmbientPainter extends CustomPainter {
+  const _NovaAmbientPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
-    final t = anim.value;
-    final w = size.width;
-    final h = size.height;
+    final top = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(0, -1.05),
+        radius: 0.95,
+        colors: [Color(0x38D4AF6A), Color(0x00D4AF6A)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.55));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height * 0.55), top);
 
-    _glow(canvas, const Alignment(0, -1.05), .95, p.glowTop, Rect.fromLTWH(0, 0, w, h * .55));
-    _glow(canvas, const Alignment(-1, 0), .78, p.glowLeft, Rect.fromLTWH(0, h * .15, w, h * .55));
-    _glow(canvas, const Alignment(1, .5), .8, p.glowRight, Rect.fromLTWH(0, h * .45, w, h * .55));
+    final left = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-1.0, 0.0),
+        radius: 0.78,
+        colors: [Color(0x1F9A7428), Color(0x009A7428)],
+      ).createShader(Rect.fromLTWH(0, size.height * 0.15, size.width, size.height * 0.55));
+    canvas.drawRect(Rect.fromLTWH(0, size.height * 0.15, size.width, size.height * 0.55), left);
 
-    switch (p.style.pattern) {
-      case NovaPattern.halo:
-        _halo(canvas, size);
-      case NovaPattern.aurora:
-        _aurora(canvas, size, t);
-      case NovaPattern.embers:
-        _embers(canvas, size, t);
-      case NovaPattern.grid:
-        _grid(canvas, size, t);
-    }
-  }
-
-  void _glow(Canvas c, Alignment center, double radius, Color col, Rect rect) {
-    c.drawRect(
-      rect,
-      Paint()..shader = RadialGradient(center: center, radius: radius, colors: [col, col.withAlpha(0)]).createShader(rect),
-    );
-  }
-
-  void _halo(Canvas c, Size s) {
-    final center = Offset(s.width / 2, s.height * .18);
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = .8
-      ..color = p.g1.withAlpha(0x1C);
-    for (var i = 1; i <= 4; i++) {
-      c.drawCircle(center, 70.0 * i, ring);
-    }
-  }
-
-  void _aurora(Canvas c, Size s, double t) {
-    for (var k = 0; k < 3; k++) {
-      final path = Path();
-      final base = s.height * (.22 + .13 * k);
-      for (var x = 0.0; x <= s.width; x += 12) {
-        final y = base +
-            math.sin(x / 74 + t * math.pi * 2 + k * 1.7) * 26 +
-            math.cos(x / 131 - t * math.pi * 2) * 14;
-        if (x == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      c.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 34
-          ..strokeCap = StrokeCap.round
-          ..color = (k == 1 ? p.glowRight : p.glowTop).withAlpha(0x40)
-          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, 22),
-      );
-    }
-  }
-
-  void _embers(Canvas c, Size s, double t) {
-    for (var i = 0; i < 28; i++) {
-      final phase = (t + i * .0371) % 1.0;
-      final x = ((i * .6180339) % 1.0) * s.width + math.sin(t * math.pi * 2 + i) * 10;
-      final y = s.height * (1 - phase);
-      final fade = phase < .1 ? phase / .1 : 1.0;
-      final alpha = ((1 - phase) * fade * 170).round().clamp(0, 255);
-      c.drawCircle(
-        Offset(x, y),
-        1.2 + (i % 3) * .7,
-        Paint()
-          ..color = (i.isEven ? p.g1 : p.g2).withAlpha(alpha)
-          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, 2),
-      );
-    }
-  }
-
-  void _grid(Canvas c, Size s, double t) {
-    final line = Paint()
-      ..strokeWidth = .6
-      ..color = p.g1.withAlpha(0x14);
-    for (double x = 0; x <= s.width; x += 36) {
-      c.drawLine(Offset(x, 0), Offset(x, s.height), line);
-    }
-    for (double y = 0; y <= s.height; y += 36) {
-      c.drawLine(Offset(0, y), Offset(s.width, y), line);
-    }
-    final sweepY = (t * 1.3 - .15) * s.height;
-    final band = Rect.fromLTWH(0, sweepY - 90, s.width, 180);
-    c.drawRect(
-      band,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.transparent, p.g1.withAlpha(0x22), Colors.transparent],
-        ).createShader(band),
-    );
+    final right = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(1.0, 0.5),
+        radius: 0.8,
+        colors: [Color(0x1A5B8CFF), Color(0x005B8CFF)],
+      ).createShader(Rect.fromLTWH(0, size.height * 0.45, size.width, size.height * 0.55));
+    canvas.drawRect(Rect.fromLTWH(0, size.height * 0.45, size.width, size.height * 0.55), right);
   }
 
   @override
-  bool shouldRepaint(covariant _FxPainter old) => old.p != p;
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// شيت اختيار الثيم: كل ثيم يُعاينَ بهندسته الحقيقية.
-Future<void> showNovaThemePicker(BuildContext context, [NovaThemeController? picked]) {
-  final controller = picked ?? NovaThemeController.instance;
-  return showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: Colors.transparent,
-    builder: (sheetCtx) => ListenableBuilder(
-      listenable: controller,
-      builder: (_, __) {
-        final p = NovaThemeScope.of(sheetCtx);
-        return Container(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 18 + MediaQuery.paddingOf(sheetCtx).bottom),
-          decoration: BoxDecoration(
-            gradient: p.cardGoldBg,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: novaDepth(p),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('الثيمات', style: TextStyle(color: p.text, fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 14),
-              for (final t in NovaPalettes.all)
-                _ThemeTile(
-                  palette: t,
-                  selected: t.id == controller.id,
-                  onTap: () {
-                    controller.select(t.id);
-                    Navigator.pop(sheetCtx);
-                  },
-                ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-}
+class LtrText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final TextAlign? textAlign;
+  final int? maxLines;
+  final TextOverflow? overflow;
 
-class _ThemeTile extends StatelessWidget {
-  final NovaPalette palette;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ThemeTile({required this.palette, required this.selected, required this.onTap});
+  const LtrText(
+    this.text, {
+    super.key,
+    this.style,
+    this.textAlign,
+    this.maxLines,
+    this.overflow,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final p = NovaThemeScope.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: NovaCard(
-        onTap: onTap,
-        goldTint: selected,
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                gradient: palette.gold,
-                borderRadius: BorderRadius.circular(palette.style.radius * .6),
-                boxShadow: novaDepth(palette, lift: .5),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(palette.name, style: TextStyle(color: p.text, fontSize: 15, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text(palette.tagline, style: TextStyle(color: p.muted, fontSize: 11.5)),
-                ],
-              ),
-            ),
-            if (selected) Icon(Icons.check_circle_rounded, color: p.g1),
-          ],
+    final base = style ?? const TextStyle();
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        text,
+        textAlign: textAlign,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: base.copyWith(
+          fontFamily: base.fontFamily ?? 'Outfit',
+          fontFamilyFallback: const ['IBMPlexSansArabic'],
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
     );
   }
 }
 
-/// توافق مع الشاشات التي ما زالت تستدعي NovaProCard: تعيد NovaCard الجديدة.
-Widget NovaProCard({
-  Key? key,
-  required Widget child,
-  double? radius,
-  EdgeInsetsGeometry padding = const EdgeInsets.all(14),
-  bool goldTint = false,
-  Color? accentStripe,
-  VoidCallback? onTap,
-}) =>
-    NovaCard(
-      key: key,
-      radius: radius,
-      padding: padding,
-      goldTint: goldTint,
-      accentStripe: accentStripe,
-      onTap: onTap,
-      child: child,
+class NovaCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color? borderColor;
+  final Color? accentStripe;
+  final Gradient? gradient;
+  final VoidCallback? onTap;
+  final double radius;
+
+  const NovaCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+    this.borderColor,
+    this.accentStripe,
+    this.gradient,
+    this.onTap,
+    this.radius = 22,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final innerRadius = (radius - 1).clamp(4.0, 40.0);
+    final body = accentStripe == null
+        ? Padding(padding: padding, child: child)
+        : Stack(
+            fit: StackFit.passthrough,
+            children: [
+              Padding(
+                padding: padding.add(const EdgeInsets.only(right: 6)),
+                child: child,
+              ),
+              Positioned(
+                top: 12,
+                bottom: 12,
+                right: 0,
+                width: 4,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: accentStripe,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          );
+
+    final core = Container(
+      decoration: BoxDecoration(
+        gradient: borderColor == null ? NovaColors.hairlineGradient : null,
+        color: borderColor,
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x99000000),
+            blurRadius: 24,
+            spreadRadius: -10,
+            offset: Offset(0, 14),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(1.0),
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: gradient ?? NovaColors.cardGradient,
+          borderRadius: BorderRadius.circular(innerRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: body,
+      ),
     );
+
+    if (onTap == null) return core;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(radius),
+        child: core,
+      ),
+    );
+  }
+}
+
+class NovaGoldButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final bool loading;
+  final Gradient? gradient;
+  final Color textColor;
+  final double height;
+
+  const NovaGoldButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.loading = false,
+    this.gradient,
+    this.textColor = NovaColors.goldTextDark,
+    this.height = 48,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onPressed == null || loading;
+    return Opacity(
+      opacity: disabled ? 0.5 : 1.0,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          gradient: gradient ?? NovaColors.goldGradient,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x40D4AF6A),
+              blurRadius: 18,
+              offset: Offset(0, 7),
+            ),
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: disabled ? null : onPressed,
+            borderRadius: BorderRadius.circular(16),
+            child: Center(
+              child: loading
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.3,
+                        valueColor: AlwaysStoppedAnimation<Color>(textColor),
+                      ),
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: LayoutBuilder(
+                        builder: (_, constraints) {
+                          final txt = Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: textColor,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          );
+                          return Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (icon != null) ...[
+                                Icon(icon, size: 19, color: textColor),
+                                const SizedBox(width: 8),
+                              ],
+                              if (constraints.hasBoundedWidth) Flexible(child: txt) else txt,
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class NovaGhostButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final Color? color;
+  final Color? borderColor;
+  final double height;
+
+  const NovaGhostButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.color,
+    this.borderColor,
+    this.height = 46,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = color ?? NovaColors.goldLight;
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: NovaColors.surface2,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor ?? const Color(0x33F6E4B0), width: 1),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(16),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: LayoutBuilder(
+                builder: (_, constraints) {
+                  final txt = Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  );
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(icon, size: 18, color: fg),
+                        const SizedBox(width: 7),
+                      ],
+                      if (constraints.hasBoundedWidth) Flexible(child: txt) else txt,
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class NovaIconButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onTap;
+  final Color? color;
+  final bool gold;
+  final String? tooltip;
+
+  const NovaIconButton({
+    super.key,
+    required this.icon,
+    this.onTap,
+    this.color,
+    this.gold = false,
+    this.tooltip,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget box = gold
+        ? Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              gradient: NovaColors.goldGradient,
+              borderRadius: BorderRadius.circular(13),
+              boxShadow: const [
+                BoxShadow(color: Color(0x66D4AF6A), blurRadius: 16, spreadRadius: -4, offset: Offset(0, 5)),
+              ],
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(13),
+                child: Icon(icon, size: 20, color: NovaColors.goldTextDark),
+              ),
+            ),
+          )
+        : Container(
+            width: 40,
+            height: 40,
+            padding: const EdgeInsets.all(1),
+            decoration: BoxDecoration(
+              gradient: NovaColors.hairlineGradient,
+              borderRadius: BorderRadius.circular(13),
+            ),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: NovaColors.cardGradient,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onTap,
+                  borderRadius: BorderRadius.circular(12),
+                  child: Icon(icon, size: 19, color: color ?? NovaColors.gold),
+                ),
+              ),
+            ),
+          );
+    if (tooltip != null) return Tooltip(message: tooltip!, child: box);
+    return box;
+  }
+}
+
+class NovaTag extends StatelessWidget {
+  final String text;
+  final Color color;
+  final Color bgColor;
+  final IconData? icon;
+  final bool ltr;
+
+  const NovaTag({
+    super.key,
+    required this.text,
+    this.color = NovaColors.goldLight,
+    this.bgColor = const Color(0x1AF6E4B0),
+    this.icon,
+    this.ltr = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: LayoutBuilder(
+        builder: (_, constraints) {
+          final Widget txt = ltr
+              ? LtrText(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600),
+                )
+              : Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w600),
+                );
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(icon, size: 12.5, color: color),
+                const SizedBox(width: 4),
+              ],
+              if (constraints.hasBoundedWidth) Flexible(child: txt) else txt,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+void showNovaToast(BuildContext context, String msg, {bool error = false}) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Row(
+        children: [
+          Icon(
+            error ? Icons.warning_amber_rounded : Icons.check_circle_outline_rounded,
+            color: error ? NovaColors.offline : NovaColors.goldLight,
+            size: 19,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              msg,
+              style: TextStyle(
+                color: error ? const Color(0xFFFCA5A5) : NovaColors.goldLight,
+                fontWeight: FontWeight.w600,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+      backgroundColor: error ? const Color(0xFF281214) : const Color(0xFF171922),
+      duration: const Duration(milliseconds: 2500),
+    ),
+  );
+}
