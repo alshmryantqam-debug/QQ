@@ -35,7 +35,7 @@ const String _kMwanCfgKey = 'nova_smart_mwan_cfg_v4';
 const String _kTagPrefix = 'NOVA_MWAN_';
 
 const List<Color> _kLineColors = [
-  Color(0xFFF6E4B0), // Champagne Gold
+  Color(0xFF8B5CF6), // NOVA violet accent
   Color(0xFF4CC9F0), // Cyan Sky
   Color(0xFF34D399), // Emerald
   Color(0xFFA78BFA), // Violet
