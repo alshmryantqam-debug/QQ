@@ -373,7 +373,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   }
 
   Future<void> _toggleDeviceBthTunnel() async {
-    if (_phoneBthTunnelUp) {
+    if (_phoneBthTunnelUp && _activeBthRouterProfileId == widget.routerProfile.id) {
       await _stopDeviceBthTunnel();
       return;
     }
