@@ -618,7 +618,28 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       throw Exception('أُنشئ مستخدم BTH لكن RouterOS لم يُرجع ملف WireGuard. تحقق من إصدار RouterOS وسجل المستخدم ثم أعد المحاولة.');
     }
 
-    final address = (user['client-address'] ?? '').trim();
+    var address = (user['client-address'] ?? '').trim();
+    if (allowLan && address.isEmpty) {
+      // Some RouterOS builds allocate the BTH client address shortly after
+      // creating the user. Wait briefly for it rather than adding an empty rule.
+      for (var attempt = 0; attempt < 10 && address.isEmpty; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        final refreshedUsers = await api.command('$_bthUserMenuPath/print', {
+          '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
+        });
+        if (!refreshedUsers.ok) continue;
+        for (final row in refreshedUsers.rows) {
+          if ((row['.id'] ?? '').trim() == userId && !isRouterTrue(row['disabled'])) {
+            user = row;
+            address = (row['client-address'] ?? '').trim();
+            break;
+          }
+        }
+      }
+      if (address.isEmpty) {
+        throw Exception('مستخدم BTH أُنشئ لكن لم يحصل على عنوان client-address بعد؛ أعد المحاولة بعد تحديث حالة BTH.');
+      }
+    }
     if (mounted) {
       setState(() {
         _bthUserId = userId;
