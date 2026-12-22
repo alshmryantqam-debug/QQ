@@ -128,6 +128,11 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   String _bthVpnInterface = '';
   String _bthClientConfig = ''; // Sensitive: memory only; never persist or log.
   String _bthTunnelAddress = '';
+  String _bthUserMenuPath = '';
+  String _bthUserId = '';
+  String _bthUserName = '';
+  String _bthUserAddress = '';
+  bool _bthUserAllowLan = false;
   bool _behindCgnat = false;
 
   bool _apiEnabled = true;
@@ -208,6 +213,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           _mode = parsedMode;
           _customHost = (m['host'] ?? '').toString().trim();
           _customPort = (int.tryParse((m['port'] ?? '${widget.routerProfile.port}').toString()) ?? widget.routerProfile.port).clamp(1, 65535);
+          _bthUserName = (m['bthUserName'] ?? '').toString().trim();
           _linkedFlag = m['linked'] == true;
         });
       }
@@ -223,6 +229,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           'mode': _mode.name,
           'host': _customHost,
           'port': _customPort,
+          'bthUserName': _bthUserName,
           'linked': _linkedFlag,
         }),
       );
