@@ -1,13 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/router_store.dart';
+import '../../core/theme/nova_theme.dart';
 import '../../core/theme/nova_theme_pro.dart';
-import '../../core/theme/nova_theme.dart' show showNovaToast;
 import '../../core/utils/router_parsers.dart';
 
 /// ============================================================================
@@ -104,9 +103,6 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   String _error = '';
   String _toastBanner = '';
   bool _toastOk = true;
-  bool _busyOneTap = false;
-  String _lastRoute = '';
-  int? _lastLatencyMs;
 
   // Live router identity & hardware telemetry
   String _identity = '';
@@ -231,233 +227,6 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   // ---------------------------------------------------------------------------
   // LIVE ROUTEROS TELEMETRY & CLOUD STATUS DISCOVERY
   // ---------------------------------------------------------------------------
-
-  // ===== V2: محرك الاتصال الذكي =====
-  // 1) فحص كل المسارات بالتوازي (TCP فقط، بدون تسجيل دخول، فلا يغيّر الجلسة)
-  // 2) ترتيب المسارات الحية: آخر مسار ناجح أولاً، ثم الأسرع
-  // 3) تسجيل دخول فعلي على أفضل 3 مسارات حتى ينجح واحد
-  // 4) حفظ المسار الناجح لاستخدامه أولاً في المرة الجاية
-  // يعمل على RouterOS 6 و7 لأن الاتصال عبر API الثنائي (8728 / 8729).
-
-  List<({String label, String host, int port})> _routeList() {
-    final out = <({String label, String host, int port})>[];
-    void add(String label, String host, int port) {
-      final h = host.trim();
-      if (h.isEmpty || port <= 0) return;
-      if (out.any((e) => e.host == h && e.port == port)) return;
-      out.add((label: label, host: h, port: port));
-    }
-
-    add('المحلية', widget.routerProfile.host, widget.routerProfile.port);
-    add('النفق', _customHost, _customPort);
-    add('DDNS', _ddnsName, _apiPort);
-    add('IP عام', _publicIp, _apiPort);
-    return out;
-  }
-
-  Future<int?> _probeOne(String host, int port) async {
-    final sw = Stopwatch()..start();
-    try {
-      final sock = await Socket.connect(host, port, timeout: const Duration(seconds: 4));
-      sw.stop();
-      sock.destroy();
-      return sw.elapsedMilliseconds;
-    } catch (_) {
-      sw.stop();
-      return null;
-    }
-  }
-
-  Future<List<({String label, String host, int port, int? ms})>> _probeAll() {
-    final routes = _routeList();
-    return Future.wait(routes.map((r) async {
-      final ms = await _probeOne(r.host, r.port);
-      return (label: r.label, host: r.host, port: r.port, ms: ms);
-    }));
-  }
-
-  /// يرجع null عند النجاح، أو رسالة الخطأ.
-  Future<String?> _authOn(String host, int port) async {
-    try {
-      final res = await MikroTikClient.instance
-          .connect(
-            host: host,
-            port: port,
-            username: widget.routerProfile.username,
-            password: widget.routerProfile.password,
-          )
-          .timeout(const Duration(seconds: 8));
-      return res.ok ? null : res.error;
-    } catch (_) {
-      return 'انتهت المهلة';
-    }
-  }
-
-  String get _routeMemoryKey => '${_prefsKey}_route';
-
-  Future<String> _loadPreferredRoute() async {
-    final sp = await SharedPreferences.getInstance();
-    return sp.getString(_routeMemoryKey) ?? '';
-  }
-
-  Future<void> _savePreferredRoute(String label) async {
-    final sp = await SharedPreferences.getInstance();
-    await sp.setString(_routeMemoryKey, label);
-  }
-
-  Future<void> _oneTapConnect() async {
-    if (_busyOneTap) return;
-    setState(() {
-      _busyOneTap = true;
-      _lastRoute = '';
-      _lastLatencyMs = null;
-    });
-    _hHeavy();
-
-    final probes = await _probeAll();
-    final preferred = await _loadPreferredRoute();
-    final alive = probes.where((p) => p.ms != null).toList()
-      ..sort((a, b) {
-        if (a.label == preferred) return -1;
-        if (b.label == preferred) return 1;
-        return a.ms!.compareTo(b.ms!);
-      });
-
-    String? winner;
-    int? latency;
-    String lastErr = '';
-    for (final p in alive.take(3)) {
-      final err = await _authOn(p.host, p.port);
-      if (err == null) {
-        winner = p.label;
-        latency = p.ms;
-        break;
-      }
-      lastErr = err;
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _busyOneTap = false;
-      _lastRoute = winner ?? '';
-      _lastLatencyMs = latency;
-    });
-
-    if (winner == null) {
-      _banner(
-        alive.isEmpty
-            ? 'لا يوجد أي مسار يستجيب. تأكد أن الراوتر مشغّل ومتصل بالإنترنت.'
-            : 'وصلنا للراوتر لكن تسجيل الدخول فشل: $lastErr',
-        ok: false,
-      );
-      return;
-    }
-    await _savePreferredRoute(winner);
-    _banner('تم الاتصال عبر «$winner» خلال ${latency ?? 0} ms ✓');
-    await _refreshAll();
-  }
-
-  Future<void> _connectVia(String label, String host, int port) async {
-    if (_busyOneTap) return;
-    setState(() {
-      _busyOneTap = true;
-      _lastRoute = '';
-      _lastLatencyMs = null;
-    });
-    final sw = Stopwatch()..start();
-    final err = await _authOn(host, port);
-    sw.stop();
-    if (!mounted) return;
-    setState(() {
-      _busyOneTap = false;
-      if (err == null) {
-        _lastRoute = label;
-        _lastLatencyMs = sw.elapsedMilliseconds;
-      }
-    });
-    if (err != null) {
-      _banner('فشل الاتصال عبر «$label»: $err', ok: false);
-      return;
-    }
-    await _savePreferredRoute(label);
-    _banner('تم الاتصال عبر «$label» ✓');
-    await _refreshAll();
-  }
-
-  Future<void> _openRouteBoard() async {
-    _hTap();
-    final probes = await _probeAll();
-    if (!mounted) return;
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) {
-        final pal = NovaThemeScope.of(ctx);
-        return Container(
-          padding: EdgeInsets.fromLTRB(16, 14, 16, 18 + MediaQuery.paddingOf(ctx).bottom),
-          decoration: BoxDecoration(
-            gradient: pal.cardGoldBg,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-            boxShadow: novaDepth(pal),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('لوحة المسارات', style: TextStyle(color: pal.g1, fontSize: 17, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text(
-                'فحص متوازٍ لكل مسار. اضغط على المسار الحي لتجربة الاتصال عبره.',
-                style: TextStyle(color: pal.muted, fontSize: 11.5),
-              ),
-              const SizedBox(height: 12),
-              for (final p in probes)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: p.ms == null
-                        ? null
-                        : () {
-                            Navigator.of(ctx).pop();
-                            _connectVia(p.label, p.host, p.port);
-                          },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: pal.pill,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: (p.ms == null ? pal.err : pal.ok).withAlpha(0x55)),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            p.ms == null ? Icons.portable_wifi_off_rounded : Icons.wifi_tethering_rounded,
-                            color: p.ms == null ? pal.err : pal.ok,
-                            size: 19,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(p.label, style: TextStyle(color: pal.text, fontWeight: FontWeight.w700)),
-                          ),
-                          Text(
-                            p.ms == null ? 'غير متاح' : '${p.ms} ms',
-                            style: TextStyle(
-                              color: p.ms == null ? pal.err : pal.ok,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 
   Future<void> _refreshAll() async {
     setState(() {
@@ -1471,14 +1240,6 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
 
     return Scaffold(
       backgroundColor: pal.bg,
-      bottomNavigationBar: _OneTapBar(
-        busy: _busyOneTap,
-        route: _lastRoute,
-        latencyMs: _lastLatencyMs,
-        version: _version,
-        onTap: _oneTapConnect,
-        onBoard: _openRouteBoard,
-      ),
       body: NovaBackdrop(
         child: SafeArea(
           child: Column(
@@ -1998,102 +1759,6 @@ class _ActionBtn extends StatelessWidget {
                     ),
                   ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/* ============================================================================
- * V2 ONE-TAP BAR: اتصال بضغطة واحدة + لوحة المسارات
- * ==========================================================================*/
-
-class _OneTapBar extends StatelessWidget {
-  final bool busy;
-  final String route;
-  final int? latencyMs;
-  final String version;
-  final VoidCallback onTap;
-  final VoidCallback onBoard;
-
-  const _OneTapBar({
-    required this.busy,
-    required this.route,
-    required this.latencyMs,
-    required this.version,
-    required this.onTap,
-    required this.onBoard,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    final hasVer = version.isNotEmpty && version != '—';
-    final major = hasVer ? version.split('.').first : '';
-    final verLabel = hasVer ? 'RouterOS $major' : 'الإصدار غير معروف';
-    final info = route.isEmpty ? verLabel : '$verLabel  •  $route  •  ${latencyMs ?? 0} ms';
-
-    return SafeArea(
-      top: false,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          gradient: pal.cardGoldBg,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: pal.g1.withAlpha(0x33)),
-          boxShadow: novaDepth(pal, lift: .8),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'اتصال بضغطة واحدة',
-                    style: TextStyle(color: pal.g1, fontSize: 14.5, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    info,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: pal.muted, fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: 'لوحة المسارات',
-              onPressed: busy ? null : onBoard,
-              icon: Icon(Icons.route_rounded, color: pal.g2, size: 21),
-            ),
-            const SizedBox(width: 4),
-            GestureDetector(
-              onTap: busy ? null : onTap,
-              child: Container(
-                height: 46,
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: pal.gold,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: novaDepth(pal, lift: .5),
-                ),
-                child: busy
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2.2, color: pal.gDark),
-                      )
-                    : Text(
-                        'اتصل الآن',
-                        style: TextStyle(color: pal.gDark, fontSize: 14, fontWeight: FontWeight.w800),
-                      ),
-              ),
-            ),
-          ],
         ),
       ),
     );
