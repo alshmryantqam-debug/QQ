@@ -293,7 +293,12 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final bthEn = bthVal == 'enabled' || bthVal == 'true' || bthVal == 'yes';
       final vpnStatus = (cRow['vpn-status'] ?? '').trim();
       final vpnInterface = (cRow['vpn-interface'] ?? '').trim();
-      final bthClientConfig = (cRow['vpn-wireguard-client-config'] ?? '').trim();
+      final rawBthClientConfig = (cRow['vpn-wireguard-client-config'] ?? '').trim();
+      final bthClientConfig = rawBthClientConfig.contains('[Interface]') &&
+              rawBthClientConfig.contains('[Peer]') &&
+              rawBthClientConfig.contains('PrivateKey')
+          ? rawBthClientConfig
+          : '';
       final versionMatch = RegExp(r'^(\d+)\.(\d+)').firstMatch(ver);
       final rosMajor = int.tryParse(versionMatch?.group(1) ?? '') ?? 0;
       final rosMinor = int.tryParse(versionMatch?.group(2) ?? '') ?? 0;
@@ -394,23 +399,27 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final savedAll = await RouterStore.loadAll();
       final expectedHost = (_mode == _LinkMode.customTunnel && _customHost.isNotEmpty)
           ? _customHost
-          : (_mode == _LinkMode.bthCloud && vpnTunnelAddress.isNotEmpty
+          : (_mode == _LinkMode.bthCloud
               ? vpnTunnelAddress
               : (ddnsDns.isNotEmpty ? ddnsDns : (pubIp.isNotEmpty ? pubIp : widget.routerProfile.host)));
       final expectedPort = (_mode == _LinkMode.customTunnel && _customPort > 0) ? _customPort : apiPort;
 
       bool inNets = false;
-      String foundNetId = '';
+      String foundNetId = 'cloud_${widget.routerProfile.id}';
       for (final p in savedAll) {
         final isCloudId = p.id == 'cloud_${widget.routerProfile.id}';
-        final matchesHost = p.host.trim().toLowerCase() == expectedHost.trim().toLowerCase() &&
+        final matchesHost = expectedHost.isNotEmpty &&
+            p.host.trim().toLowerCase() == expectedHost.trim().toLowerCase() &&
             p.port == expectedPort &&
             p.id != widget.routerProfile.id;
-        if (isCloudId || matchesHost) {
+        if (matchesHost) {
           inNets = true;
           foundNetId = p.id;
           break;
         }
+        // Keep the existing NOVA cloud profile ID so a later save replaces
+        // its stale DDNS host instead of creating duplicate shortcuts.
+        if (isCloudId) foundNetId = p.id;
       }
 
       if (!mounted) return;
@@ -1487,7 +1496,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 4),
                                   child: Text(
-                                    'استورد ملف NOVA_BTH.conf في تطبيق WireGuard عبر + ثم Import from file، وفعّل النفق. بعدها ارجع إلى NOVA.',
+                                    'استورد ملف NOVA_BTH.conf في WireGuard عبر + ثم Import from file وفعّل النفق. الملف سري ويحمل مفتاحاً خاصاً؛ لا تشاركه، وإعداد BTH المعروض مخصص لعميل واحد في كل مرة.',
                                     style: TextStyle(color: pal.muted, fontSize: 11.2, height: 1.4),
                                   ),
                                 ),
