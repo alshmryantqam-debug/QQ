@@ -252,7 +252,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final rbRes = await api.command('/system/routerboard/print', {'.proplist': 'serial-number,model'});
       final clRes = await api.command('/ip/cloud/print');
       final svcRes = await api.command('/ip/service/print', {'?name': 'api', '.proplist': '.id,port,disabled,address'});
-      final fwRes = await api.command('/ip/firewall/filter/print', {'.proplist': '.id,chain,action,dst-port,comment,disabled'});
+      final fwRes = await api.command('/ip/firewall/filter/print', {'.proplist': '.id,chain,action,dst-port,comment,disabled,src-address,in-interface,in-interface-list'});
       final addrRes = await api.command('/ip/address/print', {'.proplist': 'address,disabled'});
       final ifRes = await api.command('/interface/print', {'.proplist': '.id,name,type,running,disabled'});
       final wgPeerRes = await api.command('/interface/wireguard/peers/print', {'.proplist': 'interface,last-handshake,endpoint-address,disabled'});
@@ -312,7 +312,10 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           final ch = (f['chain'] ?? '').trim();
           final act = (f['action'] ?? '').trim();
           final dp = (f['dst-port'] ?? '').trim();
-          if (cmt == _kFwCommentApi || (ch == 'input' && act == 'accept' && dp.contains('$apiPort'))) {
+          final scoped = (f['src-address'] ?? '').trim().isNotEmpty ||
+              (f['in-interface'] ?? '').trim().isNotEmpty ||
+              (f['in-interface-list'] ?? '').trim().isNotEmpty;
+          if (ch == 'input' && act == 'accept' && dp.contains('$apiPort') && scoped) {
             fwOk = true;
             break;
           }
