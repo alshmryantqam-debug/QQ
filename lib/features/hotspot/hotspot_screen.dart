@@ -3513,7 +3513,7 @@ class _VoucherMatrixPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     const n = 9;
     final cell = size.width / n;
-    final dark = Paint()..color = const Color(0xFF0A0B10);
+    final dark = Paint()..color = const Color(0xFF1B1438);
     int h = 2166136261;
     for (final c in seed.codeUnits) {
       h = ((h ^ c) * 16777619) & 0x7FFFFFFF;
