@@ -298,7 +298,7 @@ class _ProofCardSheetState extends State<ProofCardSheet> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF141B2B), Color(0xFF080B13)],
+          colors: [Color(0xFF15102A), Color(0xFF09061A)],
         ),
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
@@ -379,7 +379,7 @@ class _ProofCardSheetState extends State<ProofCardSheet> {
                     gradient: const LinearGradient(
                       begin: Alignment.topRight,
                       end: Alignment.bottomLeft,
-                      colors: [Color(0xFF131A2C), Color(0xFF070A12), Color(0xFF14100A)],
+                      colors: [Color(0xFF1B1438), Color(0xFF09061A), Color(0xFF2B1454)],
                     ),
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(color: NovaColors.gold, width: 2),
@@ -398,7 +398,7 @@ class _ProofCardSheetState extends State<ProofCardSheet> {
                               gradient: NovaColors.goldGradient,
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            child: const Icon(Icons.verified_rounded, color: Color(0xFF090C12), size: 24),
+                            child: const Icon(Icons.verified_rounded, color: Color(0xFF32105C), size: 24),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
