@@ -1,5 +1,6 @@
 import 'dart:ui' show FontFeature;
 import 'package:flutter/material.dart';
+import 'nova_theme_pro.dart';
 
 /// ============================================================================
 /// NOVA LUXURY GLOBAL THEME (lib/core/theme/nova_theme.dart)
@@ -11,39 +12,39 @@ import 'package:flutter/material.dart';
 /// ============================================================================
 
 class NovaColors {
-  static const Color bg = Color(0xFF07080C);
-  static const Color bgDeep = Color(0xFF050609);
-  static const Color surface = Color(0xFF14161D);
-  static const Color surface2 = Color(0xFF12141B);
-  static const Color surfaceInput = Color(0xFF0D0F15);
+  static const Color bg = Color(0xFF09061A);
+  static const Color bgDeep = Color(0xFF060412);
+  static const Color surface = Color(0xFF15102A);
+  static const Color surface2 = Color(0xFF21183D);
+  static const Color surfaceInput = Color(0xFF120D25);
   static const Color border = Color(0x24F6E4B0);
   static const Color borderStrong = Color(0x4DF6E4B0);
-  static const Color borderGold = Color(0x78D4AF6A);
+  static const Color borderGold = Color(0x78D946EF);
 
-  static const Color text = Color(0xFFF4EFE4);
-  static const Color textSub = Color(0xFFD5CFC2);
-  static const Color muted = Color(0xFF8E8A7E);
-  static const Color dim = Color(0xFF6B675E);
+  static const Color text = Color(0xFFF5F1FF);
+  static const Color textSub = Color(0xFFCFC6F0);
+  static const Color muted = Color(0xFF8D84BD);
+  static const Color dim = Color(0xFF6B6398);
 
-  static const Color goldLight = Color(0xFFF6E4B0);
-  static const Color gold = Color(0xFFD4AF6A);
-  static const Color goldDark = Color(0xFF9A7428);
-  static const Color goldTextDark = Color(0xFF241A06);
+  static const Color goldLight = Color(0xFF8B5CF6);
+  static const Color gold = Color(0xFFD946EF);
+  static const Color goldDark = Color(0xFFF472B6);
+  static const Color goldTextDark = Color(0xFF32105C);
   static const Color goldBg = Color(0x1FF6E4B0);
 
   // Four core subscriber colors
-  static const Color online = Color(0xFF3FBF8A);
-  static const Color onlineBg = Color(0x243FBF8A);
-  static const Color offline = Color(0xFFEF6A5A);
-  static const Color offlineBg = Color(0x24EF6A5A);
-  static const Color fresh = Color(0xFFFACC15);
+  static const Color online = Color(0xFF34D399);
+  static const Color onlineBg = Color(0x2434D399);
+  static const Color offline = Color(0xFFFB7185);
+  static const Color offlineBg = Color(0x24FB7185);
+  static const Color fresh = Color(0xFFFBBF24);
   static const Color freshBg = Color(0x24FACC15);
-  static const Color disabled = Color(0xFF7B7A76);
-  static const Color disabledBg = Color(0x267B7A76);
+  static const Color disabled = Color(0xFF77738F);
+  static const Color disabledBg = Color(0x2677738F);
 
-  static const Color sky = Color(0xFF7AA2FF);
-  static const Color skyBg = Color(0x225B8CFF);
-  static const Color warn = Color(0xFFE8A64B);
+  static const Color sky = Color(0xFF22D3EE);
+  static const Color skyBg = Color(0x2222D3EE);
+  static const Color warn = Color(0xFFFBBF24);
   static const Color warnBg = Color(0x24E8A64B);
 
   static const LinearGradient goldGradient = LinearGradient(
@@ -56,32 +57,32 @@ class NovaColors {
   static const LinearGradient hairlineGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0x99F6E4B0), Color(0x0DFFFFFF), Color(0x52D4AF6A)],
+    colors: [Color(0x99F472B6), Color(0x0DFFFFFF), Color(0x5222D3EE)],
     stops: [0.0, 0.38, 1.0],
   );
 
   static const LinearGradient okGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF3FBF8A), Color(0xFF168258)],
+    colors: [Color(0xFF34D399), Color(0xFF059669)],
   );
 
   static const LinearGradient dangerGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFFEF6A5A), Color(0xFFB43B2E)],
+    colors: [Color(0xFFFB7185), Color(0xFFBE185D)],
   );
 
   static const LinearGradient cardGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF14161D), Color(0xFF0A0B10)],
+    colors: [Color(0xFF15102A), Color(0xFF1B1438)],
   );
 
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF1E1B14), Color(0xFF101219), Color(0xFF07080C)],
+    colors: [Color(0xFF24133D), Color(0xFF1B1438), Color(0xFF09061A)],
   );
 }
 
@@ -118,7 +119,7 @@ class NovaTheme {
         labelStyle: const TextStyle(color: NovaColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: Color(0x29F6E4B0), width: 1),
+          borderSide: const BorderSide(color: Color(0x298B5CF6), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
@@ -130,7 +131,7 @@ class NovaTheme {
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: const Color(0xFF171922),
+        backgroundColor: const Color(0xFF15102A),
         contentTextStyle: const TextStyle(
           color: NovaColors.goldLight,
           fontWeight: FontWeight.w600,
@@ -140,7 +141,7 @@ class NovaTheme {
         ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(30),
-          side: const BorderSide(color: Color(0x55D4AF6A)),
+          side: const BorderSide(color: Color(0x55D946EF)),
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -154,18 +155,7 @@ class NovaScaffoldBg extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: NovaColors.bg,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _NovaAmbientPainter())),
-          ),
-          child,
-        ],
-      ),
-    );
+    return NovaBackdrop(child: child);
   }
 }
 
@@ -625,7 +615,7 @@ void showNovaToast(BuildContext context, String msg, {bool error = false}) {
           ),
         ],
       ),
-      backgroundColor: error ? const Color(0xFF281214) : const Color(0xFF171922),
+      backgroundColor: error ? const Color(0xFF281214) : const Color(0xFF15102A),
       duration: const Duration(milliseconds: 2500),
     ),
   );
