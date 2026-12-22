@@ -325,12 +325,15 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
         });
       }
-      final bthUserRow = bthUsersRes.ok
-          ? bthUsersRes.rows.cast<Map<String, String>?>().firstWhere(
-                (u) => u != null && (u['name'] ?? '').trim() == _bthUserName && !isRouterTrue(u['disabled']),
-                orElse: () => null,
-              )
-          : null;
+      Map<String, String>? bthUserRow;
+      if (bthUsersRes.ok && _bthUserName.isNotEmpty) {
+        for (final user in bthUsersRes.rows) {
+          if ((user['name'] ?? '').trim() == _bthUserName && !isRouterTrue(user['disabled'])) {
+            bthUserRow = user;
+            break;
+          }
+        }
+      }
       final bthUserId = (bthUserRow?['.id'] ?? '').trim();
       final bthUserAddress = (bthUserRow?['client-address'] ?? '').trim();
       final bthUserAllowLan = isRouterTrue(bthUserRow?['allow-lan']);
