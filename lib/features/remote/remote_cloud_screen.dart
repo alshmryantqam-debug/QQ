@@ -1310,7 +1310,10 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     setState(() => _busyConnectBth = true);
     Socket? probe;
     try {
-      // Probe first so a failed VPN attempt does not tear down a working LAN session.
+      // NOVA itself requests Android VPN permission and starts the BTH tunnel.
+      await _ensureDeviceBthTunnelUp();
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      // Probe before replacing the active API connection, preserving LAN session on failure.
       probe = await Socket.connect(
         _bthTunnelAddress,
         _apiPort,
@@ -1344,7 +1347,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       }
     } on SocketException catch (e) {
       if (mounted) {
-        _banner('لا يمكن الوصول إلى عنوان BTH $_bthTunnelAddress: ${e.message}. تأكد أن نفق WireGuard مفعّل في الهاتف، ثم راجع سماح API وجدار الحماية من شبكة VPN فقط.', ok: false);
+        _banner('لا يمكن الوصول إلى عنوان BTH $_bthTunnelAddress: ${e.message}. راجع حالة نفق NOVA، سماح API، وقاعدة الجدار الناري المقيّدة بعميل BTH فقط.', ok: false);
       }
     } catch (e) {
       if (mounted) {
