@@ -1757,6 +1757,56 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       ),
                                     ),
                                     const SizedBox(height: 12),
+                                    Semantics(
+                                      button: true,
+                                      label: 'مركز الصحون وقطع البث، $_neighborsCount جهاز مكتشف',
+                                      child: _HairlineCard(
+                                        radius: 26,
+                                        goldTint: true,
+                                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                                        onTap: () => _openRoute(const BroadcastDevicesScreen()),
+                                        child: Row(
+                                          children: [
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'مركز الصحون وقطع البث',
+                                                    style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w700),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    'رادار الأجهزة • كشف الصحون المخفية • فحص الروابط والمنافذ',
+                                                    maxLines: 2,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(color: pal.muted, fontSize: 12, height: 1.35),
+                                                  ),
+                                                  const SizedBox(height: 8),
+                                                  Row(
+                                                    children: [
+                                                      Container(
+                                                        width: 6,
+                                                        height: 6,
+                                                        decoration: BoxDecoration(color: pal.ok, shape: BoxShape.circle),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        '$_neighborsCount جهاز مكتشف عبر الراوتر',
+                                                        style: TextStyle(color: pal.g2, fontSize: 11.5, fontWeight: FontWeight.w700),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            const _IconPod(icon: Icons.satellite_alt_rounded, size: 58, iconSize: 29),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
                                     _HairlineCard(
                                       radius: 26,
                                       goldTint: true,
