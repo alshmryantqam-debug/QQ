@@ -13,7 +13,7 @@ void main() {
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF14161D),
+        color: const Color(0xFF15102A),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: NovaColors.offline, width: 1.4),
       ),
@@ -52,7 +52,7 @@ void main() {
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: NovaColors.bg,
+      systemNavigationBarColor: const Color(0xFF09061A),
       systemNavigationBarDividerColor: Colors.transparent,
       systemNavigationBarIconBrightness: Brightness.light,
     ),
