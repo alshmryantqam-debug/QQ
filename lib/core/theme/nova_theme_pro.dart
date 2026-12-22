@@ -101,7 +101,7 @@ class NovaPalette {
         gold = _diag([g1, g2, g3], const [0, .55, 1]),
         okGrad = _diag([ok, Color.lerp(ok, Colors.black, .45)!]),
         hairline = _diag(
-          [g1.withAlpha(0xA6), Colors.white.withAlpha(0x0D), g2.withAlpha(0x5C)],
+          [g3.withAlpha(0xA6), Colors.white.withAlpha(0x0D), blue.withAlpha(0x5C)],
           const [0, .38, 1],
         ),
         cardBg = _diag([cardTop, cardBot]),
@@ -151,33 +151,34 @@ abstract final class NovaPalettes {
     wa: (Color(0xFF13473A), Color(0xFF2FBF8A)),
   );
 
-  // زمرد الشفق: زجاج مصنفر حقيقي فوق خلفية أورورا متموجة تتحرك ببطء.
+  // أورورا بنفسجي: بنفسجي عميق وفوشيا ووردي مع ومضات سماوية.
+  // نحافظ على id القديم auroraEmerald حتى تبقى تفضيلات الأجهزة المحفوظة متوافقة.
   static final auroraEmerald = NovaPalette(
     id: NovaThemeId.auroraEmerald,
-    name: 'زمرد الشفق',
-    tagline: 'أسطح زمردية صلبة فوق أمواج شفق حيّة',
-    style: NovaStyle(radius: 30, deepBlur: 56, deepAlpha: .55, deepOffset: 26, topSheen: true, pattern: NovaPattern.aurora),
-    bg: Color(0xFF030908),
-    cardTop: Color(0xFF0C1A16),
-    cardBot: Color(0xFF060E0C),
-    text: Color(0xFFECFFF6),
-    muted: Color(0xFF7FA596),
-    g1: Color(0xFFC9FFE8),
-    g2: Color(0xFF4BE0AE),
-    g3: Color(0xFF0E8A63),
-    ok: Color(0xFF6BE3A0),
-    err: Color(0xFFFF6F7D),
-    warn: Color(0xFFF2B84B),
-    blue: Color(0xFF4FC3F7),
-    sky: Color(0xFF8FDCFF),
-    glowTop: Color(0x404BE0AE),
-    glowLeft: Color(0x280E8A63),
-    glowRight: Color(0x204FC3F7),
-    uptime: (Color(0xFF0D3140), Color(0xFF2AA3C0)),
-    volt: (Color(0xFF1C4B3A), Color(0xFF5FE0B0)),
-    temp: (Color(0xFF3B2B12), Color(0xFFEBB052)),
-    speed: (Color(0xFF0B2B45), Color(0xFF58B8FF)),
-    wa: (Color(0xFF0F4A34), Color(0xFF33D48A)),
+    name: 'أورورا بنفسجي',
+    tagline: 'بنفسجي ليلي وفوشيا متوهج ولمسات سماوية دقيقة',
+    style: NovaStyle(radius: 18, deepBlur: 34, deepAlpha: .74, deepOffset: 16, topSheen: true, pattern: NovaPattern.aurora),
+    bg: Color(0xFF09061A),
+    cardTop: Color(0xFF15102A),
+    cardBot: Color(0xFF1B1438),
+    text: Color(0xFFF5F1FF),
+    muted: Color(0xFF8D84BD),
+    g1: Color(0xFF8B5CF6),
+    g2: Color(0xFFD946EF),
+    g3: Color(0xFFF472B6),
+    ok: Color(0xFF34D399),
+    err: Color(0xFFFB7185),
+    warn: Color(0xFFFBBF24),
+    blue: Color(0xFF22D3EE),
+    sky: Color(0xFF67E8F9),
+    glowTop: Color(0x38EC4899),
+    glowLeft: Color(0x287C3AED),
+    glowRight: Color(0x2022D3EE),
+    uptime: (Color(0xFF3B0F7A), Color(0xFFC026D3)),
+    volt: (Color(0xFF064E3B), Color(0xFF34D399)),
+    temp: (Color(0xFF78350F), Color(0xFFFBBF24)),
+    speed: (Color(0xFF3B0F7A), Color(0xFF8B5CF6)),
+    wa: (Color(0xFF064E3B), Color(0xFF34D399)),
   );
 
   // قرمزي الليل: زوايا حادة، حافة مزدوجة كالمجوهرات، وشرر يتصاعد من الأسفل.
@@ -265,7 +266,7 @@ List<BoxShadow> novaDepth(NovaPalette p, {double lift = 1}) {
 class NovaThemeController extends ChangeNotifier {
   static const _key = 'nova_theme_id_v1';
   static final NovaThemeController instance = NovaThemeController();
-  NovaThemeId _id = NovaThemeId.obsidianGold;
+  NovaThemeId _id = NovaThemeId.auroraEmerald;
 
   NovaThemeId get id => _id;
   NovaPalette get palette => NovaPalettes.byId(_id);
@@ -273,7 +274,7 @@ class NovaThemeController extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
-    _id = NovaThemeId.values.firstWhere((e) => e.name == raw, orElse: () => NovaThemeId.obsidianGold);
+    _id = NovaThemeId.values.firstWhere((e) => e.name == raw, orElse: () => NovaThemeId.auroraEmerald);
     notifyListeners();
   }
 
@@ -291,7 +292,7 @@ class NovaThemeScope extends InheritedNotifier<NovaThemeController> {
 
   static NovaPalette of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<NovaThemeScope>()?.notifier?.palette ??
-      NovaPalettes.obsidianGold;
+      NovaPalettes.auroraEmerald;
 }
 
 ThemeData novaThemeData(NovaPalette p) => ThemeData(
@@ -300,9 +301,135 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       scaffoldBackgroundColor: p.bg,
       colorScheme: ColorScheme.dark(
         primary: p.g1,
+        onPrimary: Colors.white,
         secondary: p.g2,
+        onSecondary: Colors.white,
+        tertiary: p.blue,
+        onTertiary: const Color(0xFF07111B),
         surface: p.cardTop,
+        onSurface: p.text,
         error: p.err,
+        onError: Colors.white,
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: p.bg,
+        foregroundColor: p.text,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: p.g2,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: p.muted.withAlpha(0x28),
+          disabledForegroundColor: p.muted,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: p.g2,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: p.muted.withAlpha(0x28),
+          disabledForegroundColor: p.muted,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: p.g1,
+          disabledForegroundColor: p.muted,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          side: BorderSide(color: p.g2.withAlpha(0x80)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: p.g1,
+          disabledForegroundColor: p.muted,
+          minimumSize: const Size(44, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          foregroundColor: p.g1,
+          minimumSize: const Size(44, 44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: p.input,
+        labelStyle: TextStyle(color: p.muted),
+        hintStyle: TextStyle(color: p.muted.withAlpha(0xCC)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: p.g2.withAlpha(0x55)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: p.muted.withAlpha(0x45)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: p.g2, width: 1.5),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: p.g2,
+        foregroundColor: Colors.white,
+        elevation: 5,
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: p.g2,
+        linearTrackColor: p.g2.withAlpha(0x24),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: p.cardTop,
+        contentTextStyle: TextStyle(color: p.text, fontSize: 13),
+        behavior: SnackBarBehavior.floating,
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: MaterialStateProperty.resolveWith(
+          (states) => states.contains(MaterialState.selected) ? p.g2 : null,
+        ),
+        checkColor: const MaterialStatePropertyAll(Colors.white),
+        side: BorderSide(color: p.muted),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: MaterialStateProperty.resolveWith(
+          (states) => states.contains(MaterialState.selected) ? p.g2 : p.muted,
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: MaterialStateProperty.resolveWith(
+          (states) => states.contains(MaterialState.selected) ? Colors.white : p.muted,
+        ),
+        trackColor: MaterialStateProperty.resolveWith(
+          (states) => states.contains(MaterialState.selected) ? p.g2 : p.muted.withAlpha(0x50),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: p.pill,
+        selectedColor: p.g2.withAlpha(0x30),
+        disabledColor: p.muted.withAlpha(0x20),
+        labelStyle: TextStyle(color: p.text, fontSize: 11.5, fontWeight: FontWeight.w600),
+        side: BorderSide(color: p.g2.withAlpha(0x35)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
       ),
       dividerColor: p.muted.withAlpha(0x33),
     );
