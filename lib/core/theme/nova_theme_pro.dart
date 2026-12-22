@@ -1,3 +1,4 @@
+// Nova V2 theme module: retained as the active visual system for feature screens.
 // lib/core/theme/nova_theme_pro.dart  (V2)
 // أربع هويات بصرية حقيقية: هندسة بطاقة، زجاج، حافة، ظل، وخلفية متحركة لكل ثيم.
 // نفس واجهة V1 (NovaPalette, NovaThemeScope, NovaCard, NovaBackdrop, novaDepth) لتكون بديلاً مباشراً.
