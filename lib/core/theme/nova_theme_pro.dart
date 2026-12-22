@@ -104,7 +104,7 @@ class NovaPalette {
           [g3.withAlpha(0xA6), Colors.white.withAlpha(0x0D), blue.withAlpha(0x5C)],
           const [0, .38, 1],
         ),
-        cardBg = _diag([cardTop, cardBot]),
+        cardBg = _diag([cardTop.withAlpha(0xF2), cardBot.withAlpha(0xE8)]),
         cardGoldBg = _diag(
           [Color.lerp(cardTop, g3, .22)!, Color.lerp(cardTop, cardBot, .5)!, cardBot],
           const [0, .45, 1],
