@@ -1113,7 +1113,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
   Future<void> _runQuickCreate() async {
     if (_quickCreating || _facGenerating) return;
     final code = _quickCodeCtrl.text.trim();
-    final profile = _quickProfile.isNotEmpty
+    final profile = _profiles.any((p) => p.name == _quickProfile)
         ? _quickProfile
         : (_profiles.isNotEmpty ? _profiles.first.name : '');
     final password = _quickPassCtrl.text.trim().isEmpty
@@ -1139,8 +1139,8 @@ class _HotspotScreenState extends State<HotspotScreen> {
       code: code,
       password: password,
       profile: profile,
-      quotaLabel: 'حسب الباقة',
-      timeLabel: 'حسب الباقة',
+      quotaLabel: 'مفتوح',
+      timeLabel: 'مفتوح',
       batchTag: batch,
       price: 0,
     );
@@ -1173,7 +1173,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
   }
 
   Future<void> _runFactoryGenerate() async {
-    if (_facGenerating) return;
+    if (_facGenerating || _quickCreating) return;
     final parsedCount = int.tryParse(_facCountCtrl.text.trim());
     if (parsedCount == null || parsedCount < 1 || parsedCount > 250) {
       showNovaToast(context, 'عدد الكروت يجب أن يكون بين 1 و250', error: true);
@@ -1237,7 +1237,10 @@ class _HotspotScreenState extends State<HotspotScreen> {
             break;
           }
         }
-        if (code.isEmpty) continue;
+        if (code.isEmpty) {
+          failed++;
+          continue;
+        }
         final pass = _facStyle == 2 ? makeToken(math.max(4, _facLen - 1), digits) : code;
 
         final params = <String, String>{
@@ -2457,15 +2460,15 @@ class _HotspotScreenState extends State<HotspotScreen> {
                   ),
                   const SizedBox(height: 8),
                   _HsBtn(
-                    label: 'إرسال الدفعة عبر التطبيقات',
+                    label: 'مشاركة الدفعة (واتساب وغيره)',
                     icon: Icons.share_rounded,
                     gradient: pal.okGrad,
                     textColor: Colors.white,
                     onTap: () async {
-                      final txt = '🎟 كروت إنترنت $_networkName\\n'
-                          'الدفعة: ${_lastGenerated.first.batchTag}\\n'
-                          'العدد: ${_lastGenerated.length}\\n\\n'
-                          '${_lastGenerated.map((c) => c.password == c.code ? c.code : '${c.code} | ${c.password}').join('\\n')}';
+                      final txt = '🎟 كروت إنترنت $_networkName\n'
+                          'الدفعة: \${_lastGenerated.first.batchTag}\n'
+                          'العدد: \${_lastGenerated.length}\n\n'
+                          '\${_lastGenerated.map((c) => c.password == c.code ? c.code : '\${c.code} | \${c.password}').join('\n')}';
                       await Share.share(txt, subject: 'كروت $_networkName');
                     },
                   ),
