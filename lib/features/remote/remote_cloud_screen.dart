@@ -314,6 +314,27 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final archSupportsBth = archKey.contains('arm') || archKey.contains('tile');
       final bthSupp = versionSupportsBth && archSupportsBth;
 
+      // RouterOS renamed this menu in v7.18:
+      // v7.14–7.17: back-to-home-users; v7.18+: back-to-home-user.
+      final bthUserMenuPath = rosMajor > 7 || (rosMajor == 7 && rosMinor >= 18)
+          ? '/ip/cloud/back-to-home-user'
+          : (rosMajor == 7 && rosMinor >= 14 ? '/ip/cloud/back-to-home-users' : '');
+      ApiResult bthUsersRes = const ApiResult(ok: false);
+      if (bthUserMenuPath.isNotEmpty) {
+        bthUsersRes = await api.command('$bthUserMenuPath/print', {
+          '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
+        });
+      }
+      final bthUserRow = bthUsersRes.ok
+          ? bthUsersRes.rows.cast<Map<String, String>?>().firstWhere(
+                (u) => u != null && (u['name'] ?? '').trim() == _bthUserName && !isRouterTrue(u['disabled']),
+                orElse: () => null,
+              )
+          : null;
+      final bthUserId = (bthUserRow?['.id'] ?? '').trim();
+      final bthUserAddress = (bthUserRow?['client-address'] ?? '').trim();
+      final bthUserAllowLan = isRouterTrue(bthUserRow?['allow-lan']);
+
       // BTH creates its own WireGuard interface. Use its actual RouterOS address,
       // never the public DDNS name, as the API endpoint inside the VPN.
       String vpnTunnelAddress = '';
@@ -445,7 +466,11 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         _bthRelay = bthRel;
         _bthVpnStatus = vpnStatus;
         _bthVpnInterface = vpnInterface;
-        _bthClientConfig = bthClientConfig;
+        _bthUserMenuPath = bthUserMenuPath;
+        _bthUserId = bthUserId;
+        _bthUserAddress = bthUserAddress;
+        _bthUserAllowLan = bthUserAllowLan;
+        if (_bthUserName.isEmpty) _bthClientConfig = bthClientConfig;
         _bthTunnelAddress = vpnTunnelAddress;
         _behindCgnat = cgnat;
         _apiEnabled = apiOn;
