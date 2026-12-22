@@ -1526,7 +1526,6 @@ class _PppoeScreenState extends State<PppoeScreen> {
     final priceCtrl = TextEditingController(text: existing?.price ?? '10');
     final expCtrl = TextEditingController(text: existing?.expiry ?? addDaysIso('', 30, fromToday: true));
     final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
-    final macCtrl = TextEditingController(text: existing?.boundMac ?? '');
 
     final profList = _profiles.isNotEmpty ? _profiles : [existing?.profile ?? 'default'];
     String selectedProf = profList.contains(existing?.profile) ? existing!.profile : profList.first;
@@ -1686,16 +1685,6 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       ),
                     ],
                   ),
-                  if (!isAdd) ...[
-                    const SizedBox(height: 10),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: TextField(
-                        controller: macCtrl,
-                        decoration: InputDecoration(labelText: 'ربط الماك (Caller-ID)', hintText: existing.mac),
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 16),
                   NovaGoldButton(
                     label: 'حفظ على الراوتر',
@@ -1742,7 +1731,6 @@ class _PppoeScreenState extends State<PppoeScreen> {
                             '.id': existing.secretId,
                             'name': uname,
                             'profile': selectedProf,
-                            'caller-id': macCtrl.text.trim().toUpperCase(),
                             'comment': cmt,
                             if (pwd.isNotEmpty) 'password': pwd,
                           };
