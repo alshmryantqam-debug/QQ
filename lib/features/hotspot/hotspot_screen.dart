@@ -1533,7 +1533,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
                         _miniAction('نسخ', Icons.copy_rounded, () async {
                           final sel = _users.where((u) => _selectedIds.contains(u.id)).toList();
                           if (sel.isEmpty) return;
-                          final txt = sel.map((u) => u.password.isEmpty || u.password == u.name ? u.name : '${u.name} / ${u.password}').join('\\n');
+                          final txt = sel.map((u) => u.password.isEmpty || u.password == u.name ? u.name : '${u.name} / ${u.password}').join('\n');
                           await copyToClipboard(txt);
                           if (mounted) showNovaToast(context, 'تم نسخ ${sel.length} كرت للحافظة ✓');
                         }, pal),
