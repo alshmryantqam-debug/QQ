@@ -1380,6 +1380,46 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     }
   }
 
+  /// Wait for the BTH tunnel to carry real TCP traffic.
+  /// WireGuardState.up only confirms that the local tunnel is started; it does
+  /// not guarantee that the remote peer/relay handshake and route are ready.
+  Future<Socket> _waitForBthApiSocket() async {
+    final deadline = DateTime.now().add(const Duration(seconds: 25));
+    var lastError = 'لم يصل رد من الراوتر';
+
+    while (DateTime.now().isBefore(deadline)) {
+      final remaining = deadline.difference(DateTime.now());
+      if (remaining <= Duration.zero) break;
+      final attemptTimeout = remaining < const Duration(seconds: 3)
+          ? remaining
+          : const Duration(seconds: 3);
+
+      try {
+        return await Socket.connect(
+          _bthTunnelAddress,
+          _apiPort,
+          timeout: attemptTimeout,
+        );
+      } on SocketException catch (e) {
+        lastError = e.message;
+      } on TimeoutException {
+        lastError = 'انتهت مهلة انتظار منفذ API';
+      }
+
+      final pauseRemaining = deadline.difference(DateTime.now());
+      if (pauseRemaining > Duration.zero) {
+        final pause = pauseRemaining < const Duration(milliseconds: 600)
+            ? pauseRemaining
+            : const Duration(milliseconds: 600);
+        await Future<void>.delayed(pause);
+      }
+    }
+
+    throw SocketException(
+      'نفق BTH بدأ لكن منفذ API على $_bthTunnelAddress:$_apiPort لم يصبح متاحاً خلال 25 ثانية. آخر خطأ: $lastError',
+    );
+  }
+
   Future<void> _connectViaBth() async {
     if (_busyConnectBth) return;
     if (!_bthEnabled || _bthTunnelAddress.isEmpty) {
@@ -1408,13 +1448,9 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     try {
       // NOVA itself requests Android VPN permission and starts the BTH tunnel.
       await _ensureDeviceBthTunnelUp();
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      // Probe before replacing the active API connection, preserving LAN session on failure.
-      probe = await Socket.connect(
-        _bthTunnelAddress,
-        _apiPort,
-        timeout: const Duration(seconds: 6),
-      );
+      // Retry until the remote WireGuard peer/relay actually carries traffic.
+      // Do not replace the existing LAN API session until this probe succeeds.
+      probe = await _waitForBthApiSocket();
       await probe.close();
       probe = null;
 
