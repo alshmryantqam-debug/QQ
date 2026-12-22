@@ -228,14 +228,25 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     _apiPort = widget.routerProfile.port;
     _customPort = widget.routerProfile.port;
     _loading = widget.autoLoad;
+    unawaited(_syncPhoneBthTunnelState());
     if (widget.autoLoad) {
       _boot();
+    }
+  }
+
+  Future<void> _syncPhoneBthTunnelState() async {
+    try {
+      final state = await _deviceBthTunnel.state();
+      if (mounted) setState(() => _phoneBthTunnelUp = state == WireGuardState.up);
+    } catch (_) {
+      if (mounted) setState(() => _phoneBthTunnelUp = false);
     }
   }
 
   Future<void> _boot() async {
     await _loadPrefs();
     await _refreshAll();
+    await _syncPhoneBthTunnelState();
   }
 
   Future<void> _loadPrefs() async {
@@ -1824,7 +1835,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                     Text(
                                       linked
                                           ? 'مرتبط — يمكنك التحقق من الحالة أو الإصلاح أو الحذف'
-                                          : 'فعّل BTH، صدّر ملف WireGuard للهاتف، استورده وفعّل النفق، ثم اختبر الوصول من NOVA.',
+                                          : 'فعّل BTH مرة من الراوتر، ثم شغّل نفق WireGuard داخل NOVA واسمح بطلب VPN من Android.',
                                       style: TextStyle(color: pal.sub, fontSize: 11.5),
                                     ),
 
