@@ -72,7 +72,7 @@ class _B {
   static const LinearGradient cardGoldBg = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF2B1454), Color(0xFF121319), cardBot],
+    colors: [Color(0xFF2B1454), Color(0xFF1B1438), cardBot],
     stops: [0.0, 0.45, 1.0],
   );
 }
