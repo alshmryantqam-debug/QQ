@@ -513,7 +513,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF151D30), Color(0xFF080B13)],
+          colors: [Color(0xFF15102A), Color(0xFF09061A)],
         ),
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
@@ -812,14 +812,14 @@ class _PppoeScreenState extends State<PppoeScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                             decoration: BoxDecoration(
                               gradient: active ? NovaColors.goldGradient : null,
-                              color: active ? null : const Color(0xFF141B2B),
+                              color: active ? null : const Color(0xFF15102A),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(color: active ? NovaColors.goldLight : NovaColors.borderStrong),
                             ),
                             child: Text(
                               d == 0 ? '0 (دفع فقط)' : '$d يوم',
                               style: TextStyle(
-                                color: active ? const Color(0xFF090C12) : NovaColors.text,
+                                color: active ? const Color(0xFF32105C) : NovaColors.text,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -860,7 +860,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     Container(
                       padding: const EdgeInsets.all(11),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF121826),
+                        color: const Color(0xFF1B1438),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: NovaColors.borderGold),
                       ),
@@ -1295,7 +1295,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
       return showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF101624),
+          backgroundColor: const Color(0xFF1B1438),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: NovaColors.offline, width: 1.4),
@@ -1541,7 +1541,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
               gradient: const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFF172234), Color(0xFF101827), Color(0xFF0C1320)],
+                colors: [Color(0xFF21183D), Color(0xFF15102A), Color(0xFF09061A)],
               ),
               borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
               border: Border.all(color: const Color(0x665E6F86), width: 1),
@@ -1555,7 +1555,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
               data: Theme.of(ctx).copyWith(
                 inputDecorationTheme: InputDecorationTheme(
                   filled: true,
-                  fillColor: const Color(0xFF171F2D),
+                  fillColor: const Color(0xFF21183D),
                   labelStyle: const TextStyle(color: Color(0xFFE6D3A5), fontWeight: FontWeight.w700),
                   hintStyle: const TextStyle(color: Color(0xFF8995A8), fontSize: 12),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
@@ -1779,7 +1779,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
       return showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF101624),
+          backgroundColor: const Color(0xFF1B1438),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
             side: const BorderSide(color: NovaColors.borderGold),
@@ -1793,7 +1793,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء', style: TextStyle(color: NovaColors.muted))),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: const Color(0xFF090C12)),
+              style: ElevatedButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: const Color(0xFF32105C)),
               onPressed: () async {
                 final name = ctrl.text.trim();
                 if (name.isEmpty) return;
@@ -1864,7 +1864,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0xFF171B27), Color(0xFF090B12), Color(0xFF050609)],
+                    colors: [Color(0xFF15102A), Color(0xFF09061A), Color(0xFF060412)],
                     stops: [0, 0.42, 1],
                   ),
                   border: Border(
@@ -2038,7 +2038,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: const Center(
-                                  child: Text('+ برج', style: TextStyle(color: Color(0xFF090C12), fontSize: 12, fontWeight: FontWeight.w900)),
+                                  child: Text('+ برج', style: TextStyle(color: Color(0xFF32105C), fontSize: 12, fontWeight: FontWeight.w900)),
                                 ),
                               ),
                             ),
@@ -2279,7 +2279,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                 width: 34,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141B2B),
+                  color: const Color(0xFF15102A),
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: NovaColors.borderStrong),
                 ),
@@ -2308,7 +2308,7 @@ class _TopMiniStat extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF293142), Color(0xFF171D2A), Color(0xFF0B0F18)],
+          colors: [Color(0xFF2B1454), Color(0xFF171D2A), Color(0xFF09061A)],
           stops: [0, 0.48, 1],
         ),
         borderRadius: BorderRadius.circular(14),
@@ -2349,7 +2349,7 @@ class _FilterPill extends StatelessWidget {
           decoration: BoxDecoration(
             gradient: active
                 ? NovaColors.goldGradient
-                : const LinearGradient(colors: [Color(0xFF202A3A), Color(0xFF101722)]),
+                : const LinearGradient(colors: [Color(0xFF2B1454), Color(0xFF101722)]),
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: active ? const Color(0xFFFFE7AE) : const Color(0xFF43516A), width: 1),
           ),
@@ -2363,7 +2363,7 @@ class _FilterPill extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: active ? const Color(0xFF090C12) : const Color(0xFFF0F3F8),
+                  color: active ? const Color(0xFF32105C) : const Color(0xFFF0F3F8),
                   fontSize: 12.5,
                   fontWeight: FontWeight.w900,
                 ),
@@ -2403,7 +2403,7 @@ class _TowerChip extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                color: active ? const Color(0xFF061522) : const Color(0xFFB9E8FF),
+                color: active ? const Color(0xFF32105C) : const Color(0xFFB9E8FF),
                 fontSize: 12,
                 fontWeight: FontWeight.w900,
               ),
