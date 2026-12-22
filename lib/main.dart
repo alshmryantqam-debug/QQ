@@ -99,9 +99,19 @@ class _NovaIspAppState extends State<NovaIspApp> {
             theme: novaThemeData(_themeCtrl.palette),
             scrollBehavior: const _NovaScrollBehavior(),
             builder: (context, child) {
-              return Directionality(
-                textDirection: TextDirection.rtl,
-                child: child ?? const SizedBox.shrink(),
+              final lightChrome = _themeCtrl.palette.id == NovaThemeId.cobaltIce;
+              return AnnotatedRegion<SystemUiOverlayStyle>(
+                value: SystemUiOverlayStyle(
+                  statusBarColor: Colors.transparent,
+                  statusBarIconBrightness: lightChrome ? Brightness.dark : Brightness.light,
+                  systemNavigationBarColor: _themeCtrl.palette.bg,
+                  systemNavigationBarDividerColor: Colors.transparent,
+                  systemNavigationBarIconBrightness: lightChrome ? Brightness.dark : Brightness.light,
+                ),
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: child ?? const SizedBox.shrink(),
+                ),
               );
             },
             home: const LoginScreen(),
