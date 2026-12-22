@@ -656,12 +656,14 @@ class _FxPainter extends CustomPainter {
         _grid(canvas, size, t);
     }
     // Fine, deterministic grain: texture only, never synthetic telemetry.
-    final grain = Paint()..color = p.text.withAlpha(5);
-    for (var i = 0; i < 190; i++) {
-      final x = ((i * 73.37) % 997) / 997 * w;
-      final y = ((i * 137.91) % 991) / 991 * h;
-      canvas.drawCircle(Offset(x, y), .55, grain);
-    }
+    final grain = Paint()
+      ..color = p.text.withAlpha(5)
+      ..strokeWidth = .7;
+    final points = <Offset>[
+      for (var i = 0; i < 96; i++)
+        Offset(((i * 73.37) % 997) / 997 * w, ((i * 137.91) % 991) / 991 * h),
+    ];
+    canvas.drawPoints(ui.PointMode.points, points, grain);
   }
 
   void _glow(Canvas c, Alignment center, double radius, Color col, Rect rect) {
