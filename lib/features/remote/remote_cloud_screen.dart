@@ -158,9 +158,11 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   }
 
   bool get _isLinked {
-    final hasActiveTunnel = _tunnels.any((t) => !t.disabled && t.running);
-    if (_mode == _LinkMode.customTunnel && _customHost.isNotEmpty) return true;
-    return _linkedFlag || _bthEnabled || (_ddnsEnabled && _ddnsName.isNotEmpty) || hasActiveTunnel;
+    // DDNS and saved endpoints are not proof of a working remote tunnel.
+    return _tunnels.any((t) =>
+        !t.disabled &&
+        t.running &&
+        (t.kind == 'bth' || t.info.startsWith('آخر مصافحة:')));
   }
 
   @override
@@ -585,7 +587,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                   selected: chosen == _LinkMode.bthCloud,
                   icon: Icons.cloud_done_rounded,
                   title: 'سحابة MikroTik الرسمية + نفق BTH (موصى به)',
-                  sub: 'يفعّل DDNS + Back-To-Home VPN الرسمي المجاني لاختراق CGNAT وستارلينك + فتح API بأمان',
+                  sub: 'يفعّل DDNS وميزة BTH عند دعمها؛ لا يفتح API على الإنترنت ولا يثبت وحده نجاح المسار من الهاتف.',
                   badge: _bthSupported ? 'مدعوم ARM64' : 'IP Cloud',
                   onTap: () => setS(() => chosen = _LinkMode.bthCloud),
                   pal: pal,
@@ -595,7 +597,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                   selected: chosen == _LinkMode.ipCloudDdns,
                   icon: Icons.public_rounded,
                   title: 'سحابة MikroTik DDNS المباشرة',
-                  sub: 'ربط مباشر عبر نطاق mynetname.net الرسمي + فتح منفذ API في الجدار الناري',
+                  sub: 'يحدّث اسم DDNS فقط. الاسم لا ينشئ نفقاً، ولن نفتح منفذ API مباشرة على الإنترنت.',
                   badge: 'IP عام',
                   onTap: () => setS(() => chosen = _LinkMode.ipCloudDdns),
                   pal: pal,
@@ -605,7 +607,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                   selected: chosen == _LinkMode.customTunnel,
                   icon: Icons.vpn_lock_rounded,
                   title: 'نفق WireGuard / VPN مخصص (VPS / CHR)',
-                  sub: 'ربط عبر عنوان IP نفق مخصص مثل 2.2.2.2:8728 وتثبيت Keepalive 25s',
+                  sub: 'يحفظ نقطة اتصال مقترحة فقط؛ يجب أن يكون WireGuard/VPN منشأً ومختبراً فعلياً خارج التطبيق.',
                   badge: 'مخصص',
                   onTap: () => setS(() => chosen = _LinkMode.customTunnel),
                   pal: pal,
@@ -697,30 +699,29 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         fixed: true,
       ));
 
-      // 2. Ensure API service is enabled
-      final svc = await api.command('/ip/service/print', {'?name': 'api', '.proplist': '.id,port,disabled'});
-      int port = _apiPort;
-      if (svc.ok && svc.rows.isNotEmpty) {
-        final id = svc.rows.first['.id'] ?? '';
-        port = parseIntVal(svc.rows.first['port']);
-        if (port <= 0) port = 8728;
-        if (isRouterTrue(svc.rows.first['disabled']) && id.isNotEmpty) {
-          await api.command('/ip/service/set', {'.id': id, 'disabled': 'no'});
-        }
-      }
-      steps.add(_AuditStep(title: 'خدمة API (المنفذ $port)', detail: 'الخدمة مفعّلة وجاهزة للاستقبال', ok: true));
+      // Never expose RouterOS API to WAN; DDNS is not an encrypted tunnel.
+      final svc = await api.command('/ip/service/print', {
+        '?name': 'api',
+        '.proplist': 'port,disabled,address',
+      });
+      final apiRow = svc.ok && svc.rows.isNotEmpty ? svc.rows.first : const <String, String>{};
+      final port = parseIntVal(apiRow['port']) > 0 ? parseIntVal(apiRow['port']) : _apiPort;
+      final apiEnabled = svc.ok && svc.rows.isNotEmpty && !isRouterTrue(apiRow['disabled']);
+      steps.add(_AuditStep(
+        title: 'حماية خدمة RouterOS API',
+        detail: apiEnabled
+            ? 'الخدمة مفعّلة على TCP/$port. لم يتم فتحها للإنترنت؛ يجب الوصول إليها عبر VPN موثوق فقط.'
+            : 'الخدمة غير مفعّلة أو تعذرت قراءتها. تركناها كما هي ولم نفعّل منفذاً إدارياً تلقائياً.',
+        ok: true,
+      ));
+      steps.add(const _AuditStep(
+        title: 'جدار الحماية والوصول الخارجي',
+        detail: 'لم تتم إضافة قاعدة قبول عامة. الربط المباشر عبر DDNS مع API غير آمن وغير معتمد.',
+        ok: true,
+      ));
 
-      // 3. Ensure Firewall input accept rule placed at the top (before drops)
-      await _ensureFirewallApiRule(port);
-      steps.add(_AuditStep(title: 'قاعدة جدار الحماية ($_kFwCommentApi)', detail: 'تم فتح منفذ TCP/$port في سلسلة input بأولوية عليا', ok: true, fixed: true));
-
-      // 4. Enable any disabled WireGuard / VPN tunnels + set 25s keepalive
-      final wgFixes = await _keepaliveWireGuardPeers();
-      if (wgFixes > 0) {
-        steps.add(_AuditStep(title: 'تثبيت أنفاق WireGuard', detail: 'تم ضبط persistent-keepalive=25s على $wgFixes نفق لمنع السقوط خلف NAT', ok: true, fixed: true));
-      }
-
-      _linkedFlag = true;
+      // Do not claim a link until a tunnel is actually discovered as active.
+      _linkedFlag = false;
       await _savePrefs();
       await _refreshAll();
 
@@ -823,139 +824,63 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   Future<void> _verifyAndRepairLink() async {
     if (_busyVerify) return;
     _hHeavy();
-    setState(() {
-      _busyVerify = true;
-      _auditLog = [];
-    });
-
+    setState(() { _busyVerify = true; _auditLog = []; });
     final api = MikroTikClient.instance;
     final log = <_AuditStep>[];
-    int fixedCount = 0;
-
     try {
-      // 1. Check API Service
-      final svc = await api.command('/ip/service/print', {'?name': 'api', '.proplist': '.id,port,disabled,address'});
-      int port = _apiPort;
+      final svc = await api.command('/ip/service/print', {'?name': 'api', '.proplist': 'port,disabled,address'});
       if (svc.ok && svc.rows.isNotEmpty) {
-        final s = svc.rows.first;
-        final id = s['.id'] ?? '';
-        port = parseIntVal(s['port']);
-        if (port <= 0) port = 8728;
-        final dis = isRouterTrue(s['disabled']);
-        final restricted = (s['address'] ?? '').trim();
-        if (dis && id.isNotEmpty) {
-          await api.command('/ip/service/set', {'.id': id, 'disabled': 'no'});
-          fixedCount++;
-          log.add(_AuditStep(title: 'خدمة API (TCP/$port)', detail: 'كانت معطّلة — تم تفعيلها تلقائياً ✓', ok: true, fixed: true));
-        } else if (restricted.isNotEmpty) {
-          log.add(_AuditStep(title: 'خدمة API (TCP/$port)', detail: 'مفعّلة لكنها مقيدة بالعنوان ($restricted) — تأكد أنه يسمح بنطاق الكلاود', ok: false));
-        } else {
-          log.add(_AuditStep(title: 'خدمة API (TCP/$port)', detail: 'مفعّلة وتقبل الاتصال الخارجي بشكل سليم ✓', ok: true));
-        }
-      } else {
-        log.add(const _AuditStep(title: 'خدمة API', detail: 'تعذر قراءة حالة الخدمة من الراوتر', ok: false));
-      }
-
-      // 2. Check & Repair IP Cloud DDNS
-      final cl = await api.command('/ip/cloud/print');
-      if (cl.ok && cl.rows.isNotEmpty) {
-        final r = cl.rows.first;
-        final on = isRouterTrue(r['ddns-enabled']) || (r['ddns-enabled'] ?? '').toLowerCase() == 'auto';
-        if (!on) {
-          await api.command('/ip/cloud/set', {'ddns-enabled': 'yes', 'update-time': 'yes'});
-          await api.command('/ip/cloud/force-update', null, const Duration(seconds: 10));
-          fixedCount++;
-          log.add(const _AuditStep(title: 'سحابة MikroTik IP Cloud', detail: 'كانت متوقفة — تم تفعيلها وتحديث النطاق ✓', ok: true, fixed: true));
-        } else {
-          await api.command('/ip/cloud/force-update', null, const Duration(seconds: 10));
-          log.add(_AuditStep(
-            title: 'سحابة MikroTik IP Cloud',
-            detail: 'نشطة (${r['dns-name'] ?? '—'}) • IP العام: ${r['public-address'] ?? '—'} ✓',
-            ok: (r['dns-name'] ?? '').isNotEmpty,
-          ));
-        }
-      }
-
-      // 3. Check Back-To-Home VPN if chosen
-      if (_mode == _LinkMode.bthCloud && _bthSupported) {
-        if (!_bthEnabled) {
-          final br = await api.command('/ip/cloud/set', {'back-to-home-vpn': 'enabled'});
-          if (br.ok) {
-            fixedCount++;
-            log.add(const _AuditStep(title: 'نفق Back-To-Home السحابي', detail: 'تم تفعيل النفق الرسمي لاختراق CGNAT ✓', ok: true, fixed: true));
-          } else {
-            log.add(_AuditStep(title: 'نفق Back-To-Home السحابي', detail: 'غير مفعّل (${br.error})', ok: false));
-          }
-        } else {
-          log.add(const _AuditStep(title: 'نفق Back-To-Home السحابي', detail: 'مفعّل ويعمل على معالج ARM64 ✓', ok: true));
-        }
-      }
-
-      // 4. Check & Repair Firewall Input Rule
-      final fwFixed = await _ensureFirewallApiRule(port);
-      if (fwFixed) fixedCount++;
-      log.add(_AuditStep(
-        title: 'جدار الحماية (Input TCP/$port)',
-        detail: fwFixed ? 'كانت القاعدة مفقودة/معطّلة — تم إنشاؤها في الأعلى ✓' : 'قاعدة قبول API موجودة وفعّالة ✓',
-        ok: true,
-        fixed: fwFixed,
-      ));
-
-      // 5. Check External Internet & MikroTik Cloud Server Reachability
-      final p = await api.command('/ping', {'address': '8.8.8.8', 'count': '2', 'interval': '250ms'}, const Duration(seconds: 7));
-      int recv = 0;
-      if (p.ok) {
-        for (final row in p.rows) {
-          if (row['received'] != null) recv = parseIntVal(row['received']);
-          if ((row['status'] ?? '').isEmpty && row['time'] != null && recv == 0) recv++;
-        }
-      }
-      log.add(_AuditStep(
-        title: 'وصول الراوتر للإنترنت الخارجي',
-        detail: recv > 0 ? 'الراوتر متصل بالإنترنت الخارجي بنجاح ✓' : 'لا يوجد رد على 8.8.8.8 — تحقق من المسار الافتراضي والـ WAN!',
-        ok: recv > 0,
-      ));
-
-      // 6. Check Active VPN Tunnels & Keepalive
-      final wgFixes = await _keepaliveWireGuardPeers();
-      if (wgFixes > 0) fixedCount++;
-      if (_tunnels.isNotEmpty) {
-        final upCnt = _tunnels.where((t) => t.running && !t.disabled).length;
+        final row = svc.rows.first;
+        final port = parseIntVal(row['port']);
+        final allow = (row['address'] ?? '').trim();
         log.add(_AuditStep(
-          title: 'الأنفاق الخارجية (${_tunnels.length})',
-          detail: '$upCnt/${_tunnels.length} نفق نشط${wgFixes > 0 ? ' • تم تثبيت Keepalive=25s لـ $wgFixes قرين ✓' : ' ✓'}',
-          ok: upCnt > 0,
-          fixed: wgFixes > 0,
+          title: 'خدمة API',
+          detail: isRouterTrue(row['disabled'])
+              ? 'الخدمة معطّلة؛ لم نفعّلها تلقائياً.'
+              : 'الخدمة مفعّلة على TCP/${port > 0 ? port : _apiPort}؛ نطاق السماح: ${allow.isEmpty ? 'غير مقيّد من إعداد الخدمة' : allow}. لا تفتحها على WAN.',
+          ok: true,
         ));
+      } else {
+        log.add(const _AuditStep(title: 'خدمة API', detail: 'تعذرت قراءة إعداد الخدمة؛ لم نغيّرها.', ok: false));
       }
-
-      // 7. CGNAT / Public IP Audit
+      final cloud = await api.command('/ip/cloud/print');
+      if (cloud.ok && cloud.rows.isNotEmpty) {
+        final row = cloud.rows.first;
+        final name = (row['dns-name'] ?? '').trim();
+        final ip = (row['public-address'] ?? '').trim();
+        final enabled = isRouterTrue(row['ddns-enabled']) || (row['ddns-enabled'] ?? '').toLowerCase() == 'auto';
+        log.add(_AuditStep(
+          title: 'MikroTik IP Cloud / DDNS',
+          detail: enabled
+              ? 'DDNS مفعّل: ${name.isEmpty ? 'لم يصل اسم نطاق بعد' : name} • IP: ${ip.isEmpty ? 'غير متاح' : ip}. هذا لا يثبت وجود نفق آمن.'
+              : 'DDNS متوقف؛ لم نفعّله تلقائياً.',
+          ok: enabled && name.isNotEmpty,
+        ));
+      } else {
+        log.add(const _AuditStep(title: 'MikroTik IP Cloud', detail: 'تعذرت قراءة حالة خدمة الكلاود.', ok: false));
+      }
+      final ping = await api.command('/ping', {'address': '1.1.1.1', 'count': '2', 'interval': '250ms'}, const Duration(seconds: 7));
+      final internet = ping.ok && ping.rows.any((r) => (r['time'] ?? '').isNotEmpty && (r['status'] ?? '').isEmpty);
+      log.add(_AuditStep(title: 'اتصال الراوتر بالإنترنت', detail: internet ? 'وصل رد من الإنترنت الخارجي.' : 'لم يتم إثبات الوصول إلى الإنترنت من نتيجة الفحص.', ok: internet));
+      final active = _tunnels.where((t) => !t.disabled && t.running).toList();
       log.add(_AuditStep(
-        title: 'فحص IP العام و CGNAT',
-        detail: _behindCgnat
-            ? 'الخط خلف CGNAT/ستارلينك (IP العام $_publicIp لا يظهر على الواجهة) — استخدم نفق BTH أو WireGuard ✓'
-            : 'IP العام ($_publicIp) مرتبط مباشرة بالراوتر — الربط المباشر يعمل ✓',
-        ok: !_behindCgnat || _bthEnabled || _tunnels.any((t) => t.running),
+        title: 'حالة الأنفاق المكتشفة',
+        detail: active.isEmpty ? 'لم يُكتشف نفق نشط. DDNS وحده ليس اتصالاً عن بُعد.' : 'واجهات أنفاق نشطة: ${active.map((t) => t.name).join('، ')}. يلزم اختبار الوصول الفعلي عبر النفق.',
+        ok: active.isNotEmpty,
       ));
-
-      // 8. Check Cloud Profile Presence in Saved Networks
       log.add(_AuditStep(
-        title: 'زر الدخول السحابي في الشبكات',
-        detail: _cloudInNetworks
-            ? 'موجود ومحفوظ في قائمة الشبكات ✓'
-            : 'غير ظاهر في الشبكات — اضغط «إضافة الكلاود للشبكات» في الأعلى لإعادته',
+        title: 'حالة CGNAT',
+        detail: _behindCgnat ? 'تم رصد اختلاف بين IP Cloud وعناوين واجهات الراوتر؛ تعامل مع الاتصال كخلف CGNAT.' : 'لم يظهر اختلاف واضح في مقارنة IP العام بعناوين الواجهات.',
+        ok: !_behindCgnat || active.isNotEmpty,
+      ));
+      log.add(_AuditStep(
+        title: 'ملف الشبكة السحابي',
+        detail: _cloudInNetworks ? 'يوجد ملف محفوظ، لكنه ليس دليلاً على نجاح الاتصال الخارجي.' : 'لا يوجد ملف شبكة سحابي محفوظ.',
         ok: _cloudInNetworks,
       ));
-
       if (mounted) setState(() => _auditLog = log);
-      await _refreshAll();
       final bad = log.where((x) => !x.ok).length;
-      _banner(
-        bad == 0
-            ? 'اكتمل التحقق: الربط سليم 100%${fixedCount > 0 ? ' (تم إصلاح $fixedCount عنصر)' : ''} ✓'
-            : 'اكتمل التحقق: تم إصلاح $fixedCount عنصر، وتبقّى $bad ملاحظة بالأسفل',
-        ok: bad == 0,
-      );
+      _banner(bad == 0 ? 'اكتمل الفحص دون فتح منافذ أو تغيير إعدادات الأمان.' : 'اكتمل الفحص مع $bad ملاحظات. لم تُجرَ إصلاحات تلقائية لإعدادات الأمان.', ok: bad == 0);
     } catch (e) {
       _banner('تعذر إكمال التحقق: $e', ok: false);
     } finally {
@@ -970,86 +895,29 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   Future<void> _fullSyncRepair() async {
     if (_busySync) return;
     _hHeavy();
-    setState(() {
-      _busySync = true;
-      _auditLog = [];
-    });
-
+    setState(() { _busySync = true; _auditLog = []; });
     final api = MikroTikClient.instance;
     final log = <_AuditStep>[];
     try {
-      // 1. Sync NTP Client & Cloud Time (Critical for TLS / WireGuard / BTH handshakes!)
-      var ntp = await api.command('/system/ntp/client/set', {'enabled': 'yes'});
-      if (ntp.ok) {
-        await api.command('/system/ntp/client/servers/add', {'address': 'time.cloudflare.com'});
-        await api.command('/system/ntp/client/servers/add', {'address': 'pool.ntp.org'});
-      } else {
-        await api.command('/system/ntp/client/set', {
-          'enabled': 'yes',
-          'primary-ntp': '162.159.200.1',
-          'secondary-ntp': '216.239.35.0',
-        });
-      }
-      log.add(const _AuditStep(title: 'مزامنة الساعة والوقت (NTP)', detail: 'تم تفعيل NTP وتحديث التوقيت لمنع أخطاء الشهادات والمصافحة ✓', ok: true, fixed: true));
-
-      // 2. DNS Repair & Cache Flush
-      final dnsGet = await api.command('/ip/dns/print', {'.proplist': 'servers'});
-      final curDns = dnsGet.ok && dnsGet.rows.isNotEmpty ? (dnsGet.rows.first['servers'] ?? '').trim() : '';
-      if (curDns.isEmpty) {
-        await api.command('/ip/dns/set', {'servers': '1.1.1.1,8.8.8.8', 'allow-remote-requests': 'yes'});
-      }
-      await api.command('/ip/dns/cache/flush');
-      log.add(const _AuditStep(title: 'إصلاح وتفريغ كاش DNS', detail: 'تم التحقق من خوادم DNS وتفريغ الكاش بالكامل ✓', ok: true, fixed: true));
-
-      // 3. Force MikroTik Cloud Sync & Re-sync BTH if enabled
-      await api.command('/ip/cloud/set', {'ddns-enabled': 'yes', 'update-time': 'yes'});
-      await api.command('/ip/cloud/force-update', null, const Duration(seconds: 12));
-      log.add(const _AuditStep(title: 'مزامنة سحابة MikroTik بالقوة', detail: 'تم تحديث السجل السحابي وتزامن IP العام فوراً ✓', ok: true, fixed: true));
-
-      // 4. Refresh & Stabilize all WireGuard / VPN tunnels (Persistent Keepalive 25s)
-      final wgFixes = await _keepaliveWireGuardPeers();
-      for (final t in _tunnels) {
-        if (!t.disabled && !t.running && t.id.isNotEmpty) {
-          await api.command('/interface/set', {'.id': t.id, 'disabled': 'yes'});
-          await Future<void>.delayed(const Duration(milliseconds: 500));
-          await api.command('/interface/set', {'.id': t.id, 'disabled': 'no'});
+      // Safe cloud refresh only: never rewrite DNS/NTP or bounce production VPNs.
+      final cloud = await api.command('/ip/cloud/print');
+      if (cloud.ok && cloud.rows.isNotEmpty) {
+        final row = cloud.rows.first;
+        final enabled = isRouterTrue(row['ddns-enabled']) || (row['ddns-enabled'] ?? '').toLowerCase() == 'auto';
+        if (enabled) {
+          final update = await api.command('/ip/cloud/force-update', null, const Duration(seconds: 12));
+          log.add(_AuditStep(title: 'تحديث IP Cloud', detail: update.ok ? 'تم إرسال طلب تحديث DDNS.' : 'تعذر تحديث DDNS: ${update.error}', ok: update.ok, fixed: update.ok));
+        } else {
+          log.add(const _AuditStep(title: 'تحديث IP Cloud', detail: 'DDNS متوقف؛ لم نفعّله تلقائياً.', ok: false));
         }
+      } else {
+        log.add(const _AuditStep(title: 'تحديث IP Cloud', detail: 'تعذرت قراءة حالة IP Cloud.', ok: false));
       }
-      log.add(_AuditStep(
-        title: 'إنعاش الأنفاق ومضاد فصل CGNAT',
-        detail: wgFixes > 0 ? 'تم ضبط Keepalive=25s على $wgFixes قرين وإنعاش الأنفاق المعلّقة ✓' : 'الأنفاق متزامنة ومستقرة ✓',
-        ok: true,
-        fixed: wgFixes > 0,
-      ));
-
-      // 5. Re-order Firewall Rule + Refresh Saved Cloud Network Profile
-      await _ensureFirewallApiRule(_apiPort);
       await _refreshAll();
-
-      if (_cloudInNetworks && _effectiveRemoteHost.isNotEmpty) {
-        await RouterStore.upsert(
-          RouterProfile(
-            id: _cloudNetworkId.isNotEmpty ? _cloudNetworkId : 'cloud_${widget.routerProfile.id}',
-            label: '☁️ $_identity (كلاود)',
-            host: _effectiveRemoteHost,
-            port: _effectiveRemotePort,
-            username: widget.routerProfile.username,
-            password: widget.routerProfile.password,
-          ),
-          makeDefault: false,
-        );
-        log.add(_AuditStep(
-          title: 'مزامنة ملف الشبكة المحفوظ',
-          detail: 'تم تحديث بيانات الدخول السحابي ($_effectiveRemoteHost:$_effectiveRemotePort) تلقائياً ✓',
-          ok: true,
-          fixed: true,
-        ));
-      }
-
       if (mounted) setState(() => _auditLog = log);
-      _banner('اكتمل الإصلاح الشامل للمزامنة بنجاح ✓');
+      _banner('اكتملت المزامنة الآمنة. لم نغيّر DNS أو NTP أو الأنفاق أو منافذ الإدارة.', ok: log.every((x) => x.ok));
     } catch (e) {
-      _banner('فشل الإصلاح الشامل: $e', ok: false);
+      _banner('فشلت المزامنة الآمنة: $e', ok: false);
     } finally {
       if (mounted) setState(() => _busySync = false);
     }
@@ -1150,76 +1018,6 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   // ---------------------------------------------------------------------------
   // INTERNAL ROUTEROS REPAIR HELPERS
   // ---------------------------------------------------------------------------
-
-  /// Ensures `NOVA_CLOUD_API` accept rule exists & is enabled at top of input chain.
-  /// Returns true if a rule was created or re-enabled.
-  Future<bool> _ensureFirewallApiRule(int port) async {
-    final api = MikroTikClient.instance;
-    final fw = await api.command('/ip/firewall/filter/print', {'.proplist': '.id,chain,action,dst-port,comment,disabled'});
-    String? existingId;
-    bool existingDisabled = false;
-    String firstDropId = '';
-
-    if (fw.ok) {
-      for (final f in fw.rows) {
-        final id = f['.id'] ?? '';
-        final cmt = (f['comment'] ?? '').trim();
-        final ch = (f['chain'] ?? '').trim();
-        final act = (f['action'] ?? '').trim();
-        if (cmt == _kFwCommentApi) {
-          existingId = id;
-          existingDisabled = isRouterTrue(f['disabled']);
-        }
-        if (firstDropId.isEmpty && ch == 'input' && (act == 'drop' || act == 'reject') && !isRouterTrue(f['disabled'])) {
-          firstDropId = id;
-        }
-      }
-    }
-
-    if (existingId != null && existingId.isNotEmpty) {
-      if (existingDisabled) {
-        await api.command('/ip/firewall/filter/set', {'.id': existingId, 'disabled': 'no', 'dst-port': '$port'});
-        return true;
-      }
-      return false;
-    }
-
-    final params = <String, String>{
-      'chain': 'input',
-      'protocol': 'tcp',
-      'dst-port': '$port',
-      'action': 'accept',
-      'comment': _kFwCommentApi,
-      if (firstDropId.isNotEmpty) 'place-before': firstDropId,
-    };
-    var add = await api.command('/ip/firewall/filter/add', params);
-    if (!add.ok && params.containsKey('place-before')) {
-      params.remove('place-before');
-      add = await api.command('/ip/firewall/filter/add', params);
-    }
-    return add.ok;
-  }
-
-  /// Sets `persistent-keepalive=25s` on enabled WireGuard peers missing keepalive.
-  Future<int> _keepaliveWireGuardPeers() async {
-    final api = MikroTikClient.instance;
-    int updated = 0;
-    try {
-      final peers = await api.command('/interface/wireguard/peers/print', {'.proplist': '.id,persistent-keepalive,disabled'});
-      if (peers.ok) {
-        for (final p in peers.rows) {
-          if (isRouterTrue(p['disabled'])) continue;
-          final id = p['.id'] ?? '';
-          final ka = (p['persistent-keepalive'] ?? '').trim();
-          if (id.isNotEmpty && (ka.isEmpty || ka == '0s')) {
-            final r = await api.command('/interface/wireguard/peers/set', {'.id': id, 'persistent-keepalive': '25s'});
-            if (r.ok) updated++;
-          }
-        }
-      }
-    } catch (_) {}
-    return updated;
-  }
 
   // ---------------------------------------------------------------------------
   // BUILD UI
