@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:cross_file/cross_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:flutter_wireguard_tunnel/flutter_wireguard_tunnel.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
@@ -106,6 +107,10 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   bool _busyDelete = false;
   bool _busyExportBth = false;
   bool _busyConnectBth = false;
+  bool _busyStartBthTunnel = false;
+  bool _busyStopBthTunnel = false;
+  bool _phoneBthTunnelUp = false;
+  static const WireGuardTunnel _deviceBthTunnel = WireGuardTunnel();
   String _error = '';
   String _toastBanner = '';
   bool _toastOk = true;
@@ -277,6 +282,85 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       _toastOk = ok;
     });
     showNovaToast(context, msg, error: !ok);
+  }
+
+  String _singlePeerBthConfig(String rawConfig) {
+    final output = StringBuffer();
+    var peerCount = 0;
+    var skipRemainingPeers = false;
+    for (final line in rawConfig.split(RegExp(r'\r?\n'))) {
+      if (line.trim().toLowerCase() == '[peer]') {
+        peerCount++;
+        if (peerCount > 1) {
+          // MikroTik adds a second placeholder peer (AllowedIPs 0.0.0.0/32)
+          // to some BTH configs. It carries no traffic and is not needed here.
+          skipRemainingPeers = true;
+        }
+      }
+      if (!skipRemainingPeers) output.writeln(line);
+    }
+    return output.toString().trim();
+  }
+
+  Future<void> _ensureDeviceBthTunnelUp() async {
+    if (!_deviceBthTunnel.isSupported) {
+      throw Exception('تشغيل VPN داخل NOVA مدعوم على Android وiOS فقط.');
+    }
+    if (await _deviceBthTunnel.state() == WireGuardState.up) {
+      if (mounted) setState(() => _phoneBthTunnelUp = true);
+      return;
+    }
+    if (_bthClientConfig.trim().isEmpty) {
+      await _prepareBthClientConfig(allowLan: _bthUserAllowLan);
+    }
+    final singlePeerConfig = _singlePeerBthConfig(_bthClientConfig);
+    if (singlePeerConfig.isEmpty) throw Exception('ملف BTH فارغ أو غير صالح.');
+    final config = WireGuardConfig.parse(singlePeerConfig);
+    final problem = config.validate();
+    if (problem != null) throw Exception('إعداد WireGuard غير صالح: $problem');
+
+    final prepared = await _deviceBthTunnel.prepare();
+    if (!prepared) throw Exception('لم تمنح NOVA إذن إنشاء اتصال VPN من Android.');
+    await _deviceBthTunnel.start(config);
+    if (await _deviceBthTunnel.state() != WireGuardState.up) {
+      throw Exception('لم يصل نفق WireGuard إلى حالة التشغيل.');
+    }
+    if (mounted) setState(() => _phoneBthTunnelUp = true);
+  }
+
+  Future<void> _stopDeviceBthTunnel() async {
+    if (_busyStopBthTunnel) return;
+    setState(() => _busyStopBthTunnel = true);
+    try {
+      await _deviceBthTunnel.stop();
+      if (mounted) {
+        setState(() => _phoneBthTunnelUp = false);
+        _banner('تم إيقاف نفق BTH على هذا الهاتف فقط. لم يتم تعطيل BTH على الراوتر.');
+      }
+    } catch (e) {
+      if (mounted) _banner('تعذر إيقاف نفق BTH: $e', ok: false);
+    } finally {
+      if (mounted) setState(() => _busyStopBthTunnel = false);
+    }
+  }
+
+  Future<void> _toggleDeviceBthTunnel() async {
+    if (_phoneBthTunnelUp) {
+      await _stopDeviceBthTunnel();
+      return;
+    }
+    if (_busyStartBthTunnel) return;
+    setState(() => _busyStartBthTunnel = true);
+    try {
+      await _ensureDeviceBthTunnelUp();
+      if (mounted) {
+        _banner('تم تشغيل WireGuard داخل NOVA. النفق يبقى أثناء تشغيل التطبيق ويتوقف عند إغلاقه بالكامل.');
+      }
+    } catch (e) {
+      if (mounted) _banner('تعذر تشغيل VPN داخل NOVA: ${e.toString().replaceFirst('Exception: ', '')}', ok: false);
+    } finally {
+      if (mounted) setState(() => _busyStartBthTunnel = false);
+    }
   }
 
   String _extractWireGuardConfig(ApiResult result) {
@@ -1557,7 +1641,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       if (_version.isNotEmpty && _version != '—') 'RouterOS $_version',
     ].join(' • ');
 
-    final anyBusy = _busyAddNet || _busyRelink || _busyVerify || _busySync || _busyDelete || _busyExportBth || _busyConnectBth;
+    final anyBusy = _busyAddNet || _busyRelink || _busyVerify || _busySync || _busyDelete || _busyExportBth || _busyConnectBth || _busyStartBthTunnel || _busyStopBthTunnel;
 
     return Scaffold(
       backgroundColor: pal.bg,
@@ -1753,6 +1837,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                         if (_bthVpnStatus.isNotEmpty) _chip('BTH: $_bthVpnStatus', pal.sky, pal),
                                         if (_bthTunnelAddress.isNotEmpty) _chip('VPN IP: $_bthTunnelAddress', pal.ok, pal, ltr: true),
                                         if (_bthUserName.isNotEmpty) _chip('مستخدم: $_bthUserName', pal.g1, pal),
+                                        if (_phoneBthTunnelUp) _chip('VPN الهاتف يعمل', pal.ok, pal),
                                         if (_bthUserAllowLan) _chip('LAN مسموح', pal.ok, pal),
                                         if (_behindCgnat) _chip('خلف CGNAT / ستارلينك', pal.warn, pal),
                                         _chip(_apiEnabled ? 'API:$_apiPort ✓' : 'API معطّل ⚠️', _apiEnabled ? pal.ok : pal.err, pal, ltr: true),
@@ -1816,14 +1901,22 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                 Padding(
                                   padding: const EdgeInsets.symmetric(horizontal: 4),
                                   child: Text(
-                                    'استورد ملف NOVA_BTH.conf في WireGuard عبر + ثم Import from file وفعّل النفق. الملف سري ويحمل مفتاحاً خاصاً؛ لا تشاركه، وإعداد BTH المعروض مخصص لعميل واحد في كل مرة.',
+                                    'لا تحتاج إلى فتح تطبيق WireGuard يدوياً: NOVA تشغّل النفق بنفسها بعد موافقة Android. تصدير الملف خيار احتياطي لجهاز آخر. النفق يتوقف عند إغلاق NOVA بالكامل.',
                                     style: TextStyle(color: pal.muted, fontSize: 11.2, height: 1.4),
                                   ),
                                 ),
                                 const SizedBox(height: 9),
                                 _ActionBtn(
-                                  label: 'اختبار الدخول الفعلي عبر BTH VPN',
-                                  icon: Icons.vpn_key_rounded,
+                                  label: _phoneBthTunnelUp ? 'إيقاف نفق WireGuard داخل NOVA' : 'تشغيل نفق WireGuard داخل NOVA',
+                                  icon: _phoneBthTunnelUp ? Icons.vpn_key_off_rounded : Icons.vpn_key_rounded,
+                                  filledSoft: true,
+                                  loading: _busyStartBthTunnel || _busyStopBthTunnel,
+                                  onTap: anyBusy ? null : _toggleDeviceBthTunnel,
+                                ),
+                                const SizedBox(height: 9),
+                                _ActionBtn(
+                                  label: _phoneBthTunnelUp ? 'اختبار الدخول الفعلي عبر النفق' : 'تشغيل النفق والاتصال بالراوتر',
+                                  icon: Icons.router_rounded,
                                   loading: _busyConnectBth,
                                   onTap: anyBusy || _bthTunnelAddress.isEmpty ? null : _connectViaBth,
                                 ),
