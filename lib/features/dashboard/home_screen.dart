@@ -1586,10 +1586,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                               const SizedBox(height: 28),
 
-                              // -------------------------------------------------
-                              // C. CENTERPIECE SPINNING CONIC GOLD ORB
-                              //    (Subtle Live Health % + Deep 4-Table Ghost Hunter!)
-                              // -------------------------------------------------
                               // C. COMPACT NETWORK HEALTH ACTION
                               _stagger(
                                 0.24,
@@ -2323,29 +2319,6 @@ class _SmoothSparkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SmoothSparkPainter oldDelegate) => true;
-}
-
-class _DashedHaloPainter extends CustomPainter {
-  final Color color;
-  _DashedHaloPainter(this.color);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = (size.width / 2) - 1;
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = 1.1
-      ..style = PaintingStyle.stroke;
-    const n = 48;
-    const step = (2 * math.pi) / n;
-    for (int i = 0; i < n; i++) {
-      canvas.drawArc(Rect.fromCircle(center: c, radius: r), i * step, step * 0.5, false, p);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _DashedHaloPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /* ============================================================================
