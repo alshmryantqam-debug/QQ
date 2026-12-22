@@ -511,6 +511,9 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
 
   String _todayIso() => fmtDateIso(DateTime.now());
 
+  // Normalize phone numbers using the configured country code.
+  String _normalizePhone(String raw) => _normalizeWaPhone(raw, _countryCode);
+
   Set<String> _sentTodaySet() {
     final today = _todayIso();
     return _sentLog.where((e) => e.dateIso == today).map((e) => e.username).toSet();
@@ -1100,8 +1103,8 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
     await _saveAutoPrefs();
     final due = _subs.where((s) {
       if (s.phone.isEmpty || sentToday.contains(s.username)) return false;
-      final isExp = s.expInfo.kind == ExpiryKind.expired;
-      final isSoon = s.expInfo.kind == ExpiryKind.soon && s.expInfo.daysLeft <= _autoBeforeDays;
+      final isExp = s.expiryKind == ExpiryKind.expired;
+      final isSoon = s.expiryKind == ExpiryKind.soon && (s.daysDelta ?? 999) <= _autoBeforeDays;
       return (_autoOnExpire && isExp) || (_autoBeforeExpiry && isSoon);
     }).toList();
 
@@ -1131,8 +1134,8 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
       for (int i = 0; i < due.length; i++) {
         if (!mounted || !_batchRunning) break;
         final s = due[i];
-        final tpl = s.expInfo.kind == ExpiryKind.expired ? _TplId.urgent : _TplId.reminder;
-        final msg = _renderTemplate(s, tpl);
+        final tpl = s.expiryKind == ExpiryKind.expired ? _TplId.urgent : _TplId.reminder;
+        final msg = _renderMessage(s, tpl);
         final ok = await _sendViaBridgeOrDirect(s.phone, msg);
         if (ok) {
           sentOk++;
@@ -1142,8 +1145,7 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
             _SentLogEntry(
               username: s.username,
               displayName: s.displayName,
-              phone: s.phone,
-              tplTitle: _kTplTitles[tpl] ?? 'تلقائي',
+              templateTitle: _kTplTitles[tpl] ?? 'تلقائي',
               dateIso: fmtDateIso(now),
               timeHm: '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
             ),
@@ -1167,8 +1169,8 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
   Widget _buildAutomationTab(NovaPalette pal, Set<String> sentToday) {
     final dueNowCount = _subs.where((s) {
       if (s.phone.isEmpty || sentToday.contains(s.username)) return false;
-      final isExp = s.expInfo.kind == ExpiryKind.expired;
-      final isSoon = s.expInfo.kind == ExpiryKind.soon && s.expInfo.daysLeft <= _autoBeforeDays;
+      final isExp = s.expiryKind == ExpiryKind.expired;
+      final isSoon = s.expiryKind == ExpiryKind.soon && (s.daysDelta ?? 999) <= _autoBeforeDays;
       return (_autoOnExpire && isExp) || (_autoBeforeExpiry && isSoon);
     }).length;
 
