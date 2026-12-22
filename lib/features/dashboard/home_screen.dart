@@ -1667,9 +1667,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     ),
                                     GridView.count(
                                       crossAxisCount: 5,
-                                      mainAxisSpacing: 8,
-                                      crossAxisSpacing: 8,
-                                      childAspectRatio: 1.0,
+                                      mainAxisSpacing: 5,
+                                      crossAxisSpacing: 5,
+                                      childAspectRatio: 0.90,
                                       shrinkWrap: true,
                                       physics: const NeverScrollableScrollPhysics(),
                                       children: [
@@ -2272,23 +2272,23 @@ class _NovaServiceTile extends StatelessWidget {
             ),
             Center(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(3, 7, 3, 5),
+                padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Container(
-                      width: 32, height: 32,
+                      width: 36, height: 36,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
                         borderRadius: BorderRadius.circular(11),
                         boxShadow: [BoxShadow(color: colors.last.withAlpha(0x55), blurRadius: 10, offset: const Offset(0, 4))],
                         border: Border.all(color: Colors.white.withAlpha(0x35), width: 0.7),
                       ),
-                      child: Icon(icon, color: Colors.white, size: 17),
+                      child: Icon(icon, color: Colors.white, size: 19),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 6),
                     Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-                      style: TextStyle(color: pal.text, fontSize: 9.2, fontWeight: FontWeight.w700, height: 1.15)),
+                      style: TextStyle(color: pal.text, fontSize: 9.8, fontWeight: FontWeight.w700, height: 1.15)),
                   ],
                 ),
               ),
