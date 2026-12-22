@@ -1584,7 +1584,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                               ),
 
-                              const SizedBox(height: 28),
+                              const SizedBox(height: 12),
 
                               // C. COMPACT NETWORK HEALTH ACTION
                               _stagger(
@@ -1644,7 +1644,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                               ),
 
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 12),
 
                               // D. NOVA FINAL V2 — compact five-column service matrix.
                               _stagger(
@@ -1666,7 +1666,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       crossAxisCount: 5,
                                       mainAxisSpacing: 8,
                                       crossAxisSpacing: 8,
-                                      childAspectRatio: 0.91,
+                                      childAspectRatio: 1.0,
                                       shrinkWrap: true,
                                       physics: const NeverScrollableScrollPhysics(),
                                       children: [
