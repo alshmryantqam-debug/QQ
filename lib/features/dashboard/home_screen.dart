@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
 import '../../core/storage/router_store.dart';
-import '../../core/theme/nova_theme.dart' hide NovaCard;
+import '../../core/theme/nova_theme.dart';
 import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 import '../active/active_sessions_screen.dart';
@@ -18,6 +18,7 @@ import '../broadcast/broadcast_devices_screen.dart';
 import '../hotspot/hotspot_screen.dart';
 import '../pppoe/pppoe_screen.dart';
 import '../pppoe/proof_card_sheet.dart';
+import '../remote/remote_cloud_screen.dart';
 import '../smart_ops/smart_ops_screen.dart';
 import '../towers/towers_screen.dart';
 import '../whatsapp/whatsapp_hub_screen.dart';
@@ -1189,7 +1190,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                               ),
                                                               const SizedBox(height: 2),
                                                               Text(
-                                                                'الرام \u2066$_ramPct%\u2069',
+                                                                'الرام $_ramPct%',
                                                                 maxLines: 1,
                                                                 overflow: TextOverflow.ellipsis,
                                                                 style: TextStyle(color: pal.gDark.withAlpha(0xCC), fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.2),
@@ -1680,7 +1681,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                           borderRadius: BorderRadius.circular(99),
                                                         ),
                                                         child: _NumText(
-                                                          'صحة الشبكة \u2066$healthScore%\u2069',
+                                                          'صحة الشبكة $healthScore%',
                                                           style: TextStyle(
                                                             color: healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err),
                                                             fontSize: 10.5,
@@ -1916,10 +1917,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                             child: Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text('مركز التحكم الذكي والإصلاح الفوري', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
+                                                Text('مهندس الدمج الذكي وتوجيه التطبيقات', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
                                                 const SizedBox(height: 4),
                                                 Text(
-                                                  'الحارس الذكي + تلغرام • دمج PCC • ChatGPT • ضبط السرعات • DHCP • الطوارئ',
+                                                  'دمج حسب الميغا (Multi-WAN) • توجيه واتساب، ألعاب، ChatGPT، شام كاش، يوتيوب والتحميل',
                                                   maxLines: 2,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(color: pal.muted, fontSize: 12),
@@ -1929,6 +1930,34 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           ),
                                           const SizedBox(width: 12),
                                           const _IconPod(icon: Icons.auto_fix_high_rounded, size: 58, iconSize: 27),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _HairlineCard(
+                                      radius: 26,
+                                      goldTint: true,
+                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                                      onTap: () => _openRoute(RemoteCloudScreen(routerProfile: widget.routerProfile)),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text('الربط الخارجي والسحابي (Cloud)', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  'ربط • إضافة الكلاود للشبكات • تحقق وإصلاح • إصلاح شامل للمزامنة',
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: pal.muted, fontSize: 12),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          const _IconPod(icon: Icons.cloud_sync_rounded, size: 58, iconSize: 27),
                                         ],
                                       ),
                                     ),
@@ -2099,7 +2128,7 @@ class _HairlineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NovaCard(
+    return NovaProCard(
       radius: radius,
       padding: padding,
       goldTint: goldTint,
@@ -2125,55 +2154,26 @@ class _GlassBento extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final g = gradient;
-    // لون الوهج مأخوذ من آخر لون في تدرج البطاقة، فيبدو الضوء منها
-    final accent = g is LinearGradient && g.colors.isNotEmpty ? g.colors.last : glowColor;
     return Container(
       decoration: BoxDecoration(
         gradient: gradient,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor.withAlpha(0x3A), width: 1),
-        boxShadow: [
-          BoxShadow(color: accent.withAlpha(0x59), blurRadius: 30, spreadRadius: -8, offset: const Offset(0, 12)),
-          const BoxShadow(color: Color(0x80000000), blurRadius: 26, spreadRadius: -10, offset: Offset(0, 16)),
-        ],
+        border: Border.all(color: borderColor, width: 1),
+        boxShadow: [BoxShadow(color: glowColor, blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 14))],
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // لمعة علوية ناعمة
           const IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
-                  colors: [Color(0x38FFFFFF), Color(0x00FFFFFF)],
+                  colors: [Color(0x2EFFFFFF), Color(0x00FFFFFF)],
                   stops: [0.0, 0.42],
                 ),
-              ),
-            ),
-          ),
-          // عتمة سفلية تعطي إحساس العمق
-          const IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0x33000000)],
-                  stops: [0.6, 1.0],
-                ),
-              ),
-            ),
-          ),
-          // حافة داخلية مضيئة
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: const Color(0x14FFFFFF), width: 1),
               ),
             ),
           ),
@@ -2283,7 +2283,7 @@ class _IconPod extends StatelessWidget {
   }
 }
 
-class _ServiceCardCore extends StatelessWidget {
+class _ServiceCard extends StatelessWidget {
   final String title;
   final String sub;
   final IconData icon;
@@ -2292,7 +2292,7 @@ class _ServiceCardCore extends StatelessWidget {
   final bool waStyle;
   final VoidCallback onTap;
 
-  const _ServiceCardCore({
+  const _ServiceCard({
     required this.title,
     this.sub = '',
     required this.icon,
@@ -4869,155 +4869,4 @@ class _ToolsCliSheetState extends State<_ToolsCliSheet> {
       ),
     );
   }
-}
-
-/* ============================================================================
- * V2 VISUAL FX: دخول متدرج، لمعة تمر على البطاقات، وطبقة ظل ثانية
- * ==========================================================================*/
-
-class _ServiceCard extends StatelessWidget {
-  final String title;
-  final String sub;
-  final IconData icon;
-  final bool goldTint;
-  final bool outlineBox;
-  final bool waStyle;
-  final VoidCallback onTap;
-
-  const _ServiceCard({
-    required this.title,
-    this.sub = '',
-    required this.icon,
-    this.goldTint = false,
-    this.outlineBox = false,
-    this.waStyle = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return _EnterFx(
-      delay: Duration(milliseconds: 40 + (title.hashCode.abs() % 8) * 60),
-      child: _ServiceCardCore(
-        title: title,
-        sub: sub,
-        icon: icon,
-        goldTint: goldTint,
-        outlineBox: outlineBox,
-        waStyle: waStyle,
-        onTap: onTap,
-      ),
-    );
-  }
-}
-
-class _EnterFx extends StatefulWidget {
-  final Widget child;
-  final Duration delay;
-
-  const _EnterFx({required this.child, required this.delay});
-
-  @override
-  State<_EnterFx> createState() => _EnterFxState();
-}
-
-class _EnterFxState extends State<_EnterFx> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 560),
-  );
-  late final Animation<double> _a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
-  Timer? _startTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    _startTimer = Timer(widget.delay, () {
-      if (mounted) _c.forward();
-    });
-  }
-
-  @override
-  void dispose() {
-    _startTimer?.cancel();
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: _a,
-      child: SlideTransition(
-        position: Tween<Offset>(begin: const Offset(0, .12), end: Offset.zero).animate(_a),
-        child: widget.child,
-      ),
-    );
-  }
-}
-
-class _ShineSweep extends StatefulWidget {
-  const _ShineSweep();
-
-  @override
-  State<_ShineSweep> createState() => _ShineSweepState();
-}
-
-class _ShineSweepState extends State<_ShineSweep> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 4200),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) {
-        final t = _c.value;
-        final sweeping = t < .35;
-        final pos = sweeping ? t / .35 : 1.0;
-        return CustomPaint(
-          painter: _SweepPainter(
-            pos: pos,
-            color: pal.g1.withAlpha(sweeping ? 0x30 : 0),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _SweepPainter extends CustomPainter {
-  final double pos;
-  final Color color;
-
-  _SweepPainter({required this.pos, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (color.alpha == 0) return;
-    final band = size.width * .5;
-    final cx = size.width * (-.3 + pos * 1.6);
-    final rect = Rect.fromLTWH(cx - band / 2, 0, band, size.height);
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [Colors.transparent, color, Colors.transparent],
-        ).createShader(rect),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SweepPainter old) => old.pos != pos || old.color != color;
 }
