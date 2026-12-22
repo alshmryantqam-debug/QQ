@@ -97,7 +97,10 @@ void main() {
     await tester.pumpWidget(
       NovaThemeScope(
         controller: controller,
-        child: const NovaBackdrop(child: SizedBox.expand()),
+        child: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: NovaBackdrop(child: SizedBox.expand()),
+        ),
       ),
     );
     await tester.pumpAndSettle(
