@@ -1215,7 +1215,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  'مركز الصحون والبث NOC',
+                                  'الصحون وقطع البث',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800),
@@ -1229,7 +1229,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: _Ltr(
-                                  probed.isEmpty ? '${_nodes.length} UNIT' : 'SLA $slaPct%',
+                                  probed.isEmpty ? '${_nodes.length} جهاز' : 'استقرار $slaPct%',
                                   style: TextStyle(color: cableWarnCnt > 0 || offlineCnt > 0 ? pal.err : pal.ok, fontSize: 9.5, fontWeight: FontWeight.w800),
                                 ),
                               ),
@@ -1263,13 +1263,11 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                 child: Row(
                   children: [
-                    _kpi('الأسطول', '${_nodes.length}', '${_pinned.length} مثبّت', pal.g1, _tab == 0 && _filter == 'all', () => setState(() { _tab = 0; _filter = 'all'; }), pal),
-                    const SizedBox(width: 7),
-                    _kpi('مستقر', probed.isEmpty ? '—' : '$healthyCnt', probed.isEmpty ? 'افحص' : 'سليم', pal.ok, _tab == 0 && _filter == 'all', () => _sweepAllVisible(), pal),
-                    const SizedBox(width: 7),
-                    _kpi('مشاكل RF', '${degradedCnt + offlineCnt}', offlineCnt > 0 ? '$offlineCnt فاصل' : 'تذبذب', (degradedCnt + offlineCnt) > 0 ? pal.err : pal.muted, _tab == 0 && _filter == 'bad', () => setState(() { _tab = 0; _filter = 'bad'; }), pal),
-                    const SizedBox(width: 7),
-                    _kpi('الكوابل', '$cableWarnCnt', cableWarnCnt > 0 ? '100M/خطأ' : 'جيجابت', cableWarnCnt > 0 ? pal.warn : pal.sky, _tab == 1, () => setState(() => _tab = 1), pal),
+                    _kpi('الأجهزة', '${_nodes.length}', '${_pinned.length} مثبت', pal.g1, _tab == 0 && _filter == 'all', () => setState(() { _tab = 0; _filter = 'all'; }), pal),
+                    const SizedBox(width: 8),
+                    _kpi('سليم', probed.isEmpty ? '—' : '$healthyCnt', probed.isEmpty ? 'لم يُفحص' : 'نتيجة الفحص', pal.ok, _tab == 0 && _filter == 'all', () => _sweepAllVisible(), pal),
+                    const SizedBox(width: 8),
+                    _kpi('تنبيه', '${degradedCnt + offlineCnt}', probed.isEmpty ? 'لم يُفحص' : (offlineCnt > 0 ? '$offlineCnt منقطع' : 'تذبذب'), (degradedCnt + offlineCnt) > 0 ? pal.err : pal.warn, _tab == 0 && _filter == 'bad', () => setState(() { _tab = 0; _filter = 'bad'; }), pal),
                   ],
                 ),
               ),
@@ -1286,9 +1284,9 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                   ),
                   child: Row(
                     children: [
-                      _tabChip(0, 'أسطول الصحون', Icons.radar_rounded, pal),
-                      _tabChip(1, 'المنافذ والكوابل', Icons.cable_rounded, pal),
-                      _tabChip(2, 'صائد المخفي', Icons.track_changes_rounded, pal),
+                      _tabChip(0, 'الأجهزة', Icons.radar_rounded, pal),
+                      _tabChip(1, 'المنافذ', Icons.cable_rounded, pal),
+                      _tabChip(2, 'اكتشاف متقدم', Icons.travel_explore_rounded, pal),
                     ],
                   ),
                 ),
@@ -1422,10 +1420,26 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
             child: visible.isEmpty
                 ? ListView(
                     children: [
-                      const SizedBox(height: 46),
-                      Icon(Icons.radar_rounded, color: pal.muted, size: 48),
-                      const SizedBox(height: 10),
-                      Center(child: Text('لا توجد صحون مطابقة في هذا الفلتر', style: TextStyle(color: pal.muted, fontSize: 13.5))),
+                      const SizedBox(height: 42),
+                      Icon(Icons.satellite_alt_rounded, color: pal.g1, size: 52),
+                      const SizedBox(height: 12),
+                      Center(
+                        child: Text(
+                          _nodes.isEmpty ? 'لم يُكتشف أي جهاز بعد' : 'لا توجد أجهزة مطابقة',
+                          style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        child: Text(
+                          _nodes.isEmpty
+                              ? 'حدّث القائمة لاكتشاف أجهزة البث، أو أضف صحنك يدوياً بعنوان IP.'
+                              : 'غيّر فلتر البحث أو امسح عبارة البحث لعرض بقية الأجهزة.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: pal.muted, fontSize: 12, height: 1.5),
+                        ),
+                      ),
                       const SizedBox(height: 14),
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 46),
@@ -1442,7 +1456,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 2, 14, 34),
                     itemCount: visible.length,
                     addAutomaticKeepAlives: false,
-                    cacheExtent: 450,
+                    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                     itemBuilder: (context, idx) {
                       final n = visible[idx];
                       final portInfo = _portByName[n.iface];
@@ -1602,7 +1616,16 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
               children: [
                 Text('مسح نطاق IP مباشر من الراوتر (Subnet Hunter)', style: TextStyle(color: pal.g1, fontSize: 14.5, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 3),
-                Text('يكشف الصحون المخفية حتى لو كان Discovery/MNDP معطّلاً فيها', style: TextStyle(color: pal.muted, fontSize: 11.5)),
+                Text('يفحص عناوين الشبكة من داخل الراوتر لاكتشاف الأجهزة التي لا تعلن عن نفسها.', style: TextStyle(color: pal.muted, fontSize: 11.5, height: 1.4)),
+                const SizedBox(height: 7),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(color: pal.warnBg, borderRadius: BorderRadius.circular(12)),
+                  child: Text(
+                    'الفحص محدود بـ 80 عنواناً في كل مرة. استخدم نطاق شبكة تملكه أو تديره فقط.',
+                    style: TextStyle(color: pal.warn, fontSize: 11, height: 1.4, fontWeight: FontWeight.w600),
+                  ),
+                ),
                 const SizedBox(height: 11),
                 Row(
                   children: [
@@ -1770,6 +1793,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
         },
         borderRadius: BorderRadius.circular(12),
         child: Container(
+          height: 44,
           padding: const EdgeInsets.symmetric(vertical: 7.5),
           decoration: BoxDecoration(gradient: on ? pal.gold : null, borderRadius: BorderRadius.circular(12)),
           child: Row(
@@ -1968,17 +1992,17 @@ class _DishNocCard extends StatelessWidget {
                 children: [
                   Expanded(
                     flex: 3,
-                    child: _dockBtn('رادار حي X-Ray', Icons.show_chart_rounded, pal.g1, onOpenXRay),
+                    child: _dockBtn('التفاصيل', Icons.insights_rounded, pal.g1, onOpenXRay),
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     flex: 3,
-                    child: _dockBtn('ثقيل 1472B', Icons.bolt_rounded, pal.warn, n.ip.isEmpty ? null : onHeavyStress),
+                    child: _dockBtn('فحص 1472B', Icons.bolt_rounded, pal.warn, n.ip.isEmpty ? null : onHeavyStress),
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     flex: 3,
-                    child: _dockBtn('فتح اللوحة', Icons.open_in_browser_rounded, pal.ok, n.ip.isEmpty ? null : onOpenWeb),
+                    child: _dockBtn('فتح الجهاز', Icons.open_in_browser_rounded, pal.ok, n.ip.isEmpty ? null : onOpenWeb),
                   ),
                 ],
               ),
@@ -2003,6 +2027,7 @@ class _DishNocCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(11),
           child: Container(
+            height: 44,
             padding: const EdgeInsets.symmetric(vertical: 6.5, horizontal: 5),
             decoration: BoxDecoration(color: col.withAlpha(0x1E), borderRadius: BorderRadius.circular(11), border: Border.all(color: col.withAlpha(0x45))),
             child: Row(
@@ -2044,6 +2069,7 @@ class _RadioNocXRaySheetState extends State<_RadioNocXRaySheet> {
   bool _running = true;
   bool _tickBusy = false;
   bool _heavy1472 = false;
+  String _probeError = '';
 
   int _sent = 0;
   int _recv = 0;
@@ -2088,6 +2114,7 @@ class _RadioNocXRaySheetState extends State<_RadioNocXRaySheet> {
     _jitterSum = 0;
     _jitterSamples = 0;
     _prevOkMs = null;
+    _probeError = '';
     _samples.fillRange(0, _samples.length, 0.0);
   }
 
@@ -2105,7 +2132,12 @@ class _RadioNocXRaySheetState extends State<_RadioNocXRaySheet> {
     try {
       final stat = await _probeRadio(widget.node.ip, count: 1, size: _heavy1472 ? 1472 : 56, interval: '250ms');
       if (!mounted) return;
+      if (stat.error.isNotEmpty) {
+        setState(() => _probeError = stat.error);
+        return;
+      }
       setState(() {
+        _probeError = '';
         _sent++;
         if (stat.recv > 0) {
           _recv++;
@@ -2136,6 +2168,8 @@ class _RadioNocXRaySheetState extends State<_RadioNocXRaySheet> {
           if (widget.node.latencyHistory.length > 14) widget.node.latencyHistory.removeAt(0);
         }
       });
+    } catch (e) {
+      if (mounted) setState(() => _probeError = e.toString());
     } finally {
       _tickBusy = false;
     }
@@ -2149,7 +2183,10 @@ class _RadioNocXRaySheetState extends State<_RadioNocXRaySheet> {
 
     final String verdict;
     final Color vCol;
-    if (_sent == 0) {
+    if (_probeError.isNotEmpty) {
+      verdict = 'تعذّر تنفيذ الفحص من الراوتر: $_probeError';
+      vCol = pal.warn;
+    } else if (_sent == 0) {
       verdict = 'جارٍ قياس استقرار رابط الصحن…';
       vCol = pal.g1;
     } else if (lossPct >= 100) {
@@ -2452,41 +2489,55 @@ class _PortCableDiagnosticSheetState extends State<_PortCableDiagnosticSheet> {
   }
 
   Future<void> _runMonitor() async {
-    setState(() => _loading = true);
-    final r = await MikroTikClient.instance.command(
-      '/interface/ethernet/monitor',
-      {'numbers': widget.port.name, 'once': ''},
-      const Duration(seconds: 7),
-    );
     if (!mounted) return;
-    setState(() {
-      _monitorRow = r.ok && r.rows.isNotEmpty ? r.rows.first : {};
-      _loading = false;
-    });
+    setState(() => _loading = true);
+    try {
+      final r = await MikroTikClient.instance.command(
+        '/interface/ethernet/monitor',
+        {'numbers': widget.port.name, 'once': ''},
+        const Duration(seconds: 7),
+      );
+      if (!mounted) return;
+      setState(() {
+        _monitorRow = r.ok && r.rows.isNotEmpty ? r.rows.first : {};
+        _loading = false;
+      });
+      if (!r.ok) showNovaToast(context, 'تعذر قراءة حالة المنفذ: ${r.error}', error: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loading = false);
+      showNovaToast(context, 'تعذر قراءة حالة المنفذ: $e', error: true);
+    }
   }
 
   Future<void> _runCableTest() async {
-    if (_busy) return;
+    if (_busy || !mounted) return;
     _hHeavy();
     setState(() {
       _busy = true;
       _cableNote = 'جارٍ فحص أزواج الكابل (TDR)…';
     });
-    final r = await MikroTikClient.instance.command(
-      '/interface/ethernet/cable-test',
-      {'numbers': widget.port.name, 'once': ''},
-      const Duration(seconds: 10),
-    );
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      if (r.ok && r.rows.isNotEmpty) {
-        _cableRow = r.rows.first;
-        _cableNote = '';
-      } else {
-        _cableNote = 'هذا المنفذ أو موديل الراوتر لا يدعم TDR Cable-Test عبر API (${r.error})';
-      }
-    });
+    try {
+      final r = await MikroTikClient.instance.command(
+        '/interface/ethernet/cable-test',
+        {'numbers': widget.port.name, 'once': ''},
+        const Duration(seconds: 10),
+      );
+      if (!mounted) return;
+      setState(() {
+        if (r.ok && r.rows.isNotEmpty) {
+          _cableRow = r.rows.first;
+          _cableNote = '';
+        } else {
+          _cableNote = 'هذا المنفذ أو موديل الراوتر لا يدعم TDR Cable-Test (${r.error})';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _cableNote = 'تعذّر إكمال فحص الكابل: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _poeCycleOrBounce({required bool poe}) async {
@@ -2498,15 +2549,15 @@ class _PortCableDiagnosticSheetState extends State<_PortCableDiagnosticSheet> {
         title: Text(poe ? 'إعادة تشغيل PoE للمنفذ ${widget.port.name}' : 'إعادة تشغيل المنفذ ${widget.port.name}', style: TextStyle(color: pal.warn, fontWeight: FontWeight.w700)),
         content: Text(
           poe
-              ? 'سيتم فصل كهرباء PoE عن المنفذ لثوانٍ لإعادة إقلاع الصحن الموصول به. متأكد؟'
-              : 'سيتم تعطيل المنفذ 3 ثوانٍ ثم إعادة تفعيله لإجبار إعادة التفاوض (1Gbps). متأكد؟',
+              ? 'سيتم قطع تغذية PoE عن الجهاز المتصل لمدة 5 ثوانٍ. قد ينقطع اتصال هذا الجهاز مؤقتاً.'
+              : 'سيُعطّل المنفذ 3 ثوانٍ ثم سيُعاد تفعيله. تحذير: إذا كان هذا منفذ الإدارة أو الرفع فقد ينقطع اتصالك بالراوتر والتطبيق.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: pal.warn, foregroundColor: Colors.black),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('تنفيذ الآن'),
+            child: const Text('أفهم المخاطر، نفّذ'),
           ),
         ],
       ),
@@ -2514,24 +2565,52 @@ class _PortCableDiagnosticSheetState extends State<_PortCableDiagnosticSheet> {
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     final api = MikroTikClient.instance;
+    var disableSucceeded = false;
+    var reenabled = false;
+    var restoreAttempted = false;
+    var restoreSucceeded = false;
     try {
       if (poe) {
         final r = await api.command('/interface/ethernet/poe/power-cycle', {'numbers': widget.port.name, 'duration': '5s'});
         if (!mounted) return;
-        showNovaToast(context, r.ok ? 'تم إرسال أمر إعادة إقلاع PoE بنجاح ✓' : 'المنفذ لا يدعم PoE Out: ${r.error}', error: !r.ok);
+        showNovaToast(context, r.ok ? 'أُرسل أمر إعادة تشغيل PoE بنجاح ✓' : 'تعذر تنفيذ PoE على هذا المنفذ: ${r.error}', error: !r.ok);
+        if (!r.ok) return;
       } else {
+        if (widget.port.id.isEmpty) throw StateError('معرّف المنفذ غير متاح؛ أُلغيت العملية لحمايته');
         final r1 = await api.command('/interface/set', {'.id': widget.port.id, 'disabled': 'yes'});
         if (!r1.ok) throw Exception(r1.error);
-        await Future<void>.delayed(const Duration(seconds: 3));
-        final r2 = await api.command('/interface/set', {'.id': widget.port.id, 'disabled': 'no'});
-        if (!r2.ok) throw Exception(r2.error);
-        if (mounted) showNovaToast(context, 'تم إعادة تشغيل المنفذ ${widget.port.name} بنجاح ✓');
+        disableSucceeded = true;
+        try {
+          await Future<void>.delayed(const Duration(seconds: 3));
+          final r2 = await api.command('/interface/set', {'.id': widget.port.id, 'disabled': 'no'});
+          if (!r2.ok) throw Exception(r2.error);
+          reenabled = true;
+        } finally {
+          if (disableSucceeded && !reenabled) {
+            restoreAttempted = true;
+            final restore = await api.command(
+              '/interface/set',
+              {'.id': widget.port.id, 'disabled': 'no'},
+              const Duration(seconds: 8),
+            );
+            restoreSucceeded = restore.ok;
+            if (!restore.ok) {
+              throw StateError('تعذر إعادة تفعيل ${widget.port.name}. قد يبقى المنفذ معطّلاً: ${restore.error}');
+            }
+          }
+        }
+        if (mounted) showNovaToast(context, 'تمت إعادة تفعيل المنفذ ${widget.port.name} ✓');
       }
       widget.onPortChanged();
       await Future<void>.delayed(const Duration(seconds: 2));
       if (mounted) _runMonitor();
     } catch (e) {
-      if (mounted) showNovaToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
+      if (mounted) {
+        final message = !poe && restoreAttempted && restoreSucceeded
+            ? 'تعذرت إعادة التفاوض، لكن تمت إعادة تفعيل المنفذ احتياطياً. السبب: $e'
+            : e.toString().replaceFirst('Exception: ', '');
+        showNovaToast(context, message, error: true);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2924,8 +3003,8 @@ class _TopBtn extends StatelessWidget {
             },
       borderRadius: BorderRadius.circular(13),
       child: Container(
-        width: 37,
-        height: 37,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(
           gradient: gold ? pal.gold : pal.cardBg,
           borderRadius: BorderRadius.circular(13),
@@ -3119,16 +3198,16 @@ class _FleetHealthCore extends StatelessWidget {
       child: Row(
         children: [
           SizedBox(
-            width: 92,
-            height: 92,
+            width: 66,
+            height: 66,
             child: Stack(
               alignment: Alignment.center,
               children: [
                 CustomPaint(
-                  size: const Size(92, 92),
+                  size: const Size(66, 66),
                   painter: _HealthRingPainter(progress: sla ?? 0, a: a, b: b, track: pal.g1.withAlpha(0x1A)),
                 ),
-                _Ltr(pct, style: TextStyle(color: pal.text, fontSize: 19, fontWeight: FontWeight.w800)),
+                _Ltr(pct, style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w800)),
               ],
             ),
           ),
@@ -3140,7 +3219,7 @@ class _FleetHealthCore extends StatelessWidget {
                 Text(verdict, style: TextStyle(color: a, fontSize: 15, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 4),
                 Text(
-                  '$healthy سليم • $degraded تذبذب • $offline فاصل',
+                  '${probed.length} مفحوص • $healthy سليم • $degraded تذبذب • $offline فاصل',
                   style: TextStyle(color: pal.muted, fontSize: 11.5),
                 ),
                 const SizedBox(height: 10),
