@@ -662,6 +662,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
         SizedBox(height: 2),
         Text('إدارة الهوتسبوت', style: TextStyle(color: NovaColors.text, fontSize: 18, fontWeight: FontWeight.w900)),
       ])),
+      IconButton(tooltip: 'مصنع الكروت الجماعي', onPressed: _loading ? null : _createBatchVouchers, icon: const Icon(Icons.auto_awesome_rounded, color: NovaColors.goldLight)),
       IconButton(tooltip: 'تحديث', onPressed: _loading ? null : _refresh, icon: Icon(Icons.refresh_rounded, color: _loading ? NovaColors.muted : NovaColors.goldLight)),
       IconButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_forward_rounded, color: NovaColors.textSub)),
     ]),
