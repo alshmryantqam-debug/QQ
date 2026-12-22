@@ -1646,89 +1646,41 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                               const SizedBox(height: 18),
 
-                              // D. EXACT CLASSIC 2x2 SERVICES GRID
-                              // -------------------------------------------------
+                              // D. NOVA FINAL V2 — compact five-column service matrix.
                               _stagger(
                                 0.34,
                                 Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
-                                    _gridPair(
-                                      _ServiceCard(
-                                        title: 'الأكتف',
-                                        sub: '${_pppActive + _hsActive}',
-                                        icon: Icons.smartphone_rounded,
-                                        goldTint: true,
-                                        onTap: () => _openRoute(const ActiveSessionsScreen()),
-                                      ),
-                                      _ServiceCard(
-                                        title: 'البرودباند',
-                                        sub: '$_pppActive من $_pppTotal',
-                                        icon: Icons.router_rounded,
-                                        onTap: () => _openRoute(const PppoeScreen()),
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+                                      child: Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text('الخدمات', style: TextStyle(color: pal.text, fontSize: 13, fontWeight: FontWeight.w800)),
+                                          Text('10 أدوات', style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 12),
-                                    _gridPair(
-                                      _ServiceCard(
-                                        title: 'يوزر منجر',
-                                        icon: Icons.groups_rounded,
-                                        onTap: () => _openSheet(const _ProfilesAndUmSheet()),
-                                      ),
-                                      _ServiceCard(
-                                        title: 'هوتسبوت',
-                                        sub: '$_hsCardsTotal',
-                                        icon: Icons.confirmation_number_rounded,
-                                        goldTint: true,
-                                        onTap: () => _openRoute(const HotspotScreen()),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _gridPair(
-                                      _ServiceCard(
-                                        title: 'الإضافات و CLI',
-                                        icon: Icons.terminal_rounded,
-                                        goldTint: true,
-                                        onTap: () => _openSheet(const _ToolsCliSheet()),
-                                      ),
-                                      _ServiceCard(
-                                        title: 'نسخة/استعادة',
-                                        icon: Icons.storage_rounded,
-                                        outlineBox: true,
-                                        onTap: () => _openRoute(const BackupRestoreScreen()),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _gridPair(
-                                      _ServiceCard(
-                                        title: 'المبيعات',
-                                        sub: salesSub,
-                                        icon: Icons.show_chart_rounded,
-                                        outlineBox: true,
-                                        onTap: () => _openRoute(const BillingScreen()),
-                                      ),
-                                      _ServiceCard(
-                                        title: 'الاشعارات',
-                                        sub: _alerts.isNotEmpty ? '${_alerts.length} تنبيه' : '',
-                                        icon: Icons.send_rounded,
-                                        goldTint: true,
-                                        onTap: _openAlertsAndLogs,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _gridPair(
-                                      _ServiceCard(
-                                        title: 'قطع البث',
-                                        sub: '$_neighborsCount',
-                                        icon: Icons.sensors_rounded,
-                                        goldTint: true,
-                                        onTap: () => _openRoute(const BroadcastDevicesScreen()),
-                                      ),
-                                      _ServiceCard(
-                                        title: 'تكامل واتساب',
-                                        icon: Icons.chat_bubble_outline_rounded,
-                                        waStyle: true,
-                                        onTap: () => _openRoute(const WhatsappHubScreen()),
-                                      ),
+                                    GridView.count(
+                                      crossAxisCount: 5,
+                                      mainAxisSpacing: 8,
+                                      crossAxisSpacing: 8,
+                                      childAspectRatio: 0.91,
+                                      shrinkWrap: true,
+                                      physics: const NeverScrollableScrollPhysics(),
+                                      children: [
+                                        _NovaServiceTile(title: 'الأكتف', count: '${_pppActive + _hsActive}', icon: Icons.people_alt_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const ActiveSessionsScreen())),
+                                        _NovaServiceTile(title: 'البرودباند', count: '$_pppActive/$_pppTotal', icon: Icons.router_rounded, colors: const [Color(0xFFDB2777), Color(0xFFF472B6)], onTap: () => _openRoute(const PppoeScreen())),
+                                        _NovaServiceTile(title: 'هوتسبوت', count: '$_hsCardsTotal', icon: Icons.wifi_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const HotspotScreen())),
+                                        _NovaServiceTile(title: 'يوزر منجر', icon: Icons.groups_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openSheet(const _ProfilesAndUmSheet())),
+                                        _NovaServiceTile(title: 'نسخ/استعادة', icon: Icons.inventory_2_rounded, colors: const [Color(0xFFB45309), Color(0xFFFBBF24)], onTap: () => _openRoute(const BackupRestoreScreen())),
+                                        _NovaServiceTile(title: 'الإضافات', icon: Icons.terminal_rounded, colors: const [Color(0xFF4338CA), Color(0xFF818CF8)], onTap: () => _openSheet(const _ToolsCliSheet())),
+                                        _NovaServiceTile(title: 'الإشعارات', count: _alerts.isEmpty ? '' : '${_alerts.length}', icon: Icons.notifications_active_rounded, colors: const [Color(0xFFDB2777), Color(0xFFF472B6)], onTap: _openAlertsAndLogs),
+                                        _NovaServiceTile(title: 'المبيعات', count: salesSub, icon: Icons.query_stats_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const BillingScreen())),
+                                        _NovaServiceTile(title: 'واتساب', icon: Icons.chat_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const WhatsappHubScreen())),
+                                        _NovaServiceTile(title: 'الأبراج', count: '$_towersCount', icon: Icons.cell_tower_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const TowersScreen())),
+                                      ],
                                     ),
                                   ],
                                 ),
@@ -2261,6 +2213,101 @@ class _ServiceCard extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _NovaServiceTile extends StatelessWidget {
+  final String title;
+  final String count;
+  final IconData icon;
+  final List<Color> colors;
+  final VoidCallback onTap;
+
+  const _NovaServiceTile({
+    required this.title,
+    this.count = '',
+    required this.icon,
+    required this.colors,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return _TactileWrap(
+      onTap: () {
+        _hapticLight();
+        onTap();
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [pal.cardTop.withAlpha(0xF2), pal.cardBot.withAlpha(0xE8)],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: colors.first.withAlpha(0x66), width: 0.8),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withAlpha(0x38), blurRadius: 15, offset: const Offset(0, 8)),
+            BoxShadow(color: colors.first.withAlpha(0x16), blurRadius: 12, spreadRadius: -4),
+          ],
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned(
+              top: 0, left: 8, right: 8,
+              child: Container(
+                height: 1,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [Colors.transparent, colors.last.withAlpha(0xB0), Colors.transparent]),
+                ),
+              ),
+            ),
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(3, 7, 3, 5),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 32, height: 32,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: [BoxShadow(color: colors.last.withAlpha(0x55), blurRadius: 10, offset: const Offset(0, 4))],
+                        border: Border.all(color: Colors.white.withAlpha(0x35), width: 0.7),
+                      ),
+                      child: Icon(icon, color: Colors.white, size: 17),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                      style: TextStyle(color: pal.text, fontSize: 9.2, fontWeight: FontWeight.w700, height: 1.15)),
+                  ],
+                ),
+              ),
+            ),
+            if (count.isNotEmpty)
+              Positioned(
+                top: -5, left: -3,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: colors.last,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: pal.bg, width: 1.5),
+                    boxShadow: [BoxShadow(color: colors.last.withAlpha(0x55), blurRadius: 7)],
+                  ),
+                  child: Text(count, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w800, height: 1.1)),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
