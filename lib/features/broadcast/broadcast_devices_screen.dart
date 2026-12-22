@@ -317,6 +317,7 @@ class _ProbeStat {
   final double avgMs;
   final double jitterMs;
   final int lossPct;
+  final String error;
 
   const _ProbeStat({
     required this.sent,
@@ -324,6 +325,7 @@ class _ProbeStat {
     required this.avgMs,
     required this.jitterMs,
     required this.lossPct,
+    this.error = '',
   });
 }
 
@@ -340,9 +342,15 @@ Future<_ProbeStat> _probeRadio(String ip, {int count = 4, int size = 56, String 
     params.remove('interval');
     r = await api.command('/ping', params, const Duration(seconds: 10));
   }
-  if (!r.ok && params.containsKey('size')) {
-    params.remove('size');
-    r = await api.command('/ping', params, const Duration(seconds: 10));
+  if (!r.ok) {
+    return _ProbeStat(
+      sent: count,
+      recv: 0,
+      avgMs: 0,
+      jitterMs: 0,
+      lossPct: 0,
+      error: r.error.isNotEmpty ? r.error : 'تعذّر تنفيذ أمر Ping بالحجم المطلوب',
+    );
   }
 
   int sent = count;
@@ -447,6 +455,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
 
   Future<void> _initAndLoad() async {
     await _loadPinned();
+    if (!mounted) return;
     await _loadFleet();
   }
 
@@ -468,14 +477,17 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
     } catch (_) {}
   }
 
-  Future<void> _savePinned() async {
+  Future<bool> _savePinned() async {
     try {
       final sp = await SharedPreferences.getInstance();
-      await sp.setString(_kPinnedDishesKey, jsonEncode(_pinned.map((e) => e.toMap()).toList()));
-    } catch (_) {}
+      return await sp.setString(_kPinnedDishesKey, jsonEncode(_pinned.map((e) => e.toMap()).toList()));
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _loadFleet() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = '';
@@ -502,6 +514,11 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
       final arpRes = await api.command('/ip/arp/print', {
         '.proplist': 'address,mac-address,interface,complete',
       });
+
+      final readWarnings = <String>[];
+      if (!ethRes.ok) readWarnings.add('تعذرت قراءة سرعات المنافذ');
+      if (!nbrRes.ok) readWarnings.add('تعذر اكتشاف الجيران عبر Neighbor');
+      if (!arpRes.ok) readWarnings.add('تعذر قراءة جدول ARP');
 
       if (!mounted) return;
 
@@ -726,6 +743,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
         _hiddenArpOnly = hiddenArp;
         _ports = ports;
         _portByName = portMap;
+        _error = readWarnings.join(' • ');
         _loading = false;
       });
     } catch (e) {
@@ -757,38 +775,49 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
   // ---------------------------------------------------------------------------
 
   Future<void> _probeSingle(_RadioNode n, {bool heavy = false}) async {
-    if (n.ip.isEmpty || n.probing) return;
+    if (n.ip.isEmpty || n.probing || !mounted) return;
     _hTap();
     setState(() => n.probing = true);
-    final stat = await _probeRadio(n.ip, count: heavy ? 4 : 3, size: heavy ? 1472 : 56);
-    if (!mounted) return;
-    setState(() {
-      n.probing = false;
-      n.avgMs = stat.recv > 0 ? stat.avgMs : null;
-      n.jitterMs = stat.recv > 0 ? stat.jitterMs : null;
-      n.lossPct = stat.lossPct;
-      n.lastHeavy = heavy;
-      if (stat.recv > 0) {
-        n.latencyHistory.add(stat.avgMs);
-        if (n.latencyHistory.length > 14) n.latencyHistory.removeAt(0);
+    try {
+      final stat = await _probeRadio(n.ip, count: heavy ? 4 : 3, size: heavy ? 1472 : 56);
+      if (!mounted) return;
+      if (stat.error.isNotEmpty) {
+        setState(() => n.probing = false);
+        showNovaToast(context, 'تعذّر تنفيذ الفحص: ${stat.error}', error: true);
+        return;
       }
-    });
-    if (heavy) {
-      showNovaToast(
-        context,
-        stat.lossPct == 0
-            ? 'ضغط 1472B على ${n.displayName}: ${stat.avgMs.toStringAsFixed(1)}ms • Jitter ${stat.jitterMs.toStringAsFixed(1)}ms ✓'
-            : 'تحذير 1472B على ${n.displayName}: فقدان ${stat.lossPct}% (${stat.recv}/${stat.sent})',
-        error: stat.lossPct > 0,
-      );
+      setState(() {
+        n.probing = false;
+        n.avgMs = stat.recv > 0 ? stat.avgMs : null;
+        n.jitterMs = stat.recv > 0 ? stat.jitterMs : null;
+        n.lossPct = stat.lossPct;
+        n.lastHeavy = heavy;
+        if (stat.recv > 0) {
+          n.latencyHistory.add(stat.avgMs);
+          if (n.latencyHistory.length > 14) n.latencyHistory.removeAt(0);
+        }
+      });
+      if (heavy) {
+        showNovaToast(
+          context,
+          stat.lossPct == 0
+              ? 'اختبار 1472B فعلي على ${n.displayName}: ${stat.avgMs.toStringAsFixed(1)}ms • Jitter ${stat.jitterMs.toStringAsFixed(1)}ms ✓'
+              : 'اختبار 1472B: فقدان ${stat.lossPct}% على ${n.displayName}',
+          error: stat.lossPct > 0,
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => n.probing = false);
+      showNovaToast(context, 'تعذّر إكمال فحص ${n.displayName}: $e', error: true);
     }
   }
 
   Future<void> _sweepAllVisible() async {
-    if (_sweepingAll) return;
+    if (_sweepingAll || !mounted) return;
     final targets = _visibleNodes().where((n) => n.ip.isNotEmpty).take(35).toList();
     if (targets.isEmpty) {
-      showNovaToast(context, 'لا توجد صحون بعناوين IP للفحص');
+      showNovaToast(context, 'لا توجد أجهزة بعناوين IP قابلة للفحص');
       return;
     }
     _hHeavy();
@@ -797,30 +826,57 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
       _sweepDone = 0;
       _sweepTotal = targets.length;
     });
+
+    var failed = 0;
     try {
       for (int i = 0; i < targets.length; i++) {
         if (!mounted || !_sweepingAll) break;
         final n = targets[i];
         setState(() => n.probing = true);
-        final stat = await _probeRadio(n.ip, count: 2, interval: '200ms');
-        if (!mounted) break;
-        setState(() {
-          n.probing = false;
-          n.avgMs = stat.recv > 0 ? stat.avgMs : null;
-          n.jitterMs = stat.recv > 0 ? stat.jitterMs : null;
-          n.lossPct = stat.lossPct;
-          n.lastHeavy = false;
-          if (stat.recv > 0) {
-            n.latencyHistory.add(stat.avgMs);
-            if (n.latencyHistory.length > 14) n.latencyHistory.removeAt(0);
+        try {
+          final stat = await _probeRadio(n.ip, count: 2, interval: '200ms');
+          if (!mounted) break;
+          if (stat.error.isNotEmpty) {
+            failed++;
+            setState(() {
+              n.probing = false;
+              _sweepDone = i + 1;
+            });
+            continue;
           }
-          _sweepDone = i + 1;
-        });
+          setState(() {
+            n.probing = false;
+            n.avgMs = stat.recv > 0 ? stat.avgMs : null;
+            n.jitterMs = stat.recv > 0 ? stat.jitterMs : null;
+            n.lossPct = stat.lossPct;
+            n.lastHeavy = false;
+            if (stat.recv > 0) {
+              n.latencyHistory.add(stat.avgMs);
+              if (n.latencyHistory.length > 14) n.latencyHistory.removeAt(0);
+            }
+            _sweepDone = i + 1;
+          });
+        } catch (_) {
+          failed++;
+          if (!mounted) break;
+          setState(() {
+            n.probing = false;
+            _sweepDone = i + 1;
+          });
+        }
       }
     } finally {
       if (mounted) {
+        final stoppedEarly = !_sweepingAll && _sweepDone < targets.length;
+        final completed = _sweepDone;
         setState(() => _sweepingAll = false);
-        showNovaToast(context, 'اكتمل فحص $_sweepDone صحن بنجاح ✓');
+        if (stoppedEarly) {
+          showNovaToast(context, 'تم إيقاف الفحص بعد $completed من ${targets.length} جهاز');
+        } else if (failed > 0) {
+          showNovaToast(context, 'اكتمل جزئياً: ${completed - failed} ناجح • $failed تعذّر فحصه', error: true);
+        } else {
+          showNovaToast(context, 'اكتمل فحص $completed جهاز بنجاح ✓');
+        }
       }
     }
   }
@@ -831,13 +887,25 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
       return;
     }
     final pfx = _subnetPrefixCtrl.text.trim();
-    final s = (int.tryParse(_subnetStartCtrl.text.trim()) ?? 1).clamp(1, 254);
-    final e = (int.tryParse(_subnetEndCtrl.text.trim()) ?? 30).clamp(s, 254);
-    if (!RegExp(r'^\d{1,3}\.\d{1,3}\.\d{1,3}\.$').hasMatch(pfx)) {
-      showNovaToast(context, 'أدخل بداية الشبكة بشكل صحيح مثل 192.168.1.', error: true);
+    final parts = pfx.endsWith('.') ? pfx.substring(0, pfx.length - 1).split('.') : <String>[];
+    final validPrefix = parts.length == 3 &&
+        parts.every((part) {
+          final value = int.tryParse(part);
+          return value != null && value >= 0 && value <= 255;
+        });
+    final start = int.tryParse(_subnetStartCtrl.text.trim());
+    final requestedEnd = int.tryParse(_subnetEndCtrl.text.trim());
+    if (!validPrefix || start == null || requestedEnd == null ||
+        start < 1 || start > 254 || requestedEnd < start || requestedEnd > 254) {
+      showNovaToast(context, 'تحقق من الشبكة ونطاق العناوين؛ مثال 192.168.1. من 1 إلى 30', error: true);
       return;
     }
-    final total = (e - s + 1).clamp(1, 80);
+    final s = start;
+    final e = math.min(requestedEnd, s + 79).toInt();
+    final total = e - s + 1;
+    if (e < requestedEnd) {
+      showNovaToast(context, 'حُدّد الفحص بأول 80 عنواناً لحماية الراوتر');
+    }
     _hHeavy();
     setState(() {
       _subnetScanning = true;
@@ -848,11 +916,17 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
 
     final found = <_RadioNode>[];
     final api = MikroTikClient.instance;
+    String scanError = '';
     try {
       for (int i = 0; i < total; i++) {
         if (!mounted || !_subnetScanning) break;
         final ip = '$pfx${s + i}';
         final stat = await _probeRadio(ip, count: 1, interval: '180ms');
+        if (!mounted || !_subnetScanning) break;
+        if (stat.error.isNotEmpty) {
+          scanError = stat.error;
+          break;
+        }
         if (stat.recv > 0) {
           final arp = await api.command('/ip/arp/print', {'?address': ip, '.proplist': 'mac-address,interface'});
           final mac = arp.ok && arp.rows.isNotEmpty ? (arp.rows.first['mac-address'] ?? '').trim().toUpperCase() : '';
@@ -886,10 +960,19 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
           });
         }
       }
+    } catch (e) {
+      scanError = e.toString();
     } finally {
       if (mounted) {
+        final completed = _subnetDone >= total;
         setState(() => _subnetScanning = false);
-        showNovaToast(context, 'تم العثور على ${found.length} جهاز شغّال في النطاق ✓');
+        if (scanError.isNotEmpty) {
+          showNovaToast(context, 'توقف مسح النطاق: $scanError', error: true);
+        } else if (completed) {
+          showNovaToast(context, 'اكتمل المسح: ${found.length} جهاز مستجيب من $total عنوان ✓');
+        } else {
+          showNovaToast(context, 'تم إيقاف المسح بعد ${_subnetDone} من $total عنوان');
+        }
       }
     }
   }
@@ -1002,9 +1085,15 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                       role: role,
                       preferHttps: preferHttps,
                     );
+                    final previousPinned = List<_PinnedRadio>.from(_pinned);
                     _pinned.removeWhere((x) => x.ip == ip);
                     _pinned.insert(0, item);
-                    await _savePinned();
+                    final saved = await _savePinned();
+                    if (!saved) {
+                      _pinned = previousPinned;
+                      if (ctx.mounted) showNovaToast(ctx, 'تعذّر حفظ التثبيت على هذا الجهاز', error: true);
+                      return;
+                    }
                     if (ctx.mounted) Navigator.of(ctx).pop();
                     if (mounted) {
                       showNovaToast(context, 'تم تثبيت ${item.name} في أعلى القائمة ✓');
@@ -1019,8 +1108,14 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                     icon: Icons.delete_outline_rounded,
                     danger: true,
                     onTap: () async {
+                      final previousPinned = List<_PinnedRadio>.from(_pinned);
                       _pinned.removeWhere((x) => x.ip == existing.ip);
-                      await _savePinned();
+                      final saved = await _savePinned();
+                      if (!saved) {
+                        _pinned = previousPinned;
+                        if (ctx.mounted) showNovaToast(ctx, 'تعذّر حفظ إزالة التثبيت', error: true);
+                        return;
+                      }
                       if (ctx.mounted) Navigator.of(ctx).pop();
                       if (mounted) {
                         showNovaToast(context, 'تم إلغاء التثبيت ✓');
@@ -1034,7 +1129,12 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
           ),
         ),
       ),
-    );
+    ).whenComplete(() {
+      nameCtrl.dispose();
+      ipCtrl.dispose();
+      ifCtrl.dispose();
+      noteCtrl.dispose();
+    });
   }
 
   Future<void> _openRadioXRay(_RadioNode node) async {
