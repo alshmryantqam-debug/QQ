@@ -1395,7 +1395,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
               ),
               const SizedBox(height: 8),
               SizedBox(
-                height: 30,
+                height: 38,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
