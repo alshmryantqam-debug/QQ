@@ -1666,23 +1666,25 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       ),
                                     ),
                                     GridView.count(
-                                      crossAxisCount: 5,
-                                      mainAxisSpacing: 5,
-                                      crossAxisSpacing: 5,
-                                      childAspectRatio: 0.90,
+                                      // Two generous RTL columns restore the classic right/left
+                                      // service layout and make every shortcut easy to hit.
+                                      crossAxisCount: 2,
+                                      mainAxisSpacing: 12,
+                                      crossAxisSpacing: 12,
+                                      mainAxisExtent: 122,
                                       shrinkWrap: true,
                                       physics: const NeverScrollableScrollPhysics(),
                                       children: [
-                                        _NovaServiceTile(title: 'الأكتف', count: '${_pppActive + _hsActive}', icon: Icons.people_alt_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const ActiveSessionsScreen())),
-                                        _NovaServiceTile(title: 'البرودباند', count: '$_pppActive/$_pppTotal', icon: Icons.router_rounded, colors: const [Color(0xFFDB2777), Color(0xFFF472B6)], onTap: () => _openRoute(const PppoeScreen())),
-                                        _NovaServiceTile(title: 'هوتسبوت', count: '$_hsCardsTotal', icon: Icons.wifi_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const HotspotScreen())),
-                                        _NovaServiceTile(title: 'يوزر منجر', icon: Icons.groups_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openSheet(const _ProfilesAndUmSheet())),
-                                        _NovaServiceTile(title: 'نسخ/استعادة', icon: Icons.inventory_2_rounded, colors: const [Color(0xFFB45309), Color(0xFFFBBF24)], onTap: () => _openRoute(const BackupRestoreScreen())),
-                                        _NovaServiceTile(title: 'الإضافات', icon: Icons.terminal_rounded, colors: const [Color(0xFF4338CA), Color(0xFF818CF8)], onTap: () => _openSheet(const _ToolsCliSheet())),
-                                        _NovaServiceTile(title: 'الإشعارات', count: _alerts.isEmpty ? '' : '${_alerts.length}', icon: Icons.notifications_active_rounded, colors: const [Color(0xFFDB2777), Color(0xFFF472B6)], onTap: _openAlertsAndLogs),
-                                        _NovaServiceTile(title: 'المبيعات', count: salesSub, icon: Icons.query_stats_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const BillingScreen())),
-                                        _NovaServiceTile(title: 'واتساب', icon: Icons.chat_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const WhatsappHubScreen())),
-                                        _NovaServiceTile(title: 'الأبراج', count: '$_towersCount', icon: Icons.cell_tower_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const TowersScreen())),
+                                        _NovaServiceTile(title: 'البرودباند', subtitle: 'مشتركو PPPoE', count: '$_pppActive/$_pppTotal', icon: Icons.router_rounded, colors: const [Color(0xFFB7791F), Color(0xFFF4C66A)], onTap: () => _openRoute(const PppoeScreen())),
+                                        _NovaServiceTile(title: 'الأكتف', subtitle: 'الجلسات المتصلة الآن', count: '${_pppActive + _hsActive}', icon: Icons.people_alt_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const ActiveSessionsScreen())),
+                                        _NovaServiceTile(title: 'يوزر منجر', subtitle: 'المستخدمون والباقات', icon: Icons.groups_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openSheet(const _ProfilesAndUmSheet(initialTab: 1))),
+                                        _NovaServiceTile(title: 'هوتسبوت', subtitle: 'الكروت وجلسات الواي فاي', count: '$_hsCardsTotal', icon: Icons.wifi_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const HotspotScreen())),
+                                        _NovaServiceTile(title: 'نسخ/استعادة', subtitle: 'نسخ احتياطي وحماية', icon: Icons.inventory_2_rounded, colors: const [Color(0xFFB45309), Color(0xFFFBBF24)], onTap: () => _openRoute(const BackupRestoreScreen())),
+                                        _NovaServiceTile(title: 'الإضافات', subtitle: 'أدوات الشبكة وCLI', icon: Icons.terminal_rounded, colors: const [Color(0xFF4338CA), Color(0xFF818CF8)], onTap: () => _openSheet(const _ToolsCliSheet())),
+                                        _NovaServiceTile(title: 'الإشعارات', subtitle: 'الأحداث والتنبيهات', count: _alerts.isEmpty ? '' : '${_alerts.length}', icon: Icons.notifications_active_rounded, colors: const [Color(0xFFDB2777), Color(0xFFF472B6)], onTap: _openAlertsAndLogs),
+                                        _NovaServiceTile(title: 'المبيعات', subtitle: 'الفواتير والإيرادات', count: salesSub, icon: Icons.query_stats_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const BillingScreen())),
+                                        _NovaServiceTile(title: 'واتساب', subtitle: 'مركز الرسائل', icon: Icons.chat_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const WhatsappHubScreen())),
+                                        _NovaServiceTile(title: 'الأبراج', subtitle: 'أجهزة البث والربط', count: '$_towersCount', icon: Icons.cell_tower_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const TowersScreen())),
                                       ],
                                     ),
                                   ],
@@ -2223,6 +2225,7 @@ class _ServiceCard extends StatelessWidget {
 
 class _NovaServiceTile extends StatelessWidget {
   final String title;
+  final String subtitle;
   final String count;
   final IconData icon;
   final List<Color> colors;
@@ -2230,6 +2233,7 @@ class _NovaServiceTile extends StatelessWidget {
 
   const _NovaServiceTile({
     required this.title,
+    this.subtitle = '',
     this.count = '',
     required this.icon,
     required this.colors,
@@ -2239,77 +2243,130 @@ class _NovaServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    return _TactileWrap(
-      onTap: () {
-        _hapticLight();
-        onTap();
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: [pal.cardTop.withAlpha(0xF2), pal.cardBot.withAlpha(0xE8)],
+    return Semantics(
+      button: true,
+      label: '$title${count.isNotEmpty ? ', $count' : ''}',
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                Color.alphaBlend(colors.first.withAlpha(0x12), pal.cardTop),
+                pal.cardBot.withAlpha(0xF5),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(21),
+            border: Border.all(color: colors.first.withAlpha(0x85), width: 1.05),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withAlpha(0x42), blurRadius: 16, offset: const Offset(0, 8)),
+              BoxShadow(color: colors.first.withAlpha(0x1E), blurRadius: 15, spreadRadius: -4),
+            ],
           ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: colors.first.withAlpha(0x66), width: 0.8),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withAlpha(0x38), blurRadius: 15, offset: const Offset(0, 8)),
-            BoxShadow(color: colors.first.withAlpha(0x16), blurRadius: 12, spreadRadius: -4),
-          ],
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned(
-              top: 0, left: 8, right: 8,
-              child: Container(
-                height: 1,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [Colors.transparent, colors.last.withAlpha(0xB0), Colors.transparent]),
-                ),
-              ),
-            ),
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      width: 36, height: 36,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
-                        borderRadius: BorderRadius.circular(11),
-                        boxShadow: [BoxShadow(color: colors.last.withAlpha(0x55), blurRadius: 10, offset: const Offset(0, 4))],
-                        border: Border.all(color: Colors.white.withAlpha(0x35), width: 0.7),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: Stack(
+              children: [
+                // A fine champagne highlight across the card's upper edge.
+                Positioned(
+                  top: 0,
+                  left: 12,
+                  right: 12,
+                  child: Container(
+                    height: 1.2,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.transparent, pal.g1.withAlpha(0xA8), colors.last.withAlpha(0x95), Colors.transparent],
                       ),
-                      child: Icon(icon, color: Colors.white, size: 19),
                     ),
-                    const SizedBox(height: 6),
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-                      style: TextStyle(color: pal.text, fontSize: 9.8, fontWeight: FontWeight.w700, height: 1.15)),
-                  ],
-                ),
-              ),
-            ),
-            if (count.isNotEmpty)
-              Positioned(
-                top: -5, left: -3,
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: colors.last,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: pal.bg, width: 1.5),
-                    boxShadow: [BoxShadow(color: colors.last.withAlpha(0x55), blurRadius: 7)],
                   ),
-                  child: Text(count, textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w800, height: 1.1)),
                 ),
-              ),
-          ],
+                // A quiet accent bloom adds depth without expensive blur effects.
+                Positioned(
+                  left: -34,
+                  bottom: -42,
+                  child: Container(
+                    width: 104,
+                    height: 104,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: colors.last.withAlpha(0x0C),
+                    ),
+                  ),
+                ),
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 49,
+                          height: 49,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [colors.last, colors.first],
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: Colors.white.withAlpha(0x42), width: 0.9),
+                            boxShadow: [
+                              BoxShadow(color: colors.last.withAlpha(0x42), blurRadius: 13, offset: const Offset(0, 5)),
+                              BoxShadow(color: pal.g1.withAlpha(0x12), blurRadius: 8, spreadRadius: -3),
+                            ],
+                          ),
+                          child: Icon(icon, color: Colors.white, size: 25),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: pal.text, fontSize: 13.6, fontWeight: FontWeight.w800, height: 1.1),
+                        ),
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: pal.muted, fontSize: 10.2, fontWeight: FontWeight.w500, height: 1.1),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (count.isNotEmpty)
+                  Positioned(
+                    top: 7,
+                    left: 8,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 25, minHeight: 20),
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(colors: [colors.first.withAlpha(0xF5), colors.last.withAlpha(0xE8)]),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: Colors.white.withAlpha(0x45), width: 0.7),
+                        boxShadow: [BoxShadow(color: colors.last.withAlpha(0x30), blurRadius: 8, offset: const Offset(0, 3))],
+                      ),
+                      child: Text(
+                        count,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.1),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -3494,7 +3551,10 @@ class _DualWavePainter extends CustomPainter {
 
 /// 6. PROFILES & USER MANAGER SHEET
 class _ProfilesAndUmSheet extends StatefulWidget {
-  const _ProfilesAndUmSheet();
+  final int initialTab;
+
+  const _ProfilesAndUmSheet({this.initialTab = 0});
+
   @override
   State<_ProfilesAndUmSheet> createState() => _ProfilesAndUmSheetState();
 }
@@ -3508,6 +3568,7 @@ class _ProfilesAndUmSheetState extends State<_ProfilesAndUmSheet> {
   @override
   void initState() {
     super.initState();
+    _tab = widget.initialTab.clamp(0, 1);
     _load();
   }
 
