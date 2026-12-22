@@ -438,6 +438,10 @@ class _HotspotScreenState extends State<HotspotScreen> {
   String _hostQuery = '';
 
   // Tab 4 Factory state
+  final _quickCodeCtrl = TextEditingController();
+  final _quickPassCtrl = TextEditingController();
+  String _quickProfile = '';
+  bool _quickCreating = false;
   final _facCountCtrl = TextEditingController(text: '25');
   final _facPrefixCtrl = TextEditingController(text: '');
   final _facPriceCtrl = TextEditingController(text: '1');
@@ -473,6 +477,8 @@ class _HotspotScreenState extends State<HotspotScreen> {
     _hostSearchDebounce?.cancel();
     _searchCtrl.dispose();
     _hostSearchCtrl.dispose();
+    _quickCodeCtrl.dispose();
+    _quickPassCtrl.dispose();
     _facCountCtrl.dispose();
     _facPrefixCtrl.dispose();
     _facPriceCtrl.dispose();
@@ -1084,9 +1090,96 @@ class _HotspotScreenState extends State<HotspotScreen> {
     );
   }
 
+  Future<void> _openGeneratedVipCard(_GeneratedCard card) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _VipVoucherCardSheet(
+        networkName: _networkName,
+        code: card.code,
+        password: card.password,
+        profile: card.profile,
+        quotaLabel: card.quotaLabel,
+        timeLabel: card.timeLabel,
+        price: card.price,
+        onNetworkNameSaved: (v) {
+          if (mounted) setState(() => _networkName = v);
+        },
+      ),
+    );
+  }
+
+  Future<void> _runQuickCreate() async {
+    if (_quickCreating || _facGenerating) return;
+    final code = _quickCodeCtrl.text.trim();
+    final profile = _quickProfile.isNotEmpty
+        ? _quickProfile
+        : (_profiles.isNotEmpty ? _profiles.first.name : '');
+    final password = _quickPassCtrl.text.trim().isEmpty
+        ? code
+        : _quickPassCtrl.text.trim();
+
+    if (code.isEmpty) {
+      showNovaToast(context, 'اكتب رمز الكرت أولاً', error: true);
+      return;
+    }
+    if (profile.isEmpty) {
+      showNovaToast(context, 'لا توجد باقة جاهزة. أنشئ باقة أولاً', error: true);
+      return;
+    }
+    if (_users.any((u) => u.name.toLowerCase() == code.toLowerCase())) {
+      showNovaToast(context, 'هذا الرمز موجود مسبقاً على الراوتر', error: true);
+      return;
+    }
+
+    final now = DateTime.now();
+    final batch = 'QUICK_${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
+    final card = _GeneratedCard(
+      code: code,
+      password: password,
+      profile: profile,
+      quotaLabel: 'حسب الباقة',
+      timeLabel: 'حسب الباقة',
+      batchTag: batch,
+      price: 0,
+    );
+
+    _hHeavy();
+    setState(() => _quickCreating = true);
+    try {
+      final result = await MikroTikClient.instance.command('/ip/hotspot/user/add', {
+        'name': code,
+        'password': password,
+        'profile': profile,
+        'comment': 'NOVA_B:$batch',
+      });
+      if (!mounted) return;
+      if (!result.ok) {
+        showNovaToast(context, result.error, error: true);
+        return;
+      }
+      setState(() {
+        _lastGenerated = [card];
+        _quickCodeCtrl.clear();
+        _quickPassCtrl.clear();
+      });
+      showNovaToast(context, 'تم إنشاء الكرت على الراوتر بنجاح ✓');
+      await _loadAll();
+      if (mounted) await _openGeneratedVipCard(card);
+    } finally {
+      if (mounted) setState(() => _quickCreating = false);
+    }
+  }
+
   Future<void> _runFactoryGenerate() async {
     if (_facGenerating) return;
-    final count = (int.tryParse(_facCountCtrl.text.trim()) ?? 0).clamp(1, 250);
+    final parsedCount = int.tryParse(_facCountCtrl.text.trim());
+    if (parsedCount == null || parsedCount < 1 || parsedCount > 250) {
+      showNovaToast(context, 'عدد الكروت يجب أن يكون بين 1 و250', error: true);
+      return;
+    }
+    final count = parsedCount;
     if (_facProfile.isEmpty) {
       showNovaToast(context, 'اختر الباقة أولاً (أو أنشئ باقة من تبويب الباقات)', error: true);
       return;
@@ -1128,6 +1221,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
     });
 
     final created = <_GeneratedCard>[];
+    var failed = 0;
     final api = MikroTikClient.instance;
 
     try {
@@ -1165,6 +1259,8 @@ class _HotspotScreenState extends State<HotspotScreen> {
             batchTag: batchName,
             price: price,
           ));
+        } else {
+          failed++;
         }
         if (mounted && (i % 2 == 0 || i == count - 1)) {
           setState(() => _facDone = i + 1);
@@ -1176,7 +1272,13 @@ class _HotspotScreenState extends State<HotspotScreen> {
           _facGenerating = false;
           _lastGenerated = created;
         });
-        showNovaToast(context, 'تم توليد ${created.length} كرت بنجاح في الدفعة $batchName ✓');
+        if (created.isEmpty) {
+          showNovaToast(context, 'لم يتم إنشاء أي كرت. راجع صلاحيات الراوتر أو إعدادات الباقة', error: true);
+        } else if (failed > 0) {
+          showNovaToast(context, 'تم إنشاء ${created.length} من $count كرت؛ فشل $failed. يمكنك إرسال الناجح فقط', error: true);
+        } else {
+          showNovaToast(context, 'اكتمل إنشاء ${created.length} كرت بنجاح ✓');
+        }
         _loadAll();
       }
     }
@@ -2015,6 +2117,100 @@ class _HotspotScreenState extends State<HotspotScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _FastCard(
+            radius: 22,
+            accentStripe: pal.ok,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(gradient: pal.okGrad, borderRadius: BorderRadius.circular(14)),
+                      child: const Icon(Icons.flash_on_rounded, color: Colors.white, size: 23),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('كرت سريع واحد', style: TextStyle(color: pal.ok, fontSize: 16, fontWeight: FontWeight.w800)),
+                          Text('أنشئه على الراوتر ثم شاركه كصورة جاهزة', style: TextStyle(color: pal.muted, fontSize: 11)),
+                        ],
+                      ),
+                    ),
+                    _tag('فوري', pal.ok, pal),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: _profiles.any((p) => p.name == _quickProfile)
+                      ? _quickProfile
+                      : (_profiles.isNotEmpty ? _profiles.first.name : null),
+                  isExpanded: true,
+                  dropdownColor: pal.cardTop,
+                  decoration: const InputDecoration(labelText: 'اختر الباقة'),
+                  items: _profiles.map((p) => DropdownMenuItem<String>(
+                    value: p.name,
+                    child: Text(p.name, overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: _quickCreating || _profiles.isEmpty
+                      ? null
+                      : (v) => setState(() => _quickProfile = v ?? ''),
+                ),
+                const SizedBox(height: 9),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: TextField(
+                    controller: _quickCodeCtrl,
+                    enabled: !_quickCreating,
+                    textCapitalization: TextCapitalization.characters,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(
+                      labelText: 'اسم المستخدم / رمز الكرت',
+                      hintText: 'مثال: 583921',
+                      prefixIcon: Icon(Icons.confirmation_number_outlined),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 9),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: TextField(
+                    controller: _quickPassCtrl,
+                    enabled: !_quickCreating,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(
+                      labelText: 'كلمة المرور (اختياري)',
+                      hintText: 'اتركها فارغة لاستخدام الرمز نفسه',
+                      prefixIcon: Icon(Icons.key_rounded),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _HsBtn(
+                  label: _quickCreating ? 'جارٍ إنشاء الكرت…' : 'إنشاء ومشاركة البطاقة',
+                  icon: Icons.send_rounded,
+                  primary: true,
+                  gradient: pal.okGrad,
+                  textColor: Colors.white,
+                  loading: _quickCreating,
+                  onTap: _runQuickCreate,
+                ),
+                if (_profiles.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text('أنشئ باقة واحدة على الأقل قبل إصدار الكرت.', style: TextStyle(color: pal.warn, fontSize: 11)),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _FastCard(
             radius: 26,
             goldTint: true,
             padding: const EdgeInsets.all(15),
@@ -2258,6 +2454,20 @@ class _HotspotScreenState extends State<HotspotScreen> {
                       networkName: _networkName,
                       titleTag: _lastGenerated.first.batchTag,
                     ),
+                  ),
+                  const SizedBox(height: 8),
+                  _HsBtn(
+                    label: 'إرسال الدفعة عبر التطبيقات',
+                    icon: Icons.share_rounded,
+                    gradient: pal.okGrad,
+                    textColor: Colors.white,
+                    onTap: () async {
+                      final txt = '🎟 كروت إنترنت $_networkName\\n'
+                          'الدفعة: ${_lastGenerated.first.batchTag}\\n'
+                          'العدد: ${_lastGenerated.length}\\n\\n'
+                          '${_lastGenerated.map((c) => c.password == c.code ? c.code : '${c.code} | ${c.password}').join('\\n')}';
+                      await Share.share(txt, subject: 'كروت $_networkName');
+                    },
                   ),
                   const SizedBox(height: 8),
                   Row(
