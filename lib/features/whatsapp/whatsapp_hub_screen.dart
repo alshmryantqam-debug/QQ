@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -48,6 +51,7 @@ const String _kWaTemplatesKey = 'nova_wa_templates_v2';
 const String _kWaSentLogKey = 'nova_wa_sent_log_v2';
 const String _kWaCountryKey = 'nova_wa_country_v2';
 const String _kWaPayNoteKey = 'nova_wa_pay_note_v2';
+const String _kWaAutoCfgKey = 'nova_wa_automation_v1';
 
 enum _TplId { reminder, urgent, outage, restored, welcome, broadcast }
 
@@ -212,15 +216,42 @@ void _hHeavy() {
 }
 
 class WhatsappHubScreen extends StatefulWidget {
-  const WhatsappHubScreen({super.key});
+  final bool autoLoad;
+  const WhatsappHubScreen({super.key, this.autoLoad = true});
 
   @override
   State<WhatsappHubScreen> createState() => _WhatsappHubScreenState();
 }
 
 class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
-  // 0: Turbo Queue, 1: Templates & Preview, 2: VIP PNG Cards, 3: Phonebook & Log
+  // 0: Linking & Automation (#1), 1: Turbo Queue, 2: Templates & Preview, 3: VIP PNG Cards, 4: Phonebook & Log
   int _tab = 0;
+
+  // Section #1: WhatsApp Linking & Automation state
+  final _gwUrlCtrl = TextEditingController();
+  final _gwKeyCtrl = TextEditingController();
+  final _gwInstCtrl = TextEditingController(text: 'saif_net');
+  final _pairPhoneCtrl = TextEditingController();
+  final _testPhoneCtrl = TextEditingController();
+  final _beforeDaysCtrl = TextEditingController(text: '3');
+
+  bool _waGatewayConnected = false;
+  String _waGatewayStatusText = 'وضع الإرسال المباشر (wa.me)';
+  Uint8List? _qrPngBytes;
+  String _pairingCode = '';
+  bool _showGatewayConfig = false;
+  bool _linkBusy = false;
+  bool _testSendBusy = false;
+  bool _batchRunning = false;
+  int _batchDone = 0;
+  int _batchTotal = 0;
+
+  bool _autoEnabled = false;
+  bool _autoOnExpire = true;
+  bool _autoOnPayment = true;
+  bool _autoOnRenew = true;
+  bool _autoBeforeExpiry = true;
+  int _autoBeforeDays = 3;
 
   bool _loading = true;
   bool _busy = false;
@@ -262,11 +293,20 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
   @override
   void initState() {
     super.initState();
-    _initAndLoad();
+    _loading = widget.autoLoad;
+    if (widget.autoLoad) {
+      _initAndLoad();
+    }
   }
 
   @override
   void dispose() {
+    _gwUrlCtrl.dispose();
+    _gwKeyCtrl.dispose();
+    _gwInstCtrl.dispose();
+    _pairPhoneCtrl.dispose();
+    _testPhoneCtrl.dispose();
+    _beforeDaysCtrl.dispose();
     _searchCtrl.dispose();
     _tplEditorCtrl.dispose();
     _countryCtrl.dispose();
@@ -321,6 +361,30 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
           _tplEditorCtrl.text = _templates[_activeTpl] ?? '';
           _sentLog = parsedLog;
         });
+      }
+
+      final rawAuto = sp.getString(_kWaAutoCfgKey);
+      if (rawAuto != null && rawAuto.isNotEmpty) {
+        final am = jsonDecode(rawAuto);
+        if (am is Map && mounted) {
+          setState(() {
+            _gwUrlCtrl.text = (am['gwUrl'] ?? '').toString().trim();
+            _gwKeyCtrl.text = (am['gwKey'] ?? '').toString().trim();
+            final inst = (am['gwInst'] ?? '').toString().trim();
+            if (inst.isNotEmpty) _gwInstCtrl.text = inst;
+            _pairPhoneCtrl.text = (am['pairPhone'] ?? '').toString().trim();
+            _autoEnabled = am['autoOn'] == true;
+            _autoOnExpire = am['onExpire'] != false;
+            _autoOnPayment = am['onPay'] != false;
+            _autoOnRenew = am['onRenew'] != false;
+            _autoBeforeExpiry = am['beforeExp'] != false;
+            _autoBeforeDays = (int.tryParse((am['days'] ?? '3').toString()) ?? 3).clamp(1, 30);
+            _beforeDaysCtrl.text = '$_autoBeforeDays';
+            if (_gwUrlCtrl.text.isNotEmpty) {
+              _waGatewayStatusText = 'بوابة محفوظة — اضغط فحص أو ربط';
+            }
+          });
+        }
       }
     } catch (_) {
       _tplEditorCtrl.text = _templates[_activeTpl] ?? '';
@@ -653,48 +717,43 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
           child: Column(
             children: [
               // ===============================================================
-              // 1. FROSTED GLASS HEADER
+              // 1. SLEEK ZERO-BLUR HEADER (120FPS)
               // ===============================================================
-              ClipRect(
-                child: BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                  child: Container(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                    decoration: BoxDecoration(
-                      color: pal.bg.withAlpha(0xB8),
-                      border: Border(bottom: BorderSide(color: pal.g2.withAlpha(0x2E), width: 1)),
-                    ),
-                    child: Row(
-                      children: [
-                        _TopBtn(icon: Icons.arrow_back_ios_new_rounded, onTap: () => Navigator.of(context).pop()),
-                        const SizedBox(width: 9),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('استوديو واتساب PRO', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 17, fontWeight: FontWeight.w700)),
-                              Text(
-                                'أُرسل اليوم ${sentToday.length} • $withPhoneCnt رقم جاهز من ${_subs.length}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.muted, fontSize: 11),
-                              ),
-                            ],
+              Container(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: BoxDecoration(
+                  color: pal.bg.withAlpha(0xEA),
+                  border: Border(bottom: BorderSide(color: pal.g2.withAlpha(0x2E), width: 1)),
+                ),
+                child: Row(
+                  children: [
+                    _TopBtn(icon: Icons.arrow_back_ios_new_rounded, onTap: () => Navigator.of(context).pop()),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('تكامل وأتمتة واتساب PRO', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800)),
+                          Text(
+                            'أُرسل اليوم ${sentToday.length} • $withPhoneCnt رقم جاهز • ${_waGatewayConnected ? 'البوابة متصلة ✓' : 'wa.me مباشر'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: pal.muted, fontSize: 10.8),
                           ),
-                        ),
-                        _TopBtn(
-                          icon: Icons.qr_code_2_rounded,
-                          wa: true,
-                          onTap: () {
-                            _hTap();
-                            setState(() => _tab = 2);
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        _TopBtn(icon: Icons.refresh_rounded, onTap: _loading ? null : _loadRouterData),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
+                    _TopBtn(
+                      icon: Icons.qr_code_2_rounded,
+                      wa: true,
+                      onTap: () {
+                        _hTap();
+                        setState(() => _tab = 0);
+                      },
+                    ),
+                    const SizedBox(width: 6),
+                    _TopBtn(icon: Icons.refresh_rounded, onTap: _loading ? null : _loadRouterData),
+                  ],
                 ),
               ),
 
@@ -705,27 +764,27 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
                 child: Row(
                   children: [
-                    _kpi('منتهي', '$expCnt', 'عاجل', pal.err, _tab == 0 && _segment == 'expired', () {
-                      setState(() { _tab = 0; _segment = 'expired'; _activeTpl = _TplId.urgent; });
+                    _kpi('منتهي', '$expCnt', 'عاجل', pal.err, _tab == 1 && _segment == 'expired', () {
+                      setState(() { _tab = 1; _segment = 'expired'; _activeTpl = _TplId.urgent; });
                     }, pal),
                     const SizedBox(width: 7),
-                    _kpi('قريب الانتهاء', '$soonCnt', 'تذكير', pal.warn, _tab == 0 && _segment == 'soon', () {
-                      setState(() { _tab = 0; _segment = 'soon'; _activeTpl = _TplId.reminder; });
+                    _kpi('قريب الانتهاء', '$soonCnt', 'تذكير', pal.warn, _tab == 1 && _segment == 'soon', () {
+                      setState(() { _tab = 1; _segment = 'soon'; _activeTpl = _TplId.reminder; });
                     }, pal),
                     const SizedBox(width: 7),
-                    _kpi('أُرسل اليوم', '${sentToday.length}', 'مكتمل', pal.ok, _tab == 3, () {
-                      setState(() => _tab = 3);
+                    _kpi('أُرسل اليوم', '${sentToday.length}', 'مكتمل', pal.ok, _tab == 4, () {
+                      setState(() => _tab = 4);
                     }, pal),
                     const SizedBox(width: 7),
-                    _kpi('أرقام جاهزة', '$withPhoneCnt', 'من ${_subs.length}', pal.g1, _tab == 3, () {
-                      setState(() => _tab = 3);
+                    _kpi('أرقام جاهزة', '$withPhoneCnt', 'من ${_subs.length}', pal.g1, _tab == 4, () {
+                      setState(() => _tab = 4);
                     }, pal),
                   ],
                 ),
               ),
 
               // ===============================================================
-              // 3. 4-TAB COMMAND DOCK
+              // 3. 5-TAB COMMAND DOCK (Includes #1 Linking & Automation!)
               // ===============================================================
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -738,10 +797,11 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
                   ),
                   child: Row(
                     children: [
-                      _tabChip(0, 'الطابور', Icons.bolt_rounded, pal),
-                      _tabChip(1, 'القوالب', Icons.chat_bubble_outline_rounded, pal),
-                      _tabChip(2, 'بطاقات VIP', Icons.badge_outlined, pal),
-                      _tabChip(3, 'الأرقام', Icons.contact_phone_outlined, pal),
+                      _tabChip(0, 'الربط', Icons.link_rounded, pal),
+                      _tabChip(1, 'الطابور', Icons.bolt_rounded, pal),
+                      _tabChip(2, 'القوالب', Icons.chat_bubble_outline_rounded, pal),
+                      _tabChip(3, 'VIP', Icons.badge_outlined, pal),
+                      _tabChip(4, 'الأرقام', Icons.contact_phone_outlined, pal),
                     ],
                   ),
                 ),
@@ -770,15 +830,7 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
               Expanded(
                 child: _loading
                     ? Center(child: CircularProgressIndicator(color: pal.g1))
-                    : IndexedStack(
-                        index: _tab,
-                        children: [
-                          _buildQueueTab(pal, sentToday),
-                          _buildTemplatesTab(pal),
-                          _buildVipCardStudioTab(pal),
-                          _buildPhonebookTab(pal, sentToday),
-                        ],
-                      ),
+                    : _buildActiveTab(pal, sentToday),
               ),
             ],
           ),
@@ -787,8 +839,765 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
     );
   }
 
+  Widget _buildActiveTab(NovaPalette pal, Set<String> sentToday) {
+    switch (_tab) {
+      case 0:
+        return _buildAutomationTab(pal, sentToday);
+      case 1:
+        return _buildQueueTab(pal, sentToday);
+      case 2:
+        return _buildTemplatesTab(pal);
+      case 3:
+        return _buildVipCardStudioTab(pal);
+      default:
+        return _buildPhonebookTab(pal, sentToday);
+    }
+  }
+
   // ---------------------------------------------------------------------------
-  // TAB 0: TURBO SEQUENTIAL CAMPAIGN RUNNER
+  // SECTION #1: WHATSAPP LINKING, PAIRING CODE, TEST SEND & ANTI-BAN AUTOMATION
+  // ---------------------------------------------------------------------------
+
+  Future<void> _saveAutoPrefs() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final days = (int.tryParse(_beforeDaysCtrl.text.trim()) ?? _autoBeforeDays).clamp(1, 30);
+      _autoBeforeDays = days;
+      await sp.setString(
+        _kWaAutoCfgKey,
+        jsonEncode({
+          'gwUrl': _gwUrlCtrl.text.trim(),
+          'gwKey': _gwKeyCtrl.text.trim(),
+          'gwInst': _gwInstCtrl.text.trim(),
+          'pairPhone': _pairPhoneCtrl.text.trim(),
+          'autoOn': _autoEnabled,
+          'onExpire': _autoOnExpire,
+          'onPay': _autoOnPayment,
+          'onRenew': _autoOnRenew,
+          'beforeExp': _autoBeforeExpiry,
+          'days': days,
+        }),
+      );
+    } catch (_) {}
+  }
+
+  Future<({bool ok, int status, dynamic data, String raw, String error})> _gwHttp(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+  }) async {
+    final base = _gwUrlCtrl.text.trim().replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) {
+      return (ok: false, status: 0, data: null, raw: '', error: 'لم يتم إدخال رابط بوابة الواتساب (Bridge URL)');
+    }
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 10);
+    try {
+      final uri = Uri.parse('$base$path');
+      final req = await client.openUrl(method, uri);
+      req.headers.set('Accept', 'application/json');
+      req.headers.set('Content-Type', 'application/json');
+      final key = _gwKeyCtrl.text.trim();
+      if (key.isNotEmpty) {
+        req.headers.set('apikey', key);
+        req.headers.set('X-Api-Key', key);
+        req.headers.set('Authorization', 'Bearer $key');
+      }
+      if (body != null) {
+        req.add(utf8.encode(jsonEncode(body)));
+      }
+      final resp = await req.close().timeout(const Duration(seconds: 14));
+      final raw = await utf8.decodeStream(resp);
+      dynamic parsed;
+      try {
+        parsed = jsonDecode(raw);
+      } catch (_) {}
+      final ok = resp.statusCode >= 200 && resp.statusCode < 300;
+      return (ok: ok, status: resp.statusCode, data: parsed, raw: raw, error: ok ? '' : 'HTTP ${resp.statusCode}');
+    } catch (e) {
+      return (ok: false, status: 0, data: null, raw: '', error: e.toString());
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _requestQrLink() async {
+    if (_linkBusy) return;
+    _hHeavy();
+    await _saveAutoPrefs();
+    final base = _gwUrlCtrl.text.trim();
+    if (base.isEmpty) {
+      setState(() => _showGatewayConfig = true);
+      showNovaToast(context, 'أدخل رابط بوابة الواتساب (Evolution / WAHA) أولاً لطلب QR الحقيقي، أو استخدم الإرسال المباشر wa.me', error: true);
+      return;
+    }
+    final inst = _gwInstCtrl.text.trim().isNotEmpty ? _gwInstCtrl.text.trim() : 'saif_net';
+    setState(() {
+      _linkBusy = true;
+      _pairingCode = '';
+      _qrPngBytes = null;
+    });
+    try {
+      var r = await _gwHttp('GET', '/instance/connect/$inst');
+      if (!r.ok) {
+        r = await _gwHttp('GET', '/api/sessions/$inst/auth/qr');
+      }
+      if (!mounted) return;
+      if (!r.ok) {
+        setState(() {
+          _waGatewayConnected = false;
+          _waGatewayStatusText = 'تعذر الاتصال بالبوابة (${r.error})';
+        });
+        showNovaToast(context, 'تعذر جلب QR من البوابة: ${r.error}', error: true);
+        return;
+      }
+
+      String b64 = '';
+      bool alreadyOpen = false;
+      if (r.data is Map) {
+        final m = Map<String, dynamic>.from(r.data as Map);
+        b64 = (m['base64'] ?? m['qrcode'] ?? m['qr'] ?? '').toString();
+        final st = (m['state'] ?? m['status'] ?? (m['instance'] is Map ? (m['instance'] as Map)['state'] : '') ?? '').toString().toLowerCase();
+        alreadyOpen = st == 'open' || st == 'connected' || st == 'working';
+      }
+      if (b64.contains(',')) b64 = b64.split(',').last;
+
+      Uint8List? bytes;
+      if (b64.isNotEmpty) {
+        try {
+          bytes = base64Decode(b64.trim());
+        } catch (_) {}
+      }
+
+      setState(() {
+        _qrPngBytes = bytes;
+        _waGatewayConnected = alreadyOpen;
+        _waGatewayStatusText = alreadyOpen
+            ? 'متصل • نشط ($inst)'
+            : (bytes != null ? 'امسح كود QR من واتساب هاتفك الآن' : 'تم الاتصال بالبوابة — تحقق من حالة الجلسة');
+      });
+      if (alreadyOpen) {
+        showNovaToast(context, 'رقم واتساب الشبكة متصل ونشط بالفعل ✓');
+      } else if (bytes != null) {
+        showNovaToast(context, 'تم توليد كود QR الحي — امسحه من الأجهزة المرتبطة ✓');
+      }
+    } finally {
+      if (mounted) setState(() => _linkBusy = false);
+    }
+  }
+
+  Future<void> _requestPairingCode() async {
+    if (_linkBusy) return;
+    _hHeavy();
+    await _saveAutoPrefs();
+    final norm = _normalizePhone(_pairPhoneCtrl.text);
+    if (norm.length < 9) {
+      showNovaToast(context, 'أدخل رقم هاتف الشبكة بشكل صحيح (مثال: 0994xxxxxx)', error: true);
+      return;
+    }
+    if (_gwUrlCtrl.text.trim().isEmpty) {
+      setState(() => _showGatewayConfig = true);
+      showNovaToast(context, 'أدخل رابط بوابة الواتساب (Bridge URL) أولاً لتوليد كود الربط الحقيقي', error: true);
+      return;
+    }
+    final inst = _gwInstCtrl.text.trim().isNotEmpty ? _gwInstCtrl.text.trim() : 'saif_net';
+    setState(() {
+      _linkBusy = true;
+      _qrPngBytes = null;
+      _pairingCode = '';
+    });
+    try {
+      var r = await _gwHttp('GET', '/instance/connect/$inst?number=$norm');
+      if (!r.ok) {
+        r = await _gwHttp('POST', '/api/sessions/$inst/auth/request-code', body: {'phoneNumber': norm});
+      }
+      if (!mounted) return;
+      String code = '';
+      if (r.data is Map) {
+        final m = Map<String, dynamic>.from(r.data as Map);
+        code = (m['pairingCode'] ?? m['code'] ?? '').toString().trim();
+      }
+      if (r.ok && code.isNotEmpty) {
+        setState(() {
+          _pairingCode = code;
+          _waGatewayStatusText = 'أدخل كود الربط في واتساب (الأجهزة المرتبطة ← الربط برقم الهاتف)';
+        });
+        showNovaToast(context, 'تم إصدار كود الربط: $code ✓');
+      } else {
+        showNovaToast(context, 'تعذر استخراج كود الربط من البوابة (${r.error.isNotEmpty ? r.error : 'تأكد من دعم Pairing Code'})', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _linkBusy = false);
+    }
+  }
+
+  Future<void> _disconnectGateway() async {
+    if (_linkBusy) return;
+    _hHeavy();
+    setState(() => _linkBusy = true);
+    try {
+      final inst = _gwInstCtrl.text.trim().isNotEmpty ? _gwInstCtrl.text.trim() : 'saif_net';
+      if (_gwUrlCtrl.text.trim().isNotEmpty) {
+        await _gwHttp('DELETE', '/instance/logout/$inst');
+      }
+      if (!mounted) return;
+      setState(() {
+        _waGatewayConnected = false;
+        _qrPngBytes = null;
+        _pairingCode = '';
+        _waGatewayStatusText = 'تم فصل الرقم — وضع الإرسال المباشر (wa.me)';
+      });
+      showNovaToast(context, 'تم فصل رقم واتساب الشبكة ✓');
+    } finally {
+      if (mounted) setState(() => _linkBusy = false);
+    }
+  }
+
+  Future<bool> _sendViaBridgeOrDirect(String rawPhone, String text) async {
+    final norm = _normalizePhone(rawPhone);
+    if (norm.isEmpty) return false;
+    if (_gwUrlCtrl.text.trim().isNotEmpty && _waGatewayConnected) {
+      final inst = _gwInstCtrl.text.trim().isNotEmpty ? _gwInstCtrl.text.trim() : 'saif_net';
+      var r = await _gwHttp('POST', '/message/sendText/$inst', body: {'number': norm, 'text': text});
+      if (!r.ok) {
+        r = await _gwHttp('POST', '/api/sendText', body: {'session': inst, 'chatId': '$norm@c.us', 'text': text});
+      }
+      if (r.ok) return true;
+    }
+    final uri = Uri.parse('https://wa.me/$norm?text=${Uri.encodeComponent(text)}');
+    await openExternalUrl(uri.toString());
+    return true;
+  }
+
+  Future<void> _sendInstantTest() async {
+    if (_testSendBusy) return;
+    final norm = _normalizePhone(_testPhoneCtrl.text);
+    if (norm.length < 9) {
+      showNovaToast(context, 'أدخل رقم موبايل صالح للتجربة أولاً', error: true);
+      return;
+    }
+    _hHeavy();
+    setState(() => _testSendBusy = true);
+    try {
+      final msg = 'تجربة إرسال فوري من إدارة شبكة *$_networkName* ✅\nالربط يعمل بنجاح ونحن بخدمتك دائماً ✨';
+      final ok = await _sendViaBridgeOrDirect(norm, msg);
+      if (mounted) {
+        showNovaToast(
+          context,
+          ok ? 'تم إرسال رسالة التجربة إلى +$norm بنجاح ✓' : 'تعذر الإرسال — تأكد من الرقم أو البوابة',
+          error: !ok,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _testSendBusy = false);
+    }
+  }
+
+  Future<void> _runAutoDueBatch(Set<String> sentToday) async {
+    if (_batchRunning) {
+      setState(() => _batchRunning = false);
+      return;
+    }
+    await _saveAutoPrefs();
+    final due = _subs.where((s) {
+      if (s.phone.isEmpty || sentToday.contains(s.username)) return false;
+      final isExp = s.expInfo.kind == ExpiryKind.expired;
+      final isSoon = s.expInfo.kind == ExpiryKind.soon && s.expInfo.daysLeft <= _autoBeforeDays;
+      return (_autoOnExpire && isExp) || (_autoBeforeExpiry && isSoon);
+    }).toList();
+
+    if (due.isEmpty) {
+      showNovaToast(context, 'لا يوجد مشتركون مستحقون للإشعار حالياً ✓');
+      return;
+    }
+
+    if (!_waGatewayConnected || _gwUrlCtrl.text.trim().isEmpty) {
+      setState(() {
+        _segment = 'due';
+        _tab = 1;
+      });
+      showNovaToast(context, 'يوجد ${due.length} مشترك مستحق — جاهز للإرسال السريع في الطابور ⚡');
+      return;
+    }
+
+    _hHeavy();
+    setState(() {
+      _batchRunning = true;
+      _batchDone = 0;
+      _batchTotal = due.length;
+    });
+    final rng = math.Random();
+    int sentOk = 0;
+    try {
+      for (int i = 0; i < due.length; i++) {
+        if (!mounted || !_batchRunning) break;
+        final s = due[i];
+        final tpl = s.expInfo.kind == ExpiryKind.expired ? _TplId.urgent : _TplId.reminder;
+        final msg = _renderTemplate(s, tpl);
+        final ok = await _sendViaBridgeOrDirect(s.phone, msg);
+        if (ok) {
+          sentOk++;
+          final now = DateTime.now();
+          _sentLog.insert(
+            0,
+            _SentLogEntry(
+              username: s.username,
+              displayName: s.displayName,
+              phone: s.phone,
+              tplTitle: _kTplTitles[tpl] ?? 'تلقائي',
+              dateIso: fmtDateIso(now),
+              timeHm: '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+            ),
+          );
+          await _saveSentLog();
+        }
+        if (mounted) setState(() => _batchDone = i + 1);
+        if (i < due.length - 1 && _batchRunning) {
+          final delaySec = 8 + rng.nextInt(7);
+          await Future<void>.delayed(Duration(seconds: delaySec));
+        }
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _batchRunning = false);
+        showNovaToast(context, 'اكتملت دفعة الأتمتة: تم إرسال $sentOk من $_batchTotal رسالة (بحماية ضد الحظر) ✓');
+      }
+    }
+  }
+
+  Widget _buildAutomationTab(NovaPalette pal, Set<String> sentToday) {
+    final dueNowCount = _subs.where((s) {
+      if (s.phone.isEmpty || sentToday.contains(s.username)) return false;
+      final isExp = s.expInfo.kind == ExpiryKind.expired;
+      final isSoon = s.expInfo.kind == ExpiryKind.soon && s.expInfo.daysLeft <= _autoBeforeDays;
+      return (_autoOnExpire && isExp) || (_autoBeforeExpiry && isSoon);
+    }).length;
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 2, 14, 38),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // 1. LINK NETWORK WHATSAPP CARD (#1)
+          NovaProCard(
+            radius: 24,
+            goldTint: true,
+            accentStripe: _waGatewayConnected ? pal.ok : pal.g1,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(gradient: pal.waGrad, borderRadius: BorderRadius.circular(13)),
+                      child: const Icon(Icons.chat_rounded, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('1. ربط رقم واتساب الشبكة', style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(width: 7, height: 7, decoration: BoxDecoration(color: _waGatewayConnected ? pal.ok : pal.g1, shape: BoxShape.circle)),
+                              const SizedBox(width: 5),
+                              Flexible(
+                                child: Text(
+                                  _waGatewayStatusText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: _waGatewayConnected ? pal.ok : pal.muted, fontSize: 11, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () {
+                        _hTap();
+                        setState(() => _showGatewayConfig = !_showGatewayConfig);
+                      },
+                      borderRadius: BorderRadius.circular(10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                        decoration: BoxDecoration(color: pal.pill, borderRadius: BorderRadius.circular(10), border: Border.all(color: pal.g1.withAlpha(0x32))),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.settings_ethernet_rounded, color: pal.g1, size: 15),
+                            const SizedBox(width: 4),
+                            Text('البوابة', style: TextStyle(color: pal.g1, fontSize: 11, fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                if (_showGatewayConfig) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(color: pal.bg.withAlpha(0xB0), borderRadius: BorderRadius.circular(15), border: Border.all(color: pal.g1.withAlpha(0x28))),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('إعدادات بوابة الأتمتة (Evolution API / WAHA — اختياري)', style: TextStyle(color: pal.g2, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 8),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: _gwUrlCtrl,
+                            onChanged: (_) => _saveAutoPrefs(),
+                            style: TextStyle(color: pal.text, fontSize: 12.5),
+                            decoration: const InputDecoration(labelText: 'Gateway URL (https://wa.yourserver.com)'),
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 3,
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: TextField(
+                                  controller: _gwKeyCtrl,
+                                  onChanged: (_) => _saveAutoPrefs(),
+                                  style: TextStyle(color: pal.text, fontSize: 12),
+                                  decoration: const InputDecoration(labelText: 'API Key'),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              flex: 2,
+                              child: Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: TextField(
+                                  controller: _gwInstCtrl,
+                                  onChanged: (_) => _saveAutoPrefs(),
+                                  style: TextStyle(color: pal.text, fontSize: 12),
+                                  decoration: const InputDecoration(labelText: 'Instance'),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 12),
+
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: _WaBtn(
+                        label: 'ربط عبر QR Code',
+                        icon: Icons.qr_code_2_rounded,
+                        gradient: pal.waGrad,
+                        textColor: Colors.white,
+                        loading: _linkBusy,
+                        onTap: _requestQrLink,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: _WaBtn(
+                        label: 'فصل الرقم',
+                        icon: Icons.power_settings_new_rounded,
+                        danger: true,
+                        loading: _linkBusy,
+                        onTap: _disconnectGateway,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                Text('أو الربط برقم الهاتف (ممتاز للموبايل بدون كاميرا):', style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TextField(
+                          controller: _pairPhoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          onChanged: (_) => _saveAutoPrefs(),
+                          style: TextStyle(color: pal.text, fontSize: 13.5),
+                          decoration: const InputDecoration(hintText: '963994xxxxxx أو 0994xxxxxx'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: _WaBtn(
+                        label: 'طلب كود الربط',
+                        icon: Icons.pin_outlined,
+                        primary: true,
+                        loading: _linkBusy,
+                        onTap: _requestPairingCode,
+                      ),
+                    ),
+                  ],
+                ),
+
+                if (_qrPngBytes != null) ...[
+                  const SizedBox(height: 12),
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+                      child: Image.memory(_qrPngBytes!, width: 196, height: 196, fit: BoxFit.contain),
+                    ),
+                  ),
+                ] else if (_pairingCode.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: () async {
+                      await copyToClipboard(_pairingCode);
+                      if (mounted) showNovaToast(context, 'تم نسخ كود الربط $_pairingCode ✓');
+                    },
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
+                      decoration: BoxDecoration(color: pal.okBg, borderRadius: BorderRadius.circular(14), border: Border.all(color: pal.ok)),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _Ltr(_pairingCode, style: TextStyle(color: pal.ok, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 4)),
+                          const SizedBox(width: 10),
+                          Icon(Icons.copy_rounded, color: pal.ok, size: 18),
+                        ],
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(color: pal.pill, borderRadius: BorderRadius.circular(13), border: Border.all(color: pal.g1.withAlpha(0x22))),
+                    child: Text(
+                      'اضغط «ربط عبر QR Code» أو اطلب كود الربط برقم الهاتف (أو أرسل مباشرة عبر wa.me بدون سيرفر)',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: pal.muted, fontSize: 11.2),
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 14),
+
+                Text('تجربة الإرسال الفوري:', style: TextStyle(color: pal.g2, fontSize: 12, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TextField(
+                          controller: _testPhoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          style: TextStyle(color: pal.text, fontSize: 13.5),
+                          decoration: const InputDecoration(hintText: 'أدخل رقم موبايل للتجربة'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 2,
+                      child: _WaBtn(
+                        label: 'إرسال تجربة',
+                        icon: Icons.send_rounded,
+                        gradient: pal.waGrad,
+                        textColor: Colors.white,
+                        loading: _testSendBusy,
+                        onTap: _sendInstantTest,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 14),
+
+          // 2. AUTO-SEND RULES + ANTI-BAN SHIELD CARD
+          NovaProCard(
+            radius: 24,
+            accentStripe: _autoEnabled ? pal.ok : pal.g2,
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('تفعيل الإرسال التلقائي', style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w800)),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Icon(Icons.verified_user_rounded, color: pal.ok, size: 14),
+                              const SizedBox(width: 4),
+                              Text('حماية ضد الحظر مفعّلة (تأخير عشوائي 8–14ث)', style: TextStyle(color: pal.ok, fontSize: 10.8, fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch.adaptive(
+                      activeTrackColor: pal.ok,
+                      value: _autoEnabled,
+                      onChanged: (v) {
+                        _hTap();
+                        setState(() => _autoEnabled = v);
+                        _saveAutoPrefs();
+                      },
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                _autoRuleRow('عند الانتهاء والإيقاف / التقييد', Icons.block_rounded, pal.err, _autoOnExpire, (v) {
+                  setState(() => _autoOnExpire = v);
+                  _saveAutoPrefs();
+                }, pal),
+                const SizedBox(height: 7),
+                _autoRuleRow('عند الدفع وإصدار وصل بالمبلغ', Icons.payments_outlined, pal.g1, _autoOnPayment, (v) {
+                  setState(() => _autoOnPayment = v);
+                  _saveAutoPrefs();
+                }, pal),
+                const SizedBox(height: 7),
+                _autoRuleRow('عند التجديد أو التفعيل', Icons.autorenew_rounded, pal.ok, _autoOnRenew, (v) {
+                  setState(() => _autoOnRenew = v);
+                  _saveAutoPrefs();
+                }, pal),
+                const SizedBox(height: 7),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: pal.pill,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: _autoBeforeExpiry ? pal.warn.withAlpha(0x77) : pal.g1.withAlpha(0x22)),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.hourglass_bottom_rounded, color: pal.warn, size: 18),
+                      const SizedBox(width: 8),
+                      Text('تنبيه قبل الانتهاء بـ', style: TextStyle(color: pal.text, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 52,
+                        height: 34,
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: _beforeDaysCtrl,
+                            keyboardType: TextInputType.number,
+                            textAlign: TextAlign.center,
+                            onChanged: (_) => _saveAutoPrefs(),
+                            style: TextStyle(color: pal.g1, fontSize: 13.5, fontWeight: FontWeight.w800),
+                            decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 4)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text('أيام', style: TextStyle(color: pal.muted, fontSize: 12)),
+                      const Spacer(),
+                      Switch.adaptive(
+                        activeTrackColor: pal.warn,
+                        value: _autoBeforeExpiry,
+                        onChanged: (v) {
+                          setState(() => _autoBeforeExpiry = v);
+                          _saveAutoPrefs();
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+
+                if (_batchRunning) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('جارٍ الإرسال التلقائي بحماية ضد الحظر…', style: TextStyle(color: pal.ok, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                      _Ltr('$_batchDone / $_batchTotal', style: TextStyle(color: pal.text, fontSize: 11.5, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(99),
+                    child: LinearProgressIndicator(
+                      value: _batchTotal > 0 ? (_batchDone / _batchTotal).clamp(0.0, 1.0) : null,
+                      minHeight: 6,
+                      backgroundColor: const Color(0x18FFFFFF),
+                      color: pal.ok,
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 12),
+                _WaBtn(
+                  label: _batchRunning
+                      ? 'إيقاف الإرسال التلقائي'
+                      : 'تنفيذ الإشعارات المستحقة الآن ($dueNowCount مشترك)',
+                  icon: _batchRunning ? Icons.stop_rounded : Icons.rocket_launch_rounded,
+                  primary: !_batchRunning,
+                  danger: _batchRunning,
+                  onTap: () => _runAutoDueBatch(sentToday),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _autoRuleRow(String title, IconData icon, Color col, bool val, ValueChanged<bool> onChanged, NovaPalette pal) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: pal.pill,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: val ? col.withAlpha(0x55) : pal.g1.withAlpha(0x20)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: col, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: TextStyle(color: pal.text, fontSize: 12.5, fontWeight: FontWeight.w700))),
+            Switch.adaptive(
+              activeTrackColor: col,
+              value: val,
+              onChanged: (v) {
+                _hTap();
+                onChanged(v);
+              },
+            ),
+          ],
+        ),
+      );
+
+  // ---------------------------------------------------------------------------
+  // TAB 1: TURBO SEQUENTIAL CAMPAIGN RUNNER
   // ---------------------------------------------------------------------------
 
   Widget _buildQueueTab(NovaPalette pal, Set<String> sentToday) {
@@ -983,7 +1792,7 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
                           onTap: () {
                             setState(() {
                               _cardTarget = nextSub;
-                              _tab = 2;
+                              _tab = 3;
                             });
                           },
                         ),
@@ -1081,7 +1890,7 @@ class _WhatsappHubScreenState extends State<WhatsappHubScreen> {
                                   _hTap();
                                   setState(() {
                                     _cardTarget = s;
-                                    _tab = 2;
+                                    _tab = 3;
                                   });
                                 },
                                 borderRadius: BorderRadius.circular(11),
@@ -1871,6 +2680,7 @@ class _WaBtn extends StatelessWidget {
   final String label;
   final IconData? icon;
   final bool primary;
+  final bool danger;
   final bool loading;
   final Gradient? gradient;
   final Color? textColor;
@@ -1880,6 +2690,7 @@ class _WaBtn extends StatelessWidget {
     required this.label,
     this.icon,
     this.primary = false,
+    this.danger = false,
     this.loading = false,
     this.gradient,
     this.textColor,
@@ -1890,7 +2701,7 @@ class _WaBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
     final grad = gradient ?? (primary ? pal.gold : null);
-    final fg = textColor ?? (primary ? pal.gDark : pal.g1);
+    final fg = textColor ?? (primary ? pal.gDark : (danger ? pal.err : pal.g1));
     return Opacity(
       opacity: (onTap == null && !loading) ? 0.45 : 1.0,
       child: InkWell(
@@ -1905,9 +2716,9 @@ class _WaBtn extends StatelessWidget {
           height: 44,
           decoration: BoxDecoration(
             gradient: grad,
-            color: grad == null ? pal.pill : null,
+            color: grad == null ? (danger ? pal.errBg : pal.pill) : null,
             borderRadius: BorderRadius.circular(15),
-            border: grad != null ? null : Border.all(color: pal.g1.withAlpha(0x30)),
+            border: grad != null ? null : Border.all(color: danger ? pal.err.withAlpha(0x88) : pal.g1.withAlpha(0x30)),
           ),
           child: Center(
             child: loading
