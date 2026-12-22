@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:cross_file/cross_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
@@ -1182,10 +1183,12 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final safeId = widget.routerProfile.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
       final file = File('${dir.path}/NOVA_BTH_$safeId.conf');
       await file.writeAsString('$config\n', flush: true);
-      await Share.shareXFiles(
-        [XFile(file.path, mimeType: 'text/plain')],
-        subject: 'NOVA Back-To-Home WireGuard',
-        text: 'ملف VPN خاص بالراوتر $_identity. استورده في تطبيق WireGuard ثم فعّل النفق. لا ترسل هذا الملف لأي شخص؛ يحتوي مفتاح اتصال خاص.',
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'text/plain')],
+          subject: 'NOVA Back-To-Home WireGuard',
+          text: 'ملف VPN خاص بالراوتر $_identity. استورده في تطبيق WireGuard ثم فعّل النفق. لا ترسل هذا الملف لأي شخص؛ يحتوي مفتاح اتصال خاص.',
+        ),
       );
       if (mounted) {
         _banner('تم تصدير إعداد WireGuard للمستخدم ${_bthUserName.isEmpty ? 'BTH' : _bthUserName}. افتح WireGuard ثم + ثم Import from file، واختر الملف وفعّل النفق. الملف يحتوي مفتاحاً خاصاً.');
