@@ -148,7 +148,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
-  late final AnimationController _orbCtrl;
   late final AnimationController _shimmerCtrl;
   late final AnimationController _pulseCtrl;
   late final AnimationController _introCtrl;
@@ -228,14 +227,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _identity = widget.routerProfile.label.isNotEmpty ? widget.routerProfile.label : 'Nova';
-    _orbCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 9));
     _shimmerCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 4600));
     _pulseCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
     _introCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 780));
 
     if (widget.enableLivePolling) {
       _introCtrl.forward();
-      _orbCtrl.repeat();
       _shimmerCtrl.repeat();
       _pulseCtrl.repeat();
       _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tickClock());
@@ -249,7 +246,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void dispose() {
     _stopLive();
     _clockTimer?.cancel();
-    _orbCtrl.dispose();
     _shimmerCtrl.dispose();
     _pulseCtrl.dispose();
     _introCtrl.dispose();
@@ -698,17 +694,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (_scanning) return;
     _hapticHeavy();
     setState(() => _scanning = true);
-    if (widget.enableLivePolling) {
-      _orbCtrl.duration = const Duration(milliseconds: 900);
-      _orbCtrl.repeat();
-    }
     await _openSheet(const _SuperScannerSheet());
     if (!mounted) return;
     setState(() => _scanning = false);
-    if (widget.enableLivePolling) {
-      _orbCtrl.duration = const Duration(seconds: 9);
-      _orbCtrl.repeat();
-    }
   }
 
   void _openSystemInspector() {
@@ -1117,7 +1105,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               _stagger(
                                 0.0,
                                 SizedBox(
-                                  height: 392,
+                                  height: 336,
                                   child: Row(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
@@ -1128,7 +1116,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           children: [
                                             // CPU Gold Card (tap -> System Telemetry Inspector)
                                             Expanded(
-                                              flex: 12,
+                                              flex: 10,
                                               child: _TactileWrap(
                                                 onTap: _openSystemInspector,
                                                 child: _GlassBento(
@@ -1182,7 +1170,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                                 '$_cpu%',
                                                                 style: TextStyle(
                                                                   color: pal.gDark,
-                                                                  fontSize: 48,
+                                                                  fontSize: 39,
                                                                   fontWeight: FontWeight.w200,
                                                                   height: 1.02,
                                                                   letterSpacing: -2,
@@ -1204,11 +1192,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                 ),
                                               ),
                                             ),
-                                            const SizedBox(height: 10),
+                                            const SizedBox(height: 8),
 
                                             // Uptime Royal Purple Card (tap -> System Inspector)
                                             Expanded(
-                                              flex: 6,
+                                              flex: 5,
                                               child: _TactileWrap(
                                                 onTap: _openSystemInspector,
                                                 child: _GlassBento(
@@ -1240,7 +1228,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                             Expanded(
                                               flex: 6,
                                               child: _HairlineCard(
-                                                radius: 24,
+                                                radius: 18,
                                                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
                                                 onTap: _openQuickRouterSwitcher,
                                                 child: Column(
@@ -1268,7 +1256,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
                                             // Storage Hairline Card (tap -> Black-Box Snapshots)
                                             Expanded(
-                                              flex: 7,
+                                              flex: 6,
                                               child: _HairlineCard(
                                                 radius: 24,
                                                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -1324,7 +1312,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         ),
                                       ),
 
-                                      const SizedBox(width: 10),
+                                      const SizedBox(width: 8),
 
                                       // LEFT COLUMN: [Volt/Ping + Temp] (6) + Speed (12) + [WAN + SpeedTest] (6)
                                       Expanded(
@@ -1438,7 +1426,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                                     children: [
                                                                       _NumText(
                                                                         _dlMbps.toStringAsFixed(1),
-                                                                        style: const TextStyle(color: Colors.white, fontSize: 34, fontWeight: FontWeight.w200, height: 1.05),
+                                                                        style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w200, height: 1.05),
                                                                       ),
                                                                       const SizedBox(width: 4),
                                                                       const Text('م/ثا', style: TextStyle(color: Color(0xFFCFE0FF), fontSize: 12, fontWeight: FontWeight.w500)),
@@ -1602,126 +1590,66 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               // C. CENTERPIECE SPINNING CONIC GOLD ORB
                               //    (Subtle Live Health % + Deep 4-Table Ghost Hunter!)
                               // -------------------------------------------------
+                              // C. COMPACT NETWORK HEALTH ACTION
                               _stagger(
                                 0.24,
-                                Center(
-                                  child: _TactileWrap(
-                                    onTap: _runOrbScan,
-                                    child: SizedBox(
-                                      width: 204,
-                                      height: 204,
-                                      child: Stack(
-                                        clipBehavior: Clip.none,
-                                        alignment: Alignment.center,
-                                        children: [
-                                          AnimatedBuilder(
-                                            animation: _orbCtrl,
-                                            builder: (_, child) => Transform.rotate(
-                                              angle: -_orbCtrl.value * 2 * math.pi * 0.3,
-                                              child: child,
-                                            ),
-                                            child: CustomPaint(size: const Size(198, 198), painter: _DashedHaloPainter(pal.g2.withAlpha(0x59))),
+                                _HairlineCard(
+                                  radius: 18,
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                                  onTap: _runOrbScan,
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 44,
+                                        height: 44,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [pal.g1, pal.g2, pal.g3],
+                                            begin: Alignment.topRight,
+                                            end: Alignment.bottomLeft,
                                           ),
-                                          AnimatedBuilder(
-                                            animation: _orbCtrl,
-                                            builder: (_, child) => Transform.rotate(
-                                              angle: _orbCtrl.value * 2 * math.pi,
-                                              child: child,
-                                            ),
-                                            child: Container(
-                                              width: 170,
-                                              height: 170,
-                                              decoration: BoxDecoration(
-                                                shape: BoxShape.circle,
-                                                gradient: SweepGradient(
-                                                  colors: [pal.g3, pal.g1, pal.g0, pal.g2, pal.g3],
-                                                ),
-                                                boxShadow: [
-                                                  BoxShadow(color: pal.g2.withAlpha(0x8C), blurRadius: 48, spreadRadius: -6),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          Container(
-                                            width: 164,
-                                            height: 164,
-                                            decoration: BoxDecoration(
-                                              shape: BoxShape.circle,
-                                              gradient: RadialGradient(
-                                                center: Alignment(0, -0.45),
-                                                radius: 0.9,
-                                                colors: [Color.lerp(pal.bg, pal.g3, 0.24)!, pal.bg],
-                                              ),
-                                            ),
-                                            child: Center(
-                                              child: SizedBox(
-                                                width: 122,
-                                                child: Column(
-                                                  mainAxisSize: MainAxisSize.min,
-                                                  children: [
-                                                    ShaderMask(
-                                                      blendMode: BlendMode.srcIn,
-                                                      shaderCallback: (b) => LinearGradient(
-                                                        begin: Alignment.topCenter,
-                                                        end: Alignment.bottomCenter,
-                                                        colors: [Colors.white, pal.g1],
-                                                      ).createShader(b),
-                                                      child: Text(
-                                                        _scanning ? 'جارٍ الفحص…' : 'البحث عن المشاكل',
-                                                        textAlign: TextAlign.center,
-                                                        style: const TextStyle(color: Colors.white, fontSize: 18.5, fontWeight: FontWeight.w600, height: 1.3),
-                                                      ),
-                                                    ),
-                                                    if (_hasLoadedOnce && !_scanning) ...[
-                                                      const SizedBox(height: 5),
-                                                      Container(
-                                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
-                                                        decoration: BoxDecoration(
-                                                          color: (healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err)).withAlpha(30),
-                                                          borderRadius: BorderRadius.circular(99),
-                                                        ),
-                                                        child: _NumText(
-                                                          'صحة الشبكة $healthScore%',
-                                                          style: TextStyle(
-                                                            color: healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err),
-                                                            fontSize: 10.5,
-                                                            fontWeight: FontWeight.w700,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                          Positioned(
-                                            bottom: 4,
-                                            right: 4,
-                                            child: Container(
-                                              width: 56,
-                                              height: 56,
-                                              decoration: BoxDecoration(
-                                                gradient: pal.gold,
-                                                borderRadius: BorderRadius.circular(19),
-                                                border: Border.all(color: pal.bg, width: 3),
-                                                boxShadow: [
-                                                  BoxShadow(color: pal.g2.withAlpha(0x99), blurRadius: 22, spreadRadius: -4, offset: const Offset(0, 8)),
-                                                ],
-                                              ),
-                                              child: Icon(Icons.search_rounded, color: pal.gDark, size: 27),
-                                            ),
-                                          ),
-                                        ],
+                                          borderRadius: BorderRadius.circular(14),
+                                          boxShadow: [BoxShadow(color: pal.g2.withAlpha(0x35), blurRadius: 14, offset: const Offset(0, 5))],
+                                        ),
+                                        child: Center(
+                                          child: _scanning
+                                              ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                              : const Icon(Icons.manage_search_rounded, color: Colors.white, size: 23),
+                                        ),
                                       ),
-                                    ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(_scanning ? 'جارٍ تجهيز الفحص…' : 'البحث عن المشاكل', style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w700)),
+                                            const SizedBox(height: 3),
+                                            Text(_scanning ? 'يتم فحص مؤشرات الراوتر' : 'فحص الشبكة واكتشاف الأعطال', style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500)),
+                                          ],
+                                        ),
+                                      ),
+                                      if (_hasLoadedOnce) ...[
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                          decoration: BoxDecoration(
+                                            color: (healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err)).withAlpha(22),
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(color: (healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err)).withAlpha(45)),
+                                          ),
+                                          child: _NumText('$healthScore%', style: TextStyle(color: healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err), fontSize: 13, fontWeight: FontWeight.w800)),
+                                        ),
+                                      ],
+                                      const SizedBox(width: 5),
+                                      Icon(Icons.chevron_left_rounded, color: pal.muted, size: 20),
+                                    ],
                                   ),
                                 ),
                               ),
 
-                              const SizedBox(height: 32),
+                              const SizedBox(height: 18),
 
-                              // -------------------------------------------------
                               // D. EXACT CLASSIC 2x2 SERVICES GRID
                               // -------------------------------------------------
                               _stagger(
