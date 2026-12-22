@@ -998,66 +998,69 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             color: pal.bg.withAlpha(0xB8),
                             border: Border(bottom: BorderSide(color: pal.g2.withAlpha(0x2E), width: 1)),
                           ),
-                          child: Row(
-                            children: [
-                              _TopBadgeBtn(
-                                icon: Icons.grid_view_rounded,
-                                gold: true,
-                                onTap: _loading ? null : () {
-                                  _hapticLight();
-                                  _refreshAll();
-                                },
-                              ),
-                              const SizedBox(width: 9),
-                              Expanded(
-                                child: GestureDetector(
+                          child: Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Row(
+                              children: [
+                                // NOVA Final v2: exit, alerts, lock, search, appearance.
+                                _TopBadgeBtn(icon: Icons.logout_rounded, onTap: _switchRouter),
+                                const SizedBox(width: 5),
+                                _TopBadgeBtn(
+                                  icon: Icons.notifications_none_rounded,
+                                  dot: _alerts.isNotEmpty,
+                                  onTap: _openAlertsAndLogs,
+                                ),
+                                const SizedBox(width: 5),
+                                _TopBadgeBtn(
+                                  icon: _savedPin.length == 4 ? Icons.lock_rounded : Icons.lock_open_rounded,
+                                  onTap: _openPinSettings,
+                                ),
+                                const SizedBox(width: 5),
+                                _TopBadgeBtn(
+                                  icon: Icons.search_rounded,
+                                  onTap: () => _openSheet(const _GlobalSearchSheet()),
+                                ),
+                                const SizedBox(width: 5),
+                                _TopBadgeBtn(icon: Icons.palette_outlined, onTap: _openThemePicker),
+                                const Spacer(),
+                                GestureDetector(
                                   onTap: _openQuickRouterSwitcher,
-                                  child: Row(
-                                    children: [
-                                      Flexible(
-                                        child: _NumText(
-                                          _identity,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: pal.text,
-                                            fontSize: 17.5,
-                                            fontWeight: FontWeight.w600,
+                                  child: Container(
+                                    constraints: const BoxConstraints(maxWidth: 118),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withAlpha(0x0D),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(color: Colors.white.withAlpha(0x18)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.keyboard_arrow_down_rounded, color: pal.g3, size: 14),
+                                        const SizedBox(width: 3),
+                                        Flexible(
+                                          child: _NumText(
+                                            _identity,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(color: pal.text, fontSize: 11.5, fontWeight: FontWeight.w700),
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Icon(Icons.keyboard_arrow_down_rounded, color: pal.g2, size: 16),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              _TopBadgeBtn(
-                                icon: Icons.palette_outlined,
-                                onTap: _openThemePicker,
-                              ),
-                              const SizedBox(width: 5),
-                              _TopBadgeBtn(
-                                icon: Icons.search_rounded,
-                                onTap: () => _openSheet(const _GlobalSearchSheet()),
-                              ),
-                              const SizedBox(width: 5),
-                              _TopBadgeBtn(
-                                icon: _savedPin.length == 4 ? Icons.lock_rounded : Icons.lock_open_rounded,
-                                onTap: _openPinSettings,
-                              ),
-                              const SizedBox(width: 5),
-                              _TopBadgeBtn(
-                                icon: Icons.notifications_none_rounded,
-                                dot: _alerts.isNotEmpty,
-                                onTap: _openAlertsAndLogs,
-                              ),
-                              const SizedBox(width: 5),
-                              _TopBadgeBtn(
-                                icon: Icons.logout_rounded,
-                                onTap: _switchRouter,
-                              ),
-                            ],
+                                const SizedBox(width: 7),
+                                _TopBadgeBtn(
+                                  icon: Icons.grid_view_rounded,
+                                  gold: true,
+                                  onTap: _loading ? null : () {
+                                    _hapticLight();
+                                    _refreshAll();
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
