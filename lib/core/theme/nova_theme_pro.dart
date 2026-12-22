@@ -157,7 +157,7 @@ abstract final class NovaPalettes {
     id: NovaThemeId.auroraEmerald,
     name: 'أورورا بنفسجي',
     tagline: 'بنفسجي ليلي وفوشيا متوهج ولمسات سماوية دقيقة',
-    style: NovaStyle(radius: 18, deepBlur: 34, deepAlpha: .74, deepOffset: 16, topSheen: true, pattern: NovaPattern.aurora),
+    style: NovaStyle(radius: 18, glassSigma: 12, deepBlur: 34, deepAlpha: .74, deepOffset: 16, topSheen: true, pattern: NovaPattern.aurora),
     bg: Color(0xFF09061A),
     cardTop: Color(0xFF15102A),
     cardBot: Color(0xFF1B1438),
@@ -655,6 +655,13 @@ class _FxPainter extends CustomPainter {
       case NovaPattern.grid:
         _grid(canvas, size, t);
     }
+    // Fine, deterministic grain: texture only, never synthetic telemetry.
+    final grain = Paint()..color = p.text.withAlpha(5);
+    for (var i = 0; i < 190; i++) {
+      final x = ((i * 73.37) % 997) / 997 * w;
+      final y = ((i * 137.91) % 991) / 991 * h;
+      canvas.drawCircle(Offset(x, y), .55, grain);
+    }
   }
 
   void _glow(Canvas c, Alignment center, double radius, Color col, Rect rect) {
@@ -676,27 +683,25 @@ class _FxPainter extends CustomPainter {
   }
 
   void _aurora(Canvas c, Size s, double t) {
-    for (var k = 0; k < 3; k++) {
-      final path = Path();
-      final base = s.height * (.22 + .13 * k);
-      for (var x = 0.0; x <= s.width; x += 12) {
-        final y = base +
-            math.sin(x / 74 + t * math.pi * 2 + k * 1.7) * 26 +
-            math.cos(x / 131 - t * math.pi * 2) * 14;
-        if (x == 0) {
-          path.moveTo(x, y);
-        } else {
-          path.lineTo(x, y);
-        }
-      }
-      c.drawPath(
-        path,
+    // Three independently drifting, heavily diffused light fields matching NOVA Final v2.
+    final blobs = <(Color, Offset, double)>[
+      (const Color(0xFF7C3AED), Offset(.82 + math.sin(t * math.pi * 2) * .08, .08), .34),
+      (const Color(0xFFEC4899), Offset(.10, .48 + math.cos(t * math.pi * 2) * .07), .29),
+      (const Color(0xFF22D3EE), Offset(.72, .91 + math.sin(t * math.pi * 2 + 1) * .035), .25),
+    ];
+    for (final blob in blobs) {
+      final center = Offset(s.width * blob.$2.dx, s.height * blob.$2.dy);
+      final radius = s.width * blob.$3;
+      final rect = Rect.fromCircle(center: center, radius: radius);
+      c.drawCircle(
+        center,
+        radius,
         Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 34
-          ..strokeCap = StrokeCap.round
-          ..color = (k == 1 ? p.glowRight : p.glowTop).withAlpha(0x40)
-          ..maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, 22),
+          ..shader = RadialGradient(
+            colors: [blob.$1.withAlpha(0x55), blob.$1.withAlpha(0x20), blob.$1.withAlpha(0)],
+            stops: const [0, .48, 1],
+          ).createShader(rect)
+          ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 34),
       );
     }
   }
