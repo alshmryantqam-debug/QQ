@@ -245,6 +245,137 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     showNovaToast(context, msg, error: !ok);
   }
 
+  String _extractWireGuardConfig(ApiResult result) {
+    for (final row in result.rows) {
+      for (final value in row.values) {
+        final candidate = value.trim();
+        if (candidate.contains('[Interface]') && candidate.contains('[Peer]') && candidate.contains('PrivateKey')) {
+          return candidate;
+        }
+      }
+    }
+    return '';
+  }
+
+  Future<void> _prepareBthClientConfig({required bool allowLan}) async {
+    final api = MikroTikClient.instance;
+    if (_bthUserMenuPath.isEmpty) {
+      // RouterOS 7.12–7.13 has the single-client BTH configuration in /ip/cloud.
+      if (_bthClientConfig.isEmpty) await _refreshAll();
+      if (_bthClientConfig.isEmpty) {
+        throw Exception('هذا الإصدار لا يعيد ملف BTH. حدّث RouterOS إلى إصدار أحدث يدعم مدير مستخدمي BTH.');
+      }
+      return;
+    }
+
+    // Users can only be created after BTH reports vpn-status=running.
+    String vpnStatus = '';
+    for (var attempt = 0; attempt < 20; attempt++) {
+      final cloud = await api.command('/ip/cloud/print', {'.proplist': 'vpn-status'});
+      vpnStatus = cloud.ok && cloud.rows.isNotEmpty ? (cloud.rows.first['vpn-status'] ?? '').trim() : '';
+      if (vpnStatus.toLowerCase() == 'running') break;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+    if (vpnStatus.toLowerCase() != 'running') {
+      throw Exception('نفق BTH لم يصل إلى حالة running بعد. الحالة الحالية: ${vpnStatus.isEmpty ? 'غير معروفة' : vpnStatus}.');
+    }
+
+    final idPart = widget.routerProfile.id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
+    final wantedName = _bthUserName.isNotEmpty
+        ? _bthUserName
+        : 'NOVA_${idPart.length > 16 ? idPart.substring(0, 16) : idPart}';
+    var users = await api.command('$_bthUserMenuPath/print', {
+      '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
+    });
+    if (!users.ok) throw Exception('تعذر قراءة مستخدمي Back To Home: ${users.error}');
+
+    Map<String, String>? user;
+    for (final row in users.rows) {
+      if ((row['name'] ?? '').trim() == wantedName) {
+        user = row;
+        break;
+      }
+    }
+
+    if (user == null) {
+      final added = await api.command('$_bthUserMenuPath/add', {
+        'name': wantedName,
+        'allow-lan': allowLan ? 'yes' : 'no',
+      }, const Duration(seconds: 15));
+      if (!added.ok) throw Exception('تعذر إنشاء مستخدم VPN خاص بـ NOVA: ${added.error}');
+      _bthUserName = wantedName;
+      await _savePrefs();
+      // RouterOS creates a dynamic WireGuard peer after the BTH user is added.
+      await Future<void>.delayed(const Duration(milliseconds: 700));
+      users = await api.command('$_bthUserMenuPath/print', {
+        '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
+      });
+      if (!users.ok) throw Exception('أُنشئ المستخدم لكن تعذرت قراءة بياناته: ${users.error}');
+      for (final row in users.rows) {
+        if ((row['name'] ?? '').trim() == wantedName) {
+          user = row;
+          break;
+        }
+      }
+    }
+
+    if (user == null) throw Exception('لم يظهر مستخدم NOVA في قائمة BTH بعد إنشائه.');
+    final userId = (user['.id'] ?? '').trim();
+    if (userId.isEmpty) throw Exception('لم يُرجع RouterOS معرّف مستخدم BTH.');
+    if (isRouterTrue(user['disabled'])) {
+      throw Exception('مستخدم BTH الخاص بـ NOVA معطّل. فعّله من IP > Cloud > Back To Home Users ثم أعد المحاولة.');
+    }
+
+    final currentAllowLan = isRouterTrue(user['allow-lan']);
+    if (currentAllowLan != allowLan) {
+      final changed = await api.command('$_bthUserMenuPath/set', {
+        'numbers': userId,
+        'allow-lan': allowLan ? 'yes' : 'no',
+      });
+      if (!changed.ok) throw Exception('تعذر تحديث صلاحية شبكة LAN لمستخدم NOVA: ${changed.error}');
+    }
+
+    var configResult = await api.command('$_bthUserMenuPath/show-client-config', {
+      'numbers': userId,
+    }, const Duration(seconds: 15));
+    var config = _extractWireGuardConfig(configResult);
+
+    // Compatibility fallback for older BTH/WireGuard command placement.
+    if (config.isEmpty) {
+      final peers = await api.command('/interface/wireguard/peers/print', {
+        '.proplist': '.id,interface,comment,name,disabled,allowed-address',
+      });
+      if (peers.ok) {
+        for (final peer in peers.rows) {
+          final peerName = (peer['comment'] ?? peer['name'] ?? '').trim();
+          final peerId = (peer['.id'] ?? '').trim();
+          if (peerId.isEmpty || peerName != wantedName || isRouterTrue(peer['disabled'])) continue;
+          configResult = await api.command('/interface/wireguard/peers/show-client-config', {
+            'numbers': peerId,
+          }, const Duration(seconds: 15));
+          config = _extractWireGuardConfig(configResult);
+          if (config.isNotEmpty) break;
+        }
+      }
+    }
+
+    if (config.isEmpty) {
+      throw Exception('أُنشئ مستخدم BTH لكن RouterOS لم يُرجع ملف WireGuard. تحقق من إصدار RouterOS وسجل المستخدم ثم أعد المحاولة.');
+    }
+
+    final address = (user['client-address'] ?? '').trim();
+    if (mounted) {
+      setState(() {
+        _bthUserId = userId;
+        _bthUserName = wantedName;
+        _bthUserAddress = address;
+        _bthUserAllowLan = allowLan;
+        _bthClientConfig = config;
+      });
+    }
+    await _savePrefs();
+  }
+
   // ---------------------------------------------------------------------------
   // LIVE ROUTEROS TELEMETRY & CLOUD STATUS DISCOVERY
   // ---------------------------------------------------------------------------
@@ -652,6 +783,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     final hostCtrl = TextEditingController(text: _customHost);
     final portCtrl = TextEditingController(text: '$_effectiveRemotePort');
     bool autoAddToNets = true;
+    bool allowLanForNova = true;
 
     final go = await showModalBottomSheet<bool>(
       context: context,
@@ -706,6 +838,32 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                   onTap: () => setS(() => chosen = _LinkMode.customTunnel),
                   pal: pal,
                 ),
+
+                if (chosen == _LinkMode.bthCloud) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: pal.pill,
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: pal.warn.withAlpha(0x45)),
+                    ),
+                    child: SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      activeTrackColor: pal.ok,
+                      value: allowLanForNova,
+                      onChanged: (value) => setS(() => allowLanForNova = value),
+                      title: Text('السماح لـ NOVA بالوصول إلى شبكة LAN', style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w800)),
+                      subtitle: Text(
+                        allowLanForNova
+                            ? 'مفعّل: يستطيع الهاتف الوصول إلى الراوتر وأجهزة الشبكة عبر VPN.'
+                            : 'مغلق: الإنترنت عبر VPN فقط، ولا يمكن إدارة الراوتر أو الوصول إلى LAN.',
+                        style: TextStyle(color: pal.muted, fontSize: 10.5, height: 1.35),
+                      ),
+                    ),
+                  ),
+                ],
 
                 if (chosen == _LinkMode.customTunnel) ...[
                   const SizedBox(height: 10),
@@ -793,6 +951,9 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         if (!bthSet.ok) {
           throw Exception('تعذر تفعيل Back To Home VPN: ${bthSet.error}');
         }
+        // Create a dedicated VPN identity for this NOVA router profile.
+        // LAN permission is explicitly chosen by the administrator above.
+        await _prepareBthClientConfig(allowLan: allowLanForNova);
       }
 
       final forced = await api.command('/ip/cloud/force-update', null, const Duration(seconds: 12));
