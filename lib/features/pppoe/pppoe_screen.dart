@@ -1087,18 +1087,10 @@ class _PppoeScreenState extends State<PppoeScreen> {
         backgroundColor: Colors.transparent,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setS) => Container(
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF172234), Color(0xFF101827), Color(0xFF0C1320)],
-              ),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(color: const Color(0x665E6F86), width: 1),
-              boxShadow: const [
-                BoxShadow(color: Color(0x55000000), blurRadius: 24, offset: Offset(0, -6)),
-                BoxShadow(color: Color(0x18D4AF6A), blurRadius: 18, spreadRadius: -8),
-              ],
+            decoration: const BoxDecoration(
+              color: Color(0xFF0C101B),
+              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
             ),
             padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(ctx).padding.bottom),
             child: Column(
@@ -1546,10 +1538,18 @@ class _PppoeScreenState extends State<PppoeScreen> {
         backgroundColor: Colors.transparent,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setS) => Container(
-            decoration: const BoxDecoration(
-              color: Color(0xFF0C101B),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF172234), Color(0xFF101827), Color(0xFF0C1320)],
+              ),
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(color: const Color(0x665E6F86), width: 1),
+              boxShadow: const [
+                BoxShadow(color: Color(0x55000000), blurRadius: 24, offset: Offset(0, -6)),
+                BoxShadow(color: Color(0x18D4AF6A), blurRadius: 18, spreadRadius: -8),
+              ],
             ),
             padding: EdgeInsets.fromLTRB(16, 14, 16, 22 + MediaQuery.of(ctx).viewInsets.bottom),
             child: Theme(
