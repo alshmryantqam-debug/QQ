@@ -28,6 +28,14 @@ void _setPhoneViewport(WidgetTester tester) {
   });
 }
 
+double _contrastRatio(Color foreground, Color background) {
+  final foregroundLuminance = foreground.computeLuminance();
+  final backgroundLuminance = background.computeLuminance();
+  final lighter = foregroundLuminance > backgroundLuminance ? foregroundLuminance : backgroundLuminance;
+  final darker = foregroundLuminance > backgroundLuminance ? backgroundLuminance : foregroundLuminance;
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
@@ -47,6 +55,58 @@ void main() {
     expect(parsePingMs('850us')!, closeTo(0.85, 0.01));
     expect(parsePingMs('1ms250us')!, closeTo(1.25, 0.01));
     expect(parsePingMs('14ms')!, closeTo(14.0, 0.01));
+  });
+
+  test('all Nova theme accent controls meet WCAG AA contrast', () {
+    for (final palette in NovaPalettes.all) {
+      final theme = novaThemeData(palette);
+      expect(
+        _contrastRatio(theme.colorScheme.onPrimary, palette.g1),
+        greaterThanOrEqualTo(4.5),
+        reason: '${palette.name}: primary text contrast',
+      );
+      expect(
+        _contrastRatio(theme.colorScheme.onSecondary, palette.g2),
+        greaterThanOrEqualTo(4.5),
+        reason: '${palette.name}: secondary text contrast',
+      );
+      expect(
+        _contrastRatio(theme.colorScheme.onTertiary, palette.blue),
+        greaterThanOrEqualTo(4.5),
+        reason: '${palette.name}: tertiary text contrast',
+      );
+
+      final buttonForeground = theme.filledButtonTheme.style!.foregroundColor!.resolve({});
+      expect(
+        _contrastRatio(buttonForeground!, palette.g2),
+        greaterThanOrEqualTo(4.5),
+        reason: '${palette.name}: filled button text contrast',
+      );
+      expect(
+        _contrastRatio(theme.floatingActionButtonTheme.foregroundColor!, palette.g2),
+        greaterThanOrEqualTo(4.5),
+        reason: '${palette.name}: floating action button text contrast',
+      );
+    }
+  });
+
+  testWidgets('Obsidian Gold backdrop settles without a perpetual animation', (tester) async {
+    final controller = NovaThemeController();
+    await controller.load();
+
+    await tester.pumpWidget(
+      NovaThemeScope(
+        controller: controller,
+        child: const NovaBackdrop(child: SizedBox.expand()),
+      ),
+    );
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 16),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 1),
+    );
+
+    expect(tester.takeException(), isNull);
   });
 
   test('fresh install defaults to Obsidian Gold', () async {

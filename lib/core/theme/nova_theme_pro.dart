@@ -296,6 +296,20 @@ class NovaThemeScope extends InheritedNotifier<NovaThemeController> {
       NovaPalettes.obsidianGold;
 }
 
+Color _contrastForeground(Color background) {
+  final whiteContrast = _contrastRatio(Colors.white, background);
+  final blackContrast = _contrastRatio(Colors.black, background);
+  return whiteContrast >= blackContrast ? Colors.white : Colors.black;
+}
+
+double _contrastRatio(Color foreground, Color background) {
+  final foregroundLuminance = foreground.computeLuminance();
+  final backgroundLuminance = background.computeLuminance();
+  final lighter = foregroundLuminance > backgroundLuminance ? foregroundLuminance : backgroundLuminance;
+  final darker = foregroundLuminance > backgroundLuminance ? backgroundLuminance : foregroundLuminance;
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 ThemeData novaThemeData(NovaPalette p) => ThemeData(
       useMaterial3: true,
       brightness: p.id == NovaThemeId.cobaltIce ? Brightness.light : Brightness.dark,
@@ -305,11 +319,11 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       colorScheme: p.id == NovaThemeId.cobaltIce
           ? ColorScheme.light(
               primary: p.g1,
-              onPrimary: Colors.white,
+              onPrimary: _contrastForeground(p.g1),
               secondary: p.g2,
-              onSecondary: Colors.white,
+              onSecondary: _contrastForeground(p.g2),
               tertiary: p.blue,
-              onTertiary: const Color(0xFF07111B),
+              onTertiary: _contrastForeground(p.blue),
               surface: p.cardTop,
               onSurface: p.text,
               error: p.err,
@@ -317,11 +331,11 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
             )
           : ColorScheme.dark(
               primary: p.g1,
-              onPrimary: Colors.white,
+              onPrimary: _contrastForeground(p.g1),
               secondary: p.g2,
-              onSecondary: Colors.white,
+              onSecondary: _contrastForeground(p.g2),
               tertiary: p.blue,
-              onTertiary: const Color(0xFF07111B),
+              onTertiary: _contrastForeground(p.blue),
               surface: p.cardTop,
               onSurface: p.text,
               error: p.err,
@@ -336,7 +350,7 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: p.g2,
-          foregroundColor: Colors.white,
+          foregroundColor: _contrastForeground(p.g2),
           disabledBackgroundColor: p.muted.withAlpha(0x28),
           disabledForegroundColor: p.muted,
           minimumSize: const Size(48, 48),
@@ -349,7 +363,7 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: p.g2,
-          foregroundColor: Colors.white,
+          foregroundColor: _contrastForeground(p.g2),
           disabledBackgroundColor: p.muted.withAlpha(0x28),
           disabledForegroundColor: p.muted,
           minimumSize: const Size(48, 48),
@@ -407,7 +421,7 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: p.g2,
-        foregroundColor: Colors.white,
+        foregroundColor: _contrastForeground(p.g2),
         elevation: 5,
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
@@ -423,7 +437,7 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
         fillColor: MaterialStateProperty.resolveWith(
           (states) => states.contains(MaterialState.selected) ? p.g2 : null,
         ),
-        checkColor: const MaterialStatePropertyAll(Colors.white),
+        checkColor: MaterialStatePropertyAll(_contrastForeground(p.g2)),
         side: BorderSide(color: p.muted),
       ),
       radioTheme: RadioThemeData(
@@ -433,7 +447,7 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       ),
       switchTheme: SwitchThemeData(
         thumbColor: MaterialStateProperty.resolveWith(
-          (states) => states.contains(MaterialState.selected) ? Colors.white : p.muted,
+          (states) => states.contains(MaterialState.selected) ? _contrastForeground(p.g2) : p.muted,
         ),
         trackColor: MaterialStateProperty.resolveWith(
           (states) => states.contains(MaterialState.selected) ? p.g2 : p.muted.withAlpha(0x50),
@@ -612,7 +626,21 @@ class _NovaBackdropState extends State<NovaBackdrop> with SingleTickerProviderSt
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 16),
-  )..repeat();
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The default halo is static; only animated palettes need a live ticker.
+    final shouldAnimate = NovaThemeScope.of(context).style.pattern != NovaPattern.halo;
+    if (shouldAnimate && !_ctrl.isAnimating) {
+      _ctrl.repeat();
+    } else if (!shouldAnimate && _ctrl.isAnimating) {
+      _ctrl
+        ..stop()
+        ..value = 0;
+    }
+  }
 
   @override
   void dispose() {
