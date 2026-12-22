@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:nova_isp/core/storage/router_store.dart';
 import 'package:nova_isp/core/theme/nova_theme.dart';
+import 'package:nova_isp/core/theme/nova_theme_pro.dart';
 import 'package:nova_isp/core/utils/router_parsers.dart';
 import 'package:nova_isp/features/auth/login_screen.dart';
 import 'package:nova_isp/features/billing/billing_screen.dart';
@@ -46,6 +47,26 @@ void main() {
     expect(parsePingMs('850us')!, closeTo(0.85, 0.01));
     expect(parsePingMs('1ms250us')!, closeTo(1.25, 0.01));
     expect(parsePingMs('14ms')!, closeTo(14.0, 0.01));
+  });
+
+  test('fresh install defaults to Obsidian Gold', () async {
+    final controller = NovaThemeController();
+    await controller.load();
+    expect(controller.id, NovaThemeId.obsidianGold);
+  });
+
+  testWidgets('HomeScreen exposes the essential network tools in one service grid', (tester) async {
+    _setPhoneViewport(tester);
+    await tester.pumpWidget(_wrap(const HomeScreen(
+      routerProfile: RouterProfile(id: '1', label: 'CCR2116', host: '10.0.0.1', username: 'admin', password: ''),
+      enableLivePolling: false,
+    )));
+    await tester.pump();
+
+    expect(find.text('طبيب الشبكة'), findsOneWidget);
+    expect(find.text('الصحون وقطع البث'), findsOneWidget);
+    expect(find.text('الأبراج'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('LoginScreen renders cleanly', (tester) async {
