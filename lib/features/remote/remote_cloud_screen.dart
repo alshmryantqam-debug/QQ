@@ -246,15 +246,17 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   }
 
   String _extractWireGuardConfig(ApiResult result) {
+    final chunks = <String>[];
     for (final row in result.rows) {
       for (final value in row.values) {
-        final candidate = value.trim();
-        if (candidate.contains('[Interface]') && candidate.contains('[Peer]') && candidate.contains('PrivateKey')) {
-          return candidate;
-        }
+        if (value.trim().isNotEmpty) chunks.add(value.trim());
       }
     }
-    return '';
+    final combined = chunks.join('\n');
+    final start = combined.indexOf('[Interface]');
+    if (start < 0) return '';
+    final config = combined.substring(start).trim();
+    return config.contains('[Peer]') && config.contains('PrivateKey') ? config : '';
   }
 
   Future<void> _syncBthApiFirewallRule({
@@ -1065,7 +1067,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         if (_bthClientConfig.isNotEmpty) {
           steps.add(const _AuditStep(
             title: 'إعداد WireGuard للهاتف',
-            detail: 'استُخرج ملف BTH من /ip/cloud. صدّره من زر WireGuard ثم استورده وفعّله في تطبيق WireGuard.',
+            detail: 'تم إنشاء مستخدم Back To Home مستقل لـ NOVA واستخراج إعداد WireGuard الخاص به. صدّر الملف وفعّل النفق في WireGuard.',
             ok: true,
           ));
         } else {
@@ -1153,7 +1155,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         text: 'ملف VPN خاص بالراوتر $_identity. استورده في تطبيق WireGuard ثم فعّل النفق. لا ترسل هذا الملف لأي شخص؛ يحتوي مفتاح اتصال خاص.',
       );
       if (mounted) {
-        _banner('تم تجهيز ملف NOVA_BTH.conf. افتح WireGuard ثم + ثم Import from file، واختر الملف وفعّل النفق. الملف يحتوي مفتاحاً خاصاً.');
+        _banner('تم تصدير إعداد WireGuard للمستخدم ${_bthUserName.isEmpty ? 'BTH' : _bthUserName}. افتح WireGuard ثم + ثم Import from file، واختر الملف وفعّل النفق. الملف يحتوي مفتاحاً خاصاً.');
       }
     } catch (e) {
       if (mounted) _banner('تعذر تصدير إعداد WireGuard: $e', ok: false);
