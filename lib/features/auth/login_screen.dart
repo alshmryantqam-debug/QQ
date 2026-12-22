@@ -367,6 +367,18 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
 
   Future<void> _connect([RouterProfile? quick]) async {
     if (_busy) return;
+
+    // Cloud shortcuts intentionally omit saved router passwords.
+    // Selecting one should fill the form and ask for the password, not try
+    // an impossible empty-password login.
+    if (quick != null && quick.id.startsWith('cloud_') && quick.password.isEmpty) {
+      _fillFrom(quick);
+      if (mounted) {
+        setState(() => _error = 'اتصال VPN محفوظ بدون كلمة مرور. أدخل كلمة مرور الراوتر ثم اضغط «حفظ والاتصال».');
+      }
+      return;
+    }
+
     if (quick == null) {
       final v = _validate();
       if (v != null) {
