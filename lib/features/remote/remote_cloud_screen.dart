@@ -174,6 +174,39 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     return _apiPort > 0 ? _apiPort : widget.routerProfile.port;
   }
 
+  bool _ipv4MatchesCidr(String ip, String cidr) {
+    int? toInt(String value) {
+      final parts = value.trim().split('.');
+      if (parts.length != 4) return null;
+      var out = 0;
+      for (final part in parts) {
+        final n = int.tryParse(part);
+        if (n == null || n < 0 || n > 255) return null;
+        out = (out << 8) | n;
+      }
+      return out;
+    }
+
+    final parsedIp = toInt(ip);
+    if (parsedIp == null) return false;
+    final pieces = cidr.trim().split('/');
+    final network = toInt(pieces.first);
+    if (network == null) return false;
+    if (pieces.length == 1) return parsedIp == network;
+    final prefix = int.tryParse(pieces.last);
+    if (prefix == null || prefix < 0 || prefix > 32) return false;
+    final mask = prefix == 0 ? 0 : (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF;
+    return (parsedIp & mask) == (network & mask);
+  }
+
+  bool get _bthClientAllowedByApiService {
+    final allow = _apiAllowAddr.trim();
+    if (allow.isEmpty) return true;
+    final clientIp = _bthUserAddress.split(',').first.split('/').first.trim();
+    if (clientIp.isEmpty) return false;
+    return allow.split(',').any((range) => _ipv4MatchesCidr(clientIp, range));
+  }
+
   bool get _isLinked {
     // A running router-side tunnel is not proof that THIS phone can reach the API.
     // Mark linked only after the app has authenticated through the BTH tunnel address.
@@ -1176,6 +1209,10 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     }
     if (!_apiEnabled) {
       _banner('خدمة RouterOS API معطّلة على الراوتر؛ لم يتم تغييرها تلقائياً.', ok: false);
+      return;
+    }
+    if (!_bthClientAllowedByApiService) {
+      _banner('خدمة API تسمح فقط بالعناوين: $_apiAllowAddr. عنوان BTH لهذا الهاتف $_bthUserAddress غير مشمول؛ لم أوسّع هذا القيد تلقائياً.', ok: false);
       return;
     }
     if (widget.routerProfile.password.isEmpty) {
