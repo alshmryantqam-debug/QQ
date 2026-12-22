@@ -2261,23 +2261,23 @@ class _IconPod extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    return Container(
+    // Service tiles already have one complete NovaCard surface. Keep the
+    // icon visually integrated into that surface instead of drawing a second
+    // rounded rectangle (the old icon pod looked like a card inside a card).
+    return SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        gradient: waStyle ? pal.waGrad : (outlineBox ? null : pal.iconBox),
-        color: outlineBox ? Colors.transparent : null,
-        borderRadius: BorderRadius.circular(size * 0.34),
-        border: Border.all(
-          color: outlineBox ? pal.g2 : (waStyle ? const Color(0x40FFFFFF) : pal.g1.withAlpha(0x4D)),
-          width: outlineBox ? 2.0 : 1.0,
-        ),
-        boxShadow: outlineBox
-            ? null
-            : const [BoxShadow(color: Color(0x55D4AF6A), blurRadius: 20, spreadRadius: -10, offset: Offset(0, 10))],
-      ),
       child: Center(
-        child: waStyle ? Icon(icon, color: Colors.white, size: iconSize) : _GoldIcon(icon, size: iconSize),
+        child: waStyle
+            ? Icon(icon, color: Colors.white, size: iconSize)
+            : Icon(
+                icon,
+                size: iconSize,
+                color: outlineBox ? pal.g2 : pal.g1,
+                shadows: const [
+                  Shadow(color: Color(0x66D4AF6A), blurRadius: 12, offset: Offset(0, 2)),
+                ],
+              ),
       ),
     );
   }
