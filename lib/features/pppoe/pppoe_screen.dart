@@ -426,6 +426,9 @@ class _PppoeScreenState extends State<PppoeScreen> {
         case 'expired':
           if (x.expiryInfo.kind != ExpiryKind.expired && x.expiryInfo.kind != ExpiryKind.soon) return false;
           break;
+        case 'turbo':
+          if (x.turbo == null) return false;
+          break;
         default:
           break;
       }
@@ -1981,6 +1984,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                             _FilterPill('⚡ متقطّع ($flapCnt)', _filter == 'flapping', () => setState(() { _filter = 'flapping'; _outageUsersFilter = null; }), dot: NovaColors.warn),
                           _FilterPill('معطّل ($disCnt)', _filter == 'disabled', () => setState(() { _filter = 'disabled'; _outageUsersFilter = null; }), dot: NovaColors.disabled),
                           _FilterPill('منتهي ($expCnt)', _filter == 'expired', () => setState(() { _filter = 'expired'; _outageUsersFilter = null; })),
+                          _FilterPill('⚡ تيربو ($turboCnt)', _filter == 'turbo', () => setState(() { _filter = 'turbo'; _outageUsersFilter = null; }), dot: NovaColors.sky),
                           _FilterPill('أعلى سحب', _filter == 'top', () => setState(() { _filter = 'top'; _outageUsersFilter = null; })),
                         ],
                       ),
