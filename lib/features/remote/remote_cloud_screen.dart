@@ -215,11 +215,17 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   }
 
   bool get _isLinked {
-    // A running router-side tunnel is not proof that THIS phone can reach the API.
-    // Mark linked only after the app has authenticated through the BTH tunnel address.
-    final host = _bthTunnelAddress.trim().toLowerCase();
+    // DDNS alone is never a live API tunnel. BTH and custom tunnels must be
+    // proven by an authenticated RouterOS API session to the chosen endpoint.
+    final host = (_mode == _LinkMode.customTunnel
+            ? _customHost
+            : (_mode == _LinkMode.bthCloud ? _bthTunnelAddress : ''))
+        .trim()
+        .toLowerCase();
     final api = MikroTikClient.instance;
-    return host.isNotEmpty && api.isConnected && api.currentHost.trim().toLowerCase() == host;
+    return host.isNotEmpty &&
+        api.isConnected &&
+        api.currentHost.trim().toLowerCase() == host;
   }
 
   @override
@@ -478,6 +484,45 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     }
     if (vpnStatus.toLowerCase() != 'running') {
       throw Exception('نفق BTH لم يصل إلى حالة running بعد. الحالة الحالية: ${vpnStatus.isEmpty ? 'غير معروفة' : vpnStatus}.');
+    }
+
+    // BTH interface/address do not exist before enabling the service.
+    // Refresh them now before applying the API firewall rule.
+    final cloudDetails = await api.command('/ip/cloud/print', {
+      '.proplist': 'vpn-status,vpn-interface,vpn-port,vpn-wireguard-client-config',
+    });
+    if (!cloudDetails.ok || cloudDetails.rows.isEmpty) {
+      throw Exception('تعذر قراءة واجهة BTH بعد تشغيل النفق: ${cloudDetails.error}');
+    }
+    final cloudRow = cloudDetails.rows.first;
+    final vpnInterface = (cloudRow['vpn-interface'] ?? '').trim();
+    if (vpnInterface.isEmpty) {
+      throw Exception('RouterOS أعلن أن BTH يعمل لكن vpn-interface فارغ.');
+    }
+    final vpnAddresses = await api.command('/ip/address/print', {
+      '.proplist': 'address,interface,disabled',
+    });
+    var vpnRouterAddress = '';
+    if (vpnAddresses.ok) {
+      for (final row in vpnAddresses.rows) {
+        if ((row['interface'] ?? '').trim() != vpnInterface || isRouterTrue(row['disabled'])) continue;
+        final candidate = (row['address'] ?? '').split('/').first.trim();
+        if (candidate.isNotEmpty && candidate != '0.0.0.0') {
+          vpnRouterAddress = candidate;
+          break;
+        }
+      }
+    }
+    if (vpnRouterAddress.isEmpty) {
+      throw Exception('واجهة BTH $vpnInterface ظهرت لكن لم يظهر لها عنوان IP؛ أعد الفحص بعد تحديث الراوتر.');
+    }
+    if (mounted) {
+      setState(() {
+        _bthVpnInterface = vpnInterface;
+        _bthTunnelAddress = vpnRouterAddress;
+        _bthVpnStatus = vpnStatus;
+        _bthEnabled = true;
+      });
     }
 
     final idPart = widget.routerProfile.id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '');
