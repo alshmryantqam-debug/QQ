@@ -1343,13 +1343,13 @@ class _HotspotScreenState extends State<HotspotScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'هوتسبوت Nova PRO',
+                            'إدارة الهوتسبوت',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: pal.text, fontSize: 17, fontWeight: FontWeight.w700),
                           ),
                           Text(
-                            '${_actives.length} متصل الآن • ${_users.length} كرت • ${_profiles.length} باقة',
+                            '$_networkName • ${_actives.length} متصل • ${_users.length} كرت • ${_profiles.length} باقة',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(color: pal.muted, fontSize: 11),
@@ -1380,19 +1380,19 @@ class _HotspotScreenState extends State<HotspotScreen> {
                 ),
               ),
 
-              // 2. Three useful quick stats; secondary figures live in the sales summary.
+              // 2. Clear, tappable overview cards. Tap a metric to open its list.
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                padding: const EdgeInsets.fromLTRB(12, 9, 12, 10),
                 child: Row(
                   children: [
-                    _kpi('متصل الآن', '${_actives.length}', _totalLiveMbps > 0.05 ? '${_totalLiveMbps.toStringAsFixed(1)} Mbps' : 'مباشر', pal.ok, _tab == 1, () => _switchTab(1), pal),
-                    const SizedBox(width: 8),
-                    _kpi('جاهز للبيع', '$_freshCnt', 'كرت جديد', pal.g1, _tab == 0 && _stateFilter == 'fresh', () {
+                    _kpi('متصل الآن', '${_actives.length}', _totalLiveMbps > 0.05 ? '${_totalLiveMbps.toStringAsFixed(1)} Mbps مباشر' : 'جلسات مباشرة', Icons.wifi_tethering_rounded, pal.ok, _tab == 1, () => _switchTab(1), pal),
+                    const SizedBox(width: 9),
+                    _kpi('جاهز للبيع', '$_freshCnt', 'كروت جديدة', Icons.confirmation_number_outlined, pal.g1, _tab == 0 && _stateFilter == 'fresh', () {
                       setState(() { _tab = 0; _stateFilter = _stateFilter == 'fresh' ? 'all' : 'fresh'; _recomputeFiltered(); });
                       _syncActiveTimer();
                     }, pal),
-                    const SizedBox(width: 8),
-                    _kpi('قيد الاستخدام', '$_inUseCnt', 'مستهلك جزئياً', pal.sky, _tab == 0 && _stateFilter == 'inUse', () {
+                    const SizedBox(width: 9),
+                    _kpi('قيد الاستخدام', '$_inUseCnt', 'استهلاك جزئي', Icons.timelapse_rounded, pal.sky, _tab == 0 && _stateFilter == 'inUse', () {
                       setState(() { _tab = 0; _stateFilter = _stateFilter == 'inUse' ? 'all' : 'inUse'; _recomputeFiltered(); });
                       _syncActiveTimer();
                     }, pal),
@@ -1400,23 +1400,23 @@ class _HotspotScreenState extends State<HotspotScreen> {
                 ),
               ),
 
-              // 3. 5-TAB LUXURY COMMAND DOCK
+              // 3. Five clear destinations with larger touch targets and readable labels.
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 9),
                 child: Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: pal.input,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: pal.g1.withAlpha(0x24)),
+                    borderRadius: BorderRadius.circular(17),
+                    border: Border.all(color: pal.g1.withAlpha(0x20)),
                   ),
                   child: Row(
                     children: [
                       _tabChip(0, 'الكروت', Icons.confirmation_number_outlined, pal),
-                      _tabChip(1, 'الأكتف', Icons.bolt_rounded, pal),
+                      _tabChip(1, 'النشط', Icons.bolt_rounded, pal),
                       _tabChip(2, 'الباقات', Icons.speed_rounded, pal),
                       _tabChip(3, 'الأجهزة', Icons.shield_outlined, pal),
-                      _tabChip(4, 'المصنع', Icons.precision_manufacturing_outlined, pal),
+                      _tabChip(4, 'توليد', Icons.auto_awesome_rounded, pal),
                     ],
                   ),
                 ),
@@ -2527,20 +2527,35 @@ class _HotspotScreenState extends State<HotspotScreen> {
   // HELPER MICRO-WIDGETS
   // ---------------------------------------------------------------------------
 
-  Widget _kpi(String label, String val, String sub, Color col, bool active, VoidCallback onTap, NovaPalette pal) {
+  Widget _kpi(String label, String val, String sub, IconData icon, Color col, bool active, VoidCallback onTap, NovaPalette pal) {
     return Expanded(
       child: _FastCard(
-        radius: 18,
+        radius: 17,
         goldTint: active,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 10),
         onTap: onTap,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _Ltr(val, style: TextStyle(color: col, fontSize: 18, fontWeight: FontWeight.w700, height: 1.05)),
-            const SizedBox(height: 2),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 9.8, fontWeight: FontWeight.w600)),
-            const SizedBox(height: 1),
-            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 9.5)),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 14, color: active ? pal.gDark : col),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: active ? pal.gDark : pal.text, fontSize: 10.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            _Ltr(val, style: TextStyle(color: active ? pal.gDark : col, fontSize: 21, fontWeight: FontWeight.w900, height: 1.0)),
+            const SizedBox(height: 3),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: active ? pal.gDark.withAlpha(0xCC) : pal.muted, fontSize: 9.5, fontWeight: FontWeight.w500)),
           ],
         ),
       ),
@@ -2552,23 +2567,27 @@ class _HotspotScreenState extends State<HotspotScreen> {
     return Expanded(
       child: InkWell(
         onTap: () => _switchTab(idx),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(13),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 7),
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
           decoration: BoxDecoration(
             gradient: on ? pal.gold : null,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(13),
+            border: on ? null : Border.all(color: Colors.transparent),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, size: 16, color: on ? pal.gDark : pal.muted),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: on ? pal.gDark : pal.muted, fontSize: 10, fontWeight: FontWeight.w700),
+              Icon(icon, size: 17, color: on ? pal.gDark : pal.muted),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: on ? pal.gDark : pal.text, fontSize: 10.5, fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
