@@ -509,18 +509,16 @@ class NovaCard extends StatelessWidget {
             ],
           );
 
+    // Keep the card surface deterministic on Android GPUs. BackdropFilter on
+    // semi-transparent card gradients can produce uneven/half-blurred regions
+    // on some devices; the palette gradient already provides the glass-like
+    // depth without sampling and blurring the live backdrop.
     final surface = DecoratedBox(
       decoration: BoxDecoration(gradient: goldTint ? p.cardGoldBg : p.cardBg),
       child: content,
     );
-    final glass = s.glassSigma > 0
-        ? BackdropFilter(
-            filter: ui.ImageFilter.blur(sigmaX: s.glassSigma, sigmaY: s.glassSigma),
-            child: surface,
-          )
-        : surface;
 
-    final layers = <Widget>[ClipRRect(borderRadius: inner, child: glass)];
+    final layers = <Widget>[ClipRRect(borderRadius: inner, child: surface)];
 
     if (s.doubleRule) {
       layers.add(Positioned.fill(
