@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/router_store.dart';
 import '../../core/theme/nova_theme.dart';
+import '../../core/theme/nova_theme_pro.dart';
 import '../dashboard/home_screen.dart';
 
 /// ============================================================================
@@ -18,25 +19,25 @@ import '../dashboard/home_screen.dart';
 /// ============================================================================
 
 class _L {
-  static const bg = Color(0xFF07080C);
-  static const cardTop = Color(0xFF14161D);
-  static const cardBot = Color(0xFF0A0B10);
-  static const input = Color(0xFF0D0F15);
-  static const pill = Color(0xFF12141B);
+  static const bg = Color(0xFF09061A);
+  static const cardTop = Color(0xFF15102A);
+  static const cardBot = Color(0xFF1B1438);
+  static const input = Color(0xFF120D25);
+  static const pill = Color(0xFF21183D);
 
-  static const text = Color(0xFFF4EFE4);
-  static const sub = Color(0xFFD5CFC2);
-  static const muted = Color(0xFF8E8A7E);
+  static const text = Color(0xFFF5F1FF);
+  static const sub = Color(0xFFCFC6F0);
+  static const muted = Color(0xFF8D84BD);
 
-  static const g1 = Color(0xFFF6E4B0);
-  static const g2 = Color(0xFFD4AF6A);
-  static const g3 = Color(0xFF9A7428);
-  static const gDark = Color(0xFF241A06);
+  static const g1 = Color(0xFF8B5CF6);
+  static const g2 = Color(0xFFD946EF);
+  static const g3 = Color(0xFFF472B6);
+  static const gDark = Color(0xFF32105C);
 
-  static const ok = Color(0xFF3FBF8A);
-  static const okBg = Color(0x243FBF8A);
-  static const err = Color(0xFFEF6A5A);
-  static const errBg = Color(0x24EF6A5A);
+  static const ok = Color(0xFF34D399);
+  static const okBg = Color(0x2434D399);
+  static const err = Color(0xFFFB7185);
+  static const errBg = Color(0x24FB7185);
 
   static const gold = LinearGradient(
     begin: Alignment.topRight,
@@ -47,7 +48,7 @@ class _L {
   static const hairline = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0x99F6E4B0), Color(0x0DFFFFFF), Color(0x52D4AF6A)],
+    colors: [Color(0x99F472B6), Color(0x0DFFFFFF), Color(0x5222D3EE)],
     stops: [0, .38, 1],
   );
   static const cardBg = LinearGradient(
@@ -58,7 +59,7 @@ class _L {
   static const cardActive = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF242017), cardBot],
+    colors: [Color(0xFF2B1454), cardBot],
   );
 }
 
@@ -471,7 +472,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
         suffixIcon: suffix,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: Color(0x29F6E4B0)),
+          borderSide: const BorderSide(color: Color(0x298B5CF6)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
@@ -671,7 +672,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
             decoration: BoxDecoration(
               gradient: _L.gold,
               borderRadius: BorderRadius.circular(25),
-              boxShadow: const [BoxShadow(color: Color(0x78D4AF6A), blurRadius: 42, spreadRadius: -6, offset: Offset(0, 10))],
+              boxShadow: const [BoxShadow(color: Color(0x78D946EF), blurRadius: 42, spreadRadius: -6, offset: Offset(0, 10))],
             ),
             child: const Icon(Icons.grid_view_rounded, color: _L.gDark, size: 40),
           ),
@@ -772,7 +773,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                     decoration: BoxDecoration(
                       gradient: _L.gold,
                       borderRadius: BorderRadius.circular(28),
-                      boxShadow: const [BoxShadow(color: Color(0x78D4AF6A), blurRadius: 56)],
+                      boxShadow: const [BoxShadow(color: Color(0x78D946EF), blurRadius: 56)],
                     ),
                     child: const Icon(Icons.grid_view_rounded, color: _L.gDark, size: 44),
                   ),
@@ -860,16 +861,7 @@ class _LBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: _L.bg,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _LAmbientPainter()))),
-          child,
-        ],
-      ),
-    );
+    return NovaBackdrop(child: child);
   }
 }
 
@@ -937,7 +929,7 @@ class _LCard extends StatelessWidget {
   const _LCard({
     required this.child,
     this.padding = const EdgeInsets.all(14),
-    this.radius = 22,
+    this.radius = 18,
     this.active = false,
     this.accentStripe,
     this.onTap,
