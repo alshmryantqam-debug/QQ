@@ -344,6 +344,52 @@ jobs:
 
           m = re.sub(r'android:label="[^"]*"', 'android:label="Nova"', m, count=1)
 
+          # Keep app data backup available, but exclude device-bound encrypted keys.
+          app_attrs = {
+              'android:allowBackup': 'android:allowBackup="true"',
+              'android:fullBackupContent': 'android:fullBackupContent="@xml/backup_rules"',
+              'android:dataExtractionRules': 'android:dataExtractionRules="@xml/data_extraction_rules"',
+          }
+          for attr, markup in app_attrs.items():
+              if attr not in m:
+                  m = m.replace('<application', '<application\n        ' + markup, 1)
+
+          res_xml = "android/app/src/main/res/xml"
+          os.makedirs(res_xml, exist_ok=True)
+          backup_paths = [
+              "FlutterSecureStorage",
+              "FlutterSecureStorage.xml",
+              "FlutterSecureKeyStorage",
+              "FlutterSecureKeyStorage.xml",
+              "FlutterSecureStorageConfiguration.xml",
+          ]
+          backup_excludes = "\n".join(
+              '        <exclude domain="sharedpref" path="' + path + '" />'
+              for path in backup_paths
+          )
+          backup_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<full-backup-content>\n' + backup_excludes + '\n'
+              '</full-backup-content>\n'
+          )
+          extraction_excludes = "\n".join(
+              '            <exclude domain="sharedpref" path="' + path + '" />'
+              for path in backup_paths
+          )
+          extraction_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<data-extraction-rules>\n'
+              '    <cloud-backup>\n' + extraction_excludes + '\n'
+              '    </cloud-backup>\n'
+              '    <device-transfer>\n' + extraction_excludes + '\n'
+              '    </device-transfer>\n'
+              '</data-extraction-rules>\n'
+          )
+          with open(os.path.join(res_xml, "backup_rules.xml"), "w", encoding="utf-8") as f:
+              f.write(backup_xml)
+          with open(os.path.join(res_xml, "data_extraction_rules.xml"), "w", encoding="utf-8") as f:
+              f.write(extraction_xml)
+
           if 'android:usesCleartextTraffic' not in m:
               m = m.replace('<application', '<application\n        android:usesCleartextTraffic="true"', 1)
 
@@ -378,8 +424,8 @@ jobs:
               if os.path.exists(gp):
                   with open(gp, "r", encoding="utf-8") as f:
                       g = f.read()
-                  g = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 21', g)
-                  g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 21', g)
+                  g = re.sub(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', g)
+                  g = re.sub(r'minSdkVersion\s+flutter\.minSdkVersion', 'minSdkVersion 24', g)
                   with open(gp, "w", encoding="utf-8") as f:
                       f.write(g)
                   print("Patched", gp)
