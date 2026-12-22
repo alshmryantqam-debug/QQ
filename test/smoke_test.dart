@@ -6,6 +6,7 @@ import 'package:nova_isp/core/theme/nova_theme.dart';
 import 'package:nova_isp/core/utils/router_parsers.dart';
 import 'package:nova_isp/features/auth/login_screen.dart';
 import 'package:nova_isp/features/billing/billing_screen.dart';
+import 'package:nova_isp/features/broadcast/broadcast_devices_screen.dart';
 import 'package:nova_isp/features/dashboard/home_screen.dart';
 import 'package:nova_isp/features/hotspot/hotspot_screen.dart';
 import 'package:nova_isp/features/pppoe/pppoe_screen.dart';
@@ -68,6 +69,24 @@ void main() {
     _setPhoneViewport(tester);
     await tester.pumpWidget(_wrap(const PppoeScreen(enableLivePolling: false)));
     await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('BroadcastDevicesScreen renders its three simple work areas', (tester) async {
+    _setPhoneViewport(tester);
+    await tester.pumpWidget(_wrap(const BroadcastDevicesScreen(autoLoad: false)));
+    await tester.pump();
+
+    expect(find.text('الصحون وقطع البث'), findsOneWidget);
+    expect(find.text('لم يُكتشف أي جهاز بعد'), findsOneWidget);
+
+    await tester.tap(find.text('المنافذ'));
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد منافذ فيزيائية مقروءة'), findsOneWidget);
+
+    await tester.tap(find.text('اكتشاف متقدم'));
+    await tester.pumpAndSettle();
+    expect(find.text('مسح نطاق IP مباشر من الراوتر (Subnet Hunter)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
