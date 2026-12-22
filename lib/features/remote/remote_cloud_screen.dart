@@ -703,16 +703,24 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final archSupportsBth = archKey.contains('arm') || archKey.contains('tile');
       final bthSupp = versionSupportsBth && archSupportsBth;
 
-      // RouterOS renamed this menu in v7.18:
-      // v7.14–7.17: back-to-home-users; v7.18+: back-to-home-user.
-      final bthUserMenuPath = rosMajor > 7 || (rosMajor == 7 && rosMinor >= 18)
-          ? '/ip/cloud/back-to-home-user'
-          : (rosMajor == 7 && rosMinor >= 14 ? '/ip/cloud/back-to-home-users' : '');
+      // Prefer the menu name documented for this RouterOS generation, but
+      // probe the alternate spelling too: some stable builds keep the legacy alias.
+      String bthUserMenuPath = '';
       ApiResult bthUsersRes = const ApiResult(ok: false);
-      if (bthUserMenuPath.isNotEmpty) {
-        bthUsersRes = await api.command('$bthUserMenuPath/print', {
-          '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
-        });
+      if (versionSupportsBth && archSupportsBth && (rosMajor > 7 || rosMinor >= 14)) {
+        final paths = rosMajor == 7 && rosMinor < 18
+            ? const ['/ip/cloud/back-to-home-users', '/ip/cloud/back-to-home-user']
+            : const ['/ip/cloud/back-to-home-user', '/ip/cloud/back-to-home-users'];
+        for (final path in paths) {
+          final attempt = await api.command('$path/print', {
+            '.proplist': '.id,name,disabled,client-address,allow-lan,expires',
+          });
+          if (attempt.ok) {
+            bthUserMenuPath = path;
+            bthUsersRes = attempt;
+            break;
+          }
+        }
       }
       Map<String, String>? bthUserRow;
       if (bthUsersRes.ok && _bthUserName.isNotEmpty) {
