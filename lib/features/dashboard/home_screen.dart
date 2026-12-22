@@ -3568,7 +3568,7 @@ class _ProfilesAndUmSheetState extends State<_ProfilesAndUmSheet> {
   @override
   void initState() {
     super.initState();
-    _tab = widget.initialTab.clamp(0, 1);
+    _tab = widget.initialTab.clamp(0, 1).toInt();
     _load();
   }
 
