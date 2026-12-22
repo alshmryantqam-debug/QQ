@@ -111,6 +111,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   bool _busyStartBthTunnel = false;
   bool _busyStopBthTunnel = false;
   bool _phoneBthTunnelUp = false;
+  static String _activeBthRouterProfileId = '';
   static const WireGuardTunnel _deviceBthTunnel = WireGuardTunnel();
   String _error = '';
   String _toastBanner = '';
@@ -324,9 +325,16 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     if (!_deviceBthTunnel.isSupported) {
       throw Exception('تشغيل VPN داخل NOVA مدعوم على Android وiOS فقط.');
     }
-    if (await _deviceBthTunnel.state() == WireGuardState.up) {
+    if (await _deviceBthTunnel.state() == WireGuardState.up &&
+        _activeBthRouterProfileId == widget.routerProfile.id) {
       if (mounted) setState(() => _phoneBthTunnelUp = true);
       return;
+    }
+    // Only one Android VPN can run at a time. Replace a BTH tunnel belonging
+    // to another saved router instead of accidentally reusing its route.
+    if (await _deviceBthTunnel.state() == WireGuardState.up) {
+      await _deviceBthTunnel.stop();
+      if (mounted) setState(() => _phoneBthTunnelUp = false);
     }
     if (_bthClientConfig.trim().isEmpty) {
       await _prepareBthClientConfig(allowLan: _bthUserAllowLan);
@@ -343,6 +351,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     if (await _deviceBthTunnel.state() != WireGuardState.up) {
       throw Exception('لم يصل نفق WireGuard إلى حالة التشغيل.');
     }
+    _activeBthRouterProfileId = widget.routerProfile.id;
     if (mounted) setState(() => _phoneBthTunnelUp = true);
   }
 
@@ -351,6 +360,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     setState(() => _busyStopBthTunnel = true);
     try {
       await _deviceBthTunnel.stop();
+      _activeBthRouterProfileId = '';
       if (mounted) {
         setState(() => _phoneBthTunnelUp = false);
         _banner('تم إيقاف نفق BTH على هذا الهاتف فقط. لم يتم تعطيل BTH على الراوتر.');
