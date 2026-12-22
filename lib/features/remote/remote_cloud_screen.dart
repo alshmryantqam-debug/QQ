@@ -294,7 +294,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final vpnStatus = (cRow['vpn-status'] ?? '').trim();
       final vpnInterface = (cRow['vpn-interface'] ?? '').trim();
       final bthClientConfig = (cRow['vpn-wireguard-client-config'] ?? '').trim();
-      final versionMatch = RegExp(r'^(\\d+)\\.(\\d+)').firstMatch(ver);
+      final versionMatch = RegExp(r'^(\d+)\.(\d+)').firstMatch(ver);
       final rosMajor = int.tryParse(versionMatch?.group(1) ?? '') ?? 0;
       final rosMinor = int.tryParse(versionMatch?.group(2) ?? '') ?? 0;
       final versionSupportsBth = rosMajor > 7 || (rosMajor == 7 && rosMinor >= 12);
@@ -377,7 +377,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
           final name = (row['name'] ?? '').trim();
           final isBthInterface = vpnInterface.isNotEmpty && name == vpnInterface;
           if (t == 'wg' || t == 'wireguard' || t == 'sstp-out' || t == 'l2tp-out' || t == 'ovpn-out' || isBthInterface || name.toLowerCase().contains('back-to-home')) {
-            final isBth = name.contains('back-to-home');
+            final isBth = isBthInterface || name.toLowerCase().contains('back-to-home');
             final hs = wgHsByIf[name] ?? '';
             tunnels.add(_TunnelSummary(
               id: row['.id'] ?? '',
@@ -537,6 +537,14 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
 
     if (confirmed != true || !mounted) return;
     final h = hostCtrl.text.trim();
+    if (_mode == _LinkMode.ipCloudDdns) {
+      _banner('DDNS يحلّ اسم الراوتر فقط ولا ينشئ VPN؛ لم أحفظه كاتصال API خارجي. استخدم BTH أو نفقاً خاصاً.', ok: false);
+      return;
+    }
+    if (_mode == _LinkMode.bthCloud && _bthTunnelAddress.isEmpty) {
+      _banner('لم يظهر عنوان واجهة BTH بعد. فعّل BTH وانتظر ظهور vpn-interface وعنوانه ثم أعد المحاولة.', ok: false);
+      return;
+    }
     final p = (int.tryParse(portCtrl.text.trim()) ?? _apiPort).clamp(1, 65535);
     final lbl = labelCtrl.text.trim().isNotEmpty ? labelCtrl.text.trim() : '☁️ $_identity (كلاود)';
     if (h.isEmpty) {
@@ -724,21 +732,31 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     final api = MikroTikClient.instance;
     final steps = <_AuditStep>[];
     try {
-      // 1. Enable IP Cloud DDNS + auto clock update + force update
-      final clSet = await api.command('/ip/cloud/set', {
+      // MikroTik requires IP Cloud DDNS before enabling Back To Home.
+      final ddnsSet = await api.command('/ip/cloud/set', {
         'ddns-enabled': 'yes',
         'update-time': 'yes',
-        if (chosen == _LinkMode.bthCloud && _bthSupported) 'back-to-home-vpn': 'enabled',
       });
-      if (!clSet.ok && chosen == _LinkMode.bthCloud) {
-        await api.command('/ip/cloud/set', {'ddns-enabled': 'yes', 'update-time': 'yes'});
+      if (!ddnsSet.ok) {
+        throw Exception('تعذر تفعيل MikroTik IP Cloud: ${ddnsSet.error}');
       }
-      await api.command('/ip/cloud/force-update', null, const Duration(seconds: 12));
+
+      if (chosen == _LinkMode.bthCloud) {
+        if (!_bthSupported) {
+          throw Exception('هذا الجهاز لا يطابق متطلبات BTH: يلزم RouterOS 7.12+ ومعمارية ARM أو ARM64 أو TILE.');
+        }
+        final bthSet = await api.command('/ip/cloud/set', {'back-to-home-vpn': 'enabled'});
+        if (!bthSet.ok) {
+          throw Exception('تعذر تفعيل Back To Home VPN: ${bthSet.error}');
+        }
+      }
+
+      final forced = await api.command('/ip/cloud/force-update', null, const Duration(seconds: 12));
       steps.add(_AuditStep(
-        title: 'تفعيل سحابة MikroTik${chosen == _LinkMode.bthCloud ? ' + نفق BTH' : ''}',
-        detail: 'تم تفعيل DDNS وتحديث العنوان العام فوراً',
-        ok: true,
-        fixed: true,
+        title: 'تحديث MikroTik IP Cloud',
+        detail: forced.ok ? 'تم طلب تحديث DDNS.' : 'تعذر طلب تحديث DDNS: ${forced.error}',
+        ok: forced.ok,
+        fixed: forced.ok,
       ));
 
       // Never expose RouterOS API to WAN; DDNS is not an encrypted tunnel.
@@ -767,25 +785,58 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       await _savePrefs();
       await _refreshAll();
 
-      // 5. Auto-save Cloud entry to RouterStore if requested
-      if (autoAddToNets && _effectiveRemoteHost.isNotEmpty) {
+      if (chosen == _LinkMode.bthCloud) {
+        if (_bthClientConfig.isNotEmpty) {
+          steps.add(const _AuditStep(
+            title: 'إعداد WireGuard للهاتف',
+            detail: 'استُخرج ملف BTH من /ip/cloud. صدّره من زر WireGuard ثم استورده وفعّله في تطبيق WireGuard.',
+            ok: true,
+          ));
+        } else {
+          steps.add(_AuditStep(
+            title: 'إعداد WireGuard للهاتف',
+            detail: _bthVpnStatus.isNotEmpty
+                ? 'حالة BTH: $_bthVpnStatus. لم يُرجع الراوتر vpn-wireguard-client-config بعد؛ أعد التحديث.'
+                : 'لم يرجع الراوتر ملف vpn-wireguard-client-config أو واجهة BTH بعد.',
+            ok: false,
+          ));
+        }
+      }
+
+      // Save only a real tunnel endpoint. DDNS is a name, not a VPN path.
+      final profileHost = chosen == _LinkMode.bthCloud
+          ? _bthTunnelAddress
+          : (chosen == _LinkMode.customTunnel ? _customHost.trim() : '');
+      if (autoAddToNets && profileHost.isNotEmpty) {
         final cid = _cloudNetworkId.isNotEmpty ? _cloudNetworkId : 'cloud_${widget.routerProfile.id}';
         await RouterStore.upsert(
           RouterProfile(
             id: cid,
-            label: '☁️ $_identity (كلاود)',
-            host: _effectiveRemoteHost,
-            port: _effectiveRemotePort,
+            label: '☁️ $_identity (VPN)',
+            host: profileHost,
+            port: _apiPort,
             username: widget.routerProfile.username,
-            password: '', // Never duplicate router secrets into a cloud shortcut.
+            password: '', // Keep router password out of the cloud shortcut.
           ),
           makeDefault: false,
         );
         steps.add(_AuditStep(
-          title: 'إضافة الكلاود لقائمة الشبكات',
-          detail: 'تم حفظ $_effectiveRemoteHost:$_effectiveRemotePort في الشبكات ✓',
+          title: 'إضافة عنوان النفق لقائمة الشبكات',
+          detail: 'تم حفظ عنوان واجهة VPN $profileHost:$_apiPort. أدخل كلمة المرور عند أول استخدام.',
           ok: true,
           fixed: true,
+        ));
+      } else if (autoAddToNets && chosen == _LinkMode.bthCloud) {
+        steps.add(const _AuditStep(
+          title: 'حفظ ملف الشبكة',
+          detail: 'لم نحفظ DDNS كعنوان API؛ انتظر حتى يظهر عنوان واجهة BTH الحقيقي.',
+          ok: false,
+        ));
+      } else if (chosen == _LinkMode.ipCloudDdns) {
+        steps.add(const _AuditStep(
+          title: 'DDNS فقط',
+          detail: 'تم تحديث اسم النطاق، لكنه لا ينشئ نفقاً ولا يتيح API من خارج الشبكة.',
+          ok: false,
         ));
       }
 
@@ -793,11 +844,107 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
         setState(() => _auditLog = steps);
       }
       await _refreshAll();
-      _banner('تم تحديث إعدادات IP Cloud. لم يتم فتح API؛ يلزم نفق VPN فعلي لاختبار الدخول من الخارج.');
+      _banner(chosen == _LinkMode.bthCloud
+          ? (_bthClientConfig.isNotEmpty
+              ? 'تم تفعيل BTH واستخراج إعداد WireGuard. صدّر الملف وفعّل النفق في تطبيق WireGuard ثم اختبر الاتصال من NOVA.'
+              : 'تم طلب تفعيل BTH، لكن ملف WireGuard لم يظهر بعد. حدّث الصفحة وتحقق من vpn-status.')
+          : 'تم تحديث DDNS فقط؛ لم يتم إنشاء VPN ولم يتم فتح API على الإنترنت.');
     } catch (e) {
       _banner('فشل الربط الخارجي: ${e.toString().replaceFirst('Exception: ', '')}', ok: false);
     } finally {
       if (mounted) setState(() => _busyRelink = false);
+    }
+  }
+
+  Future<void> _exportBthConfig() async {
+    if (_busyExportBth) return;
+    final config = _bthClientConfig.trim();
+    if (config.isEmpty) {
+      _banner('ملف WireGuard غير متاح من الراوتر حالياً. أعد تحديث حالة BTH.', ok: false);
+      return;
+    }
+
+    setState(() => _busyExportBth = true);
+    try {
+      final dir = await getTemporaryDirectory();
+      final safeId = widget.routerProfile.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+      final file = File('${dir.path}/NOVA_BTH_$safeId.conf');
+      await file.writeAsString('$config\n', flush: true);
+      await Share.shareXFiles(
+        [XFile(file.path, mimeType: 'text/plain')],
+        subject: 'NOVA Back-To-Home WireGuard',
+        text: 'ملف VPN خاص بالراوتر $_identity. استورده في تطبيق WireGuard ثم فعّل النفق. لا ترسل هذا الملف لأي شخص؛ يحتوي مفتاح اتصال خاص.',
+      );
+      if (mounted) {
+        _banner('تم تجهيز ملف NOVA_BTH.conf. افتح WireGuard ثم + ثم Import from file، واختر الملف وفعّل النفق. الملف يحتوي مفتاحاً خاصاً.');
+      }
+    } catch (e) {
+      if (mounted) _banner('تعذر تصدير إعداد WireGuard: $e', ok: false);
+    } finally {
+      if (mounted) setState(() => _busyExportBth = false);
+    }
+  }
+
+  Future<void> _connectViaBth() async {
+    if (_busyConnectBth) return;
+    if (!_bthEnabled || _bthTunnelAddress.isEmpty) {
+      _banner('BTH غير جاهز بعد. أعد الربط وتأكد من ظهور عنوان واجهة WireGuard.', ok: false);
+      return;
+    }
+    if (widget.routerProfile.password.isEmpty) {
+      _banner('كلمة مرور الراوتر غير متاحة في بيانات الاتصال الحالية. ارجع إلى تسجيل الدخول وأدخل كلمة المرور ثم أعد المحاولة.', ok: false);
+      return;
+    }
+
+    setState(() => _busyConnectBth = true);
+    Socket? probe;
+    try {
+      // Probe first so a failed VPN attempt does not tear down a working LAN session.
+      probe = await Socket.connect(
+        _bthTunnelAddress,
+        _apiPort,
+        timeout: const Duration(seconds: 6),
+      );
+      await probe.close();
+      probe = null;
+
+      final api = MikroTikClient.instance;
+      final connected = await api.connect(
+        host: _bthTunnelAddress,
+        port: _apiPort,
+        username: widget.routerProfile.username,
+        password: widget.routerProfile.password,
+        timeout: const Duration(seconds: 10),
+      );
+      if (!connected.ok) {
+        throw Exception(connected.error);
+      }
+
+      final identity = await api.command('/system/identity/print', null, const Duration(seconds: 8));
+      if (!identity.ok || identity.rows.isEmpty) {
+        throw Exception(identity.error.isEmpty ? 'لم يصل رد هوية الراوتر عبر نفق BTH.' : identity.error);
+      }
+      final actualName = (identity.rows.first['name'] ?? '').trim();
+      if (mounted) setState(() => _linkedFlag = true);
+      await _savePrefs();
+      await _refreshAll();
+      if (mounted) {
+        _banner('نجح الاتصال الموثّق عبر BTH إلى ${actualName.isEmpty ? _identity : actualName} على $_bthTunnelAddress:$_apiPort ✓');
+      }
+    } on SocketException catch (e) {
+      if (mounted) {
+        _banner('لا يمكن الوصول إلى عنوان BTH $_bthTunnelAddress: ${e.message}. تأكد أن نفق WireGuard مفعّل في الهاتف، ثم راجع سماح API وجدار الحماية من شبكة VPN فقط.', ok: false);
+      }
+    } catch (e) {
+      if (mounted) {
+        _banner('فشل تسجيل الدخول عبر BTH: ${e.toString().replaceFirst('Exception: ', '')}. لا تفتح API على WAN؛ اسمح فقط لعنوان/شبكة نفق WireGuard إن لزم.', ok: false);
+      }
+    } finally {
+      try {
+        await probe?.close();
+      } catch (_) {}
+      probe?.destroy();
+      if (mounted) setState(() => _busyConnectBth = false);
     }
   }
 
@@ -1076,7 +1223,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       if (_version.isNotEmpty && _version != '—') 'RouterOS $_version',
     ].join(' • ');
 
-    final anyBusy = _busyAddNet || _busyRelink || _busyVerify || _busySync || _busyDelete;
+    final anyBusy = _busyAddNet || _busyRelink || _busyVerify || _busySync || _busyDelete || _busyExportBth || _busyConnectBth;
 
     return Scaffold(
       backgroundColor: pal.bg,
@@ -1256,7 +1403,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                     Text(
                                       linked
                                           ? 'مرتبط — يمكنك التحقق من الحالة أو الإصلاح أو الحذف'
-                                          : 'اضغط «إعادة الربط» لتفعيل السحابة والنفق الخارجي بضغطة واحدة',
+                                          : 'فعّل BTH، صدّر ملف WireGuard للهاتف، استورده وفعّل النفق، ثم اختبر الوصول من NOVA.',
                                       style: TextStyle(color: pal.sub, fontSize: 11.5),
                                     ),
 
@@ -1269,6 +1416,8 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                         if (_ddnsName.isNotEmpty) _chip('DDNS: $_ddnsName', pal.g1, pal, ltr: true),
                                         if (_publicIp.isNotEmpty) _chip('IP: $_publicIp', pal.sky, pal, ltr: true),
                                         if (_bthEnabled) _chip('Back-To-Home VPN ✓', pal.ok, pal),
+                                        if (_bthVpnStatus.isNotEmpty) _chip('BTH: $_bthVpnStatus', pal.sky, pal),
+                                        if (_bthTunnelAddress.isNotEmpty) _chip('VPN IP: $_bthTunnelAddress', pal.ok, pal, ltr: true),
                                         if (_behindCgnat) _chip('خلف CGNAT / ستارلينك', pal.warn, pal),
                                         _chip(_apiEnabled ? 'API:$_apiPort ✓' : 'API معطّل ⚠️', _apiEnabled ? pal.ok : pal.err, pal, ltr: true),
                                         _chip(_fwRulePresent ? 'Firewall مقيّد ✓' : 'Firewall يحتاج تقييد VPN', _fwRulePresent ? pal.ok : pal.warn, pal),
@@ -1318,7 +1467,33 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
                                 loading: _busyRelink,
                                 onTap: anyBusy ? null : _openRelinkSheet,
                               ),
-                              const SizedBox(height: 10),
+                              if (_mode == _LinkMode.bthCloud || _bthEnabled) ...[
+                                const SizedBox(height: 9),
+                                _ActionBtn(
+                                  label: _bthClientConfig.isNotEmpty ? 'تصدير ملف WireGuard للهاتف' : 'ملف WireGuard غير جاهز بعد',
+                                  icon: Icons.file_download_outlined,
+                                  filledSoft: true,
+                                  loading: _busyExportBth,
+                                  onTap: anyBusy || _bthClientConfig.isEmpty ? null : _exportBthConfig,
+                                ),
+                                const SizedBox(height: 8),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: Text(
+                                    'استورد ملف NOVA_BTH.conf في تطبيق WireGuard عبر + ثم Import from file، وفعّل النفق. بعدها ارجع إلى NOVA.',
+                                    style: TextStyle(color: pal.muted, fontSize: 11.2, height: 1.4),
+                                  ),
+                                ),
+                                const SizedBox(height: 9),
+                                _ActionBtn(
+                                  label: 'اختبار الدخول الفعلي عبر BTH VPN',
+                                  icon: Icons.vpn_key_rounded,
+                                  loading: _busyConnectBth,
+                                  onTap: anyBusy || _bthTunnelAddress.isEmpty ? null : _connectViaBth,
+                                ),
+                                const SizedBox(height: 10),
+                              ] else
+                                const SizedBox(height: 10),
 
                               // =================================================
                               // BUTTON 3: تحقق من الربط وإصلاحه
