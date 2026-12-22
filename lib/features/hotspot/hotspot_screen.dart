@@ -378,6 +378,29 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
     );
   }
 
+  Future<void> _createQuickVoucher() async {
+    if (!_usersReady) await _refresh();
+    if (!mounted || !_usersReady) {
+      if (mounted) showNovaToast(context, 'تعذّر تحميل حسابات الراوتر؛ أعد المحاولة', error: true);
+      return;
+    }
+    if (!_profilesReady) await _loadProfiles();
+    if (!mounted) return;
+    final used = _users.map((u) => u.name.toLowerCase()).toSet();
+    final random = Random.secure();
+    String code;
+    do { code = 'N' + List.generate(7, (_) => random.nextInt(10)).join(); } while (used.contains(code.toLowerCase()));
+    final profile = _profiles.isEmpty ? 'default' : _profiles.first.name;
+    final r = await MikroTikClient.instance.command('/ip/hotspot/user/add', {
+      'name': code, 'password': code, 'profile': profile, 'comment': 'NOVA-QUICK',
+    }, const Duration(seconds: 10));
+    if (!mounted) return;
+    if (!r.ok) { showNovaToast(context, r.error, error: true); return; }
+    await Clipboard.setData(ClipboardData(text: '$code\n$code'));
+    if (!mounted) return;
+    showNovaToast(context, 'تم إنشاء البطاقة ونسخ بياناتها: $code');
+    unawaited(_refresh());
+  }
   Future<void> _createVoucher() async {
     if (!_profilesReady) await _loadProfiles();
     if (!mounted) return;
@@ -662,6 +685,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
         SizedBox(height: 2),
         Text('إدارة الهوتسبوت', style: TextStyle(color: NovaColors.text, fontSize: 18, fontWeight: FontWeight.w900)),
       ])),
+      IconButton(tooltip: 'إنشاء بطاقة سريعة', onPressed: _loading ? null : _createQuickVoucher, icon: const Icon(Icons.bolt_rounded, color: NovaColors.goldLight)),
       IconButton(tooltip: 'مصنع الكروت الجماعي', onPressed: _loading ? null : _createBatchVouchers, icon: const Icon(Icons.auto_awesome_rounded, color: NovaColors.goldLight)),
       IconButton(tooltip: 'تحديث', onPressed: _loading ? null : _refresh, icon: Icon(Icons.refresh_rounded, color: _loading ? NovaColors.muted : NovaColors.goldLight)),
       IconButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_forward_rounded, color: NovaColors.textSub)),
