@@ -300,6 +300,8 @@ ThemeData novaThemeData(NovaPalette p) => ThemeData(
       useMaterial3: true,
       brightness: p.id == NovaThemeId.cobaltIce ? Brightness.light : Brightness.dark,
       scaffoldBackgroundColor: p.bg,
+      splashColor: p.g2.withAlpha(0x26),
+      highlightColor: p.g2.withAlpha(0x12),
       colorScheme: p.id == NovaThemeId.cobaltIce
           ? ColorScheme.light(
               primary: p.g1,
