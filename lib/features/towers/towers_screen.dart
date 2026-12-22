@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
 import '../../core/theme/nova_theme.dart';
+import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 import '../pppoe/pppoe_screen.dart';
 
@@ -17,31 +18,31 @@ import '../pppoe/pppoe_screen.dart';
 /// ============================================================================
 
 class _T {
-  static const Color bg = Color(0xFF07080C);
-  static const Color cardTop = Color(0xFF14161D);
-  static const Color cardBot = Color(0xFF0A0B10);
-  static const Color input = Color(0xFF0D0F15);
-  static const Color pill = Color(0xFF12141B);
+  static const Color bg = Color(0xFF09061A);
+  static const Color cardTop = Color(0xFF15102A);
+  static const Color cardBot = Color(0xFF1B1438);
+  static const Color input = Color(0xFF120D25);
+  static const Color pill = Color(0xFF21183D);
 
-  static const Color text = Color(0xFFF4EFE4);
-  static const Color sub = Color(0xFFD5CFC2);
-  static const Color muted = Color(0xFF8E8A7E);
+  static const Color text = Color(0xFFF5F1FF);
+  static const Color sub = Color(0xFFCFC6F0);
+  static const Color muted = Color(0xFF8D84BD);
 
-  static const Color g1 = Color(0xFFF6E4B0);
-  static const Color g2 = Color(0xFFD4AF6A);
-  static const Color g3 = Color(0xFF9A7428);
-  static const Color gDark = Color(0xFF241A06);
+  static const Color g1 = Color(0xFF8B5CF6);
+  static const Color g2 = Color(0xFFD946EF);
+  static const Color g3 = Color(0xFFF472B6);
+  static const Color gDark = Color(0xFF32105C);
 
-  static const Color ok = Color(0xFF3FBF8A);
-  static const Color okBg = Color(0x243FBF8A);
-  static const Color err = Color(0xFFEF6A5A);
-  static const Color errBg = Color(0x24EF6A5A);
-  static const Color warn = Color(0xFFE8A64B);
+  static const Color ok = Color(0xFF34D399);
+  static const Color okBg = Color(0x2434D399);
+  static const Color err = Color(0xFFFB7185);
+  static const Color errBg = Color(0x24FB7185);
+  static const Color warn = Color(0xFFFBBF24);
   static const Color warnBg = Color(0x24E8A64B);
-  static const Color dis = Color(0xFF7B7A76);
-  static const Color disBg = Color(0x267B7A76);
-  static const Color sky = Color(0xFF7AA2FF);
-  static const Color skyBg = Color(0x225B8CFF);
+  static const Color dis = Color(0xFF77738F);
+  static const Color disBg = Color(0x2677738F);
+  static const Color sky = Color(0xFF22D3EE);
+  static const Color skyBg = Color(0x2222D3EE);
 
   static const LinearGradient gold = LinearGradient(
     begin: Alignment.topRight,
@@ -53,7 +54,7 @@ class _T {
   static const LinearGradient hairline = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0x99F6E4B0), Color(0x0DFFFFFF), Color(0x52D4AF6A)],
+    colors: [Color(0x99F472B6), Color(0x0DFFFFFF), Color(0x5222D3EE)],
     stops: [0.0, 0.38, 1.0],
   );
 
@@ -66,7 +67,7 @@ class _T {
   static const LinearGradient cardSelBg = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF2B2416), cardBot],
+    colors: [Color(0xFF2B1454), cardBot],
   );
 }
 
@@ -963,16 +964,7 @@ class _TBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: _T.bg,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _TAmbientPainter()))),
-          child,
-        ],
-      ),
-    );
+    return NovaBackdrop(child: child);
   }
 }
 
@@ -1031,7 +1023,7 @@ class _TCard extends StatelessWidget {
   const _TCard({
     required this.child,
     this.padding = const EdgeInsets.all(14),
-    this.radius = 22,
+    this.radius = 18,
     this.borderColor,
     this.accentStripe,
     this.selected = false,
