@@ -428,6 +428,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
   String _stateFilter = 'all'; // all | fresh | inUse | active | spent | disabled
   String _batchFilter = 'all';
   bool _selectMode = false;
+  bool _showSalesSummary = false;
   final Set<String> _selectedIds = {};
 
   // Tab 3 sub-tab: 0 Hosts, 1 IP-Bindings
@@ -1274,71 +1275,22 @@ class _HotspotScreenState extends State<HotspotScreen> {
                 ),
               ),
 
-              // 2. 4-KPI LIVE TELEMETRY STRIP (Zero per-frame loops — uses cached ints!)
+              // 2. Three useful quick stats; secondary figures live in the sales summary.
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
                 child: Row(
                   children: [
-                    _kpi(
-                      'أكتف الآن',
-                      '${_actives.length}',
-                      _totalLiveMbps > 0.05 ? '${_totalLiveMbps.toStringAsFixed(1)}M' : 'حي',
-                      pal.ok,
-                      _tab == 1,
-                      () => _switchTab(1),
-                      pal,
-                    ),
-                    const SizedBox(width: 7),
-                    _kpi(
-                      'للبيع (جديد)',
-                      '$_freshCnt',
-                      'جاهز',
-                      pal.g1,
-                      _tab == 0 && _stateFilter == 'fresh',
-                      () {
-                        setState(() {
-                          _tab = 0;
-                          _stateFilter = _stateFilter == 'fresh' ? 'all' : 'fresh';
-                          _recomputeFiltered();
-                        });
-                        _syncActiveTimer();
-                      },
-                      pal,
-                    ),
-                    const SizedBox(width: 7),
-                    _kpi(
-                      'قيد الاستهلاك',
-                      '$_inUseCnt',
-                      'مفتوح',
-                      pal.sky,
-                      _tab == 0 && _stateFilter == 'inUse',
-                      () {
-                        setState(() {
-                          _tab = 0;
-                          _stateFilter = _stateFilter == 'inUse' ? 'all' : 'inUse';
-                          _recomputeFiltered();
-                        });
-                        _syncActiveTimer();
-                      },
-                      pal,
-                    ),
-                    const SizedBox(width: 7),
-                    _kpi(
-                      'منتهية',
-                      '$_spentCnt',
-                      _spentCnt > 0 ? 'نظّف' : 'صفر',
-                      _spentCnt > 0 ? pal.err : pal.muted,
-                      _tab == 0 && _stateFilter == 'spent',
-                      () {
-                        setState(() {
-                          _tab = 0;
-                          _stateFilter = _stateFilter == 'spent' ? 'all' : 'spent';
-                          _recomputeFiltered();
-                        });
-                        _syncActiveTimer();
-                      },
-                      pal,
-                    ),
+                    _kpi('متصل الآن', '${_actives.length}', _totalLiveMbps > 0.05 ? '${_totalLiveMbps.toStringAsFixed(1)} Mbps' : 'مباشر', pal.ok, _tab == 1, () => _switchTab(1), pal),
+                    const SizedBox(width: 8),
+                    _kpi('جاهز للبيع', '$_freshCnt', 'كرت جديد', pal.g1, _tab == 0 && _stateFilter == 'fresh', () {
+                      setState(() { _tab = 0; _stateFilter = _stateFilter == 'fresh' ? 'all' : 'fresh'; _recomputeFiltered(); });
+                      _syncActiveTimer();
+                    }, pal),
+                    const SizedBox(width: 8),
+                    _kpi('قيد الاستخدام', '$_inUseCnt', 'مستهلك جزئياً', pal.sky, _tab == 0 && _stateFilter == 'inUse', () {
+                      setState(() { _tab = 0; _stateFilter = _stateFilter == 'inUse' ? 'all' : 'inUse'; _recomputeFiltered(); });
+                      _syncActiveTimer();
+                    }, pal),
                   ],
                 ),
               ),
@@ -1419,7 +1371,32 @@ class _HotspotScreenState extends State<HotspotScreen> {
 
     return Column(
       children: [
-        _ValueStrip(users: _users, pal: pal),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          child: InkWell(
+            onTap: () => setState(() => _showSalesSummary = !_showSalesSummary),
+            borderRadius: BorderRadius.circular(13),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: pal.cardTop.withAlpha(0xCC),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: pal.g1.withAlpha(0x25)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.insights_rounded, color: pal.g1, size: 17),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('ملخص المبيعات والمخزون', style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w700))),
+                  Text(_showSalesSummary ? 'إخفاء' : 'عرض', style: TextStyle(color: pal.g1, fontSize: 11, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 4),
+                  Icon(_showSalesSummary ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, color: pal.g1, size: 18),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (_showSalesSummary) _ValueStrip(users: _users, pal: pal),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Column(
@@ -1461,7 +1438,27 @@ class _HotspotScreenState extends State<HotspotScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  PopupMenuButton<String>(
+                    tooltip: 'تصفية حسب الدفعة',
+                    color: pal.cardTop,
+                    onSelected: (value) => setState(() { _batchFilter = value; _recomputeFiltered(); }),
+                    itemBuilder: (_) => <PopupMenuEntry<String>>[
+                      const PopupMenuItem<String>(value: 'all', child: Text('كل الدفعات')),
+                      ..._batchCounts.entries.take(15).map((e) => PopupMenuItem<String>(value: e.key, child: Text('${e.key}  (${e.value})'))),
+                    ],
+                    child: Container(
+                      width: 37,
+                      height: 37,
+                      decoration: BoxDecoration(
+                        color: _batchFilter == 'all' ? pal.cardBg : pal.g1.withAlpha(0x22),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: _batchFilter == 'all' ? pal.g1.withAlpha(0x32) : pal.g1),
+                      ),
+                      child: Icon(Icons.filter_list_rounded, size: 19, color: pal.g1),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                   _TopBtn(
                     icon: _selectMode ? Icons.checklist_rtl_rounded : Icons.select_all_rounded,
                     gold: _selectMode,
@@ -1490,66 +1487,63 @@ class _HotspotScreenState extends State<HotspotScreen> {
                   ],
                 ),
               ),
-              if (_batchCounts.isNotEmpty) ...[
-                const SizedBox(height: 6),
-                SizedBox(
-                  height: 28,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      _pill('كل الدفعات', _batchFilter == 'all', () => setState(() { _batchFilter = 'all'; _recomputeFiltered(); }), pal, subtle: true),
-                      ..._batchCounts.entries.take(15).map(
-                            (e) => _pill('${e.key} (${e.value})', _batchFilter == e.key, () => setState(() { _batchFilter = e.key; _recomputeFiltered(); }), pal, subtle: true),
-                          ),
-                    ],
-                  ),
-                ),
-              ],
             ],
           ),
         ),
 
-        // Multi-Select Bulk Action Bar
+        // Contextual bulk actions appear only while selecting cards.
         if (_selectMode)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
             child: _FastCard(
               radius: 16,
               goldTint: true,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('${_selectedIds.length} محدد', style: TextStyle(color: pal.g1, fontSize: 12, fontWeight: FontWeight.w700)),
-                  const SizedBox(width: 8),
-                  _miniAction('تحديد الكل', Icons.done_all_rounded, () {
-                    setState(() {
-                      if (_selectedIds.length == filtered.length) {
-                        _selectedIds.clear();
-                      } else {
-                        _selectedIds
-                          ..clear()
-                          ..addAll(filtered.map((e) => e.id).where((id) => id.isNotEmpty));
-                      }
-                    });
-                  }, pal),
-                  const Spacer(),
-                  _miniAction('A4 طباعة', Icons.print_rounded, () {
-                    final sel = _users.where((u) => _selectedIds.contains(u.id)).toList();
-                    if (sel.isEmpty) return;
-                    _exportPrintableA4Html(context: context, cards: _toPrintable(sel), networkName: _networkName, titleTag: 'دفعة_محددة');
-                  }, pal),
-                  const SizedBox(width: 5),
-                  _miniAction('نسخ', Icons.copy_rounded, () async {
-                    final sel = _users.where((u) => _selectedIds.contains(u.id)).toList();
-                    if (sel.isEmpty) return;
-                    final txt = sel.map((u) => u.password.isEmpty || u.password == u.name ? u.name : '${u.name} / ${u.password}').join('\n');
-                    await copyToClipboard(txt);
-                    if (mounted) showNovaToast(context, 'تم نسخ ${sel.length} كرت للحافظة ✓');
-                  }, pal),
-                  const SizedBox(width: 5),
-                  _miniAction('تعطيل', Icons.pause_circle_outline_rounded, () => _bulkToggleDisable(true), pal),
-                  const SizedBox(width: 5),
-                  _miniAction('حذف', Icons.delete_outline_rounded, _bulkDeleteSelected, pal, danger: true),
+                  Row(
+                    children: [
+                      Text('${_selectedIds.length} كرت محدد', style: TextStyle(color: pal.g1, fontSize: 12, fontWeight: FontWeight.w700)),
+                      const Spacer(),
+                      _miniAction('تحديد الكل', Icons.done_all_rounded, () {
+                        setState(() {
+                          if (_selectedIds.length == filtered.length) {
+                            _selectedIds.clear();
+                          } else {
+                            _selectedIds
+                              ..clear()
+                              ..addAll(filtered.map((e) => e.id).where((id) => id.isNotEmpty));
+                          }
+                        });
+                      }, pal),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _miniAction('طباعة A4', Icons.print_rounded, () {
+                          final sel = _users.where((u) => _selectedIds.contains(u.id)).toList();
+                          if (sel.isEmpty) return;
+                          _exportPrintableA4Html(context: context, cards: _toPrintable(sel), networkName: _networkName, titleTag: 'دفعة_محددة');
+                        }, pal),
+                        const SizedBox(width: 6),
+                        _miniAction('نسخ', Icons.copy_rounded, () async {
+                          final sel = _users.where((u) => _selectedIds.contains(u.id)).toList();
+                          if (sel.isEmpty) return;
+                          final txt = sel.map((u) => u.password.isEmpty || u.password == u.name ? u.name : '${u.name} / ${u.password}').join('\\n');
+                          await copyToClipboard(txt);
+                          if (mounted) showNovaToast(context, 'تم نسخ ${sel.length} كرت للحافظة ✓');
+                        }, pal),
+                        const SizedBox(width: 6),
+                        _miniAction('تعطيل', Icons.pause_circle_outline_rounded, () => _bulkToggleDisable(true), pal),
+                        const SizedBox(width: 6),
+                        _miniAction('حذف', Icons.delete_outline_rounded, _bulkDeleteSelected, pal, danger: true),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
