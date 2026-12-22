@@ -536,7 +536,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     );
 
     if (confirmed != true || !mounted) return;
-    final h = hostCtrl.text.trim();
+    final h = _mode == _LinkMode.bthCloud ? _bthTunnelAddress.trim() : hostCtrl.text.trim();
     if (_mode == _LinkMode.ipCloudDdns) {
       _banner('DDNS يحلّ اسم الراوتر فقط ولا ينشئ VPN؛ لم أحفظه كاتصال API خارجي. استخدم BTH أو نفقاً خاصاً.', ok: false);
       return;
@@ -1054,8 +1054,15 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
       final active = _tunnels.where((t) => !t.disabled && t.running).toList();
       log.add(_AuditStep(
         title: 'حالة الأنفاق المكتشفة',
-        detail: active.isEmpty ? 'لم يُكتشف نفق نشط. DDNS وحده ليس اتصالاً عن بُعد.' : 'واجهات أنفاق نشطة: ${active.map((t) => t.name).join('، ')}. يلزم اختبار الوصول الفعلي عبر النفق.',
+        detail: active.isEmpty ? 'لم يُكتشف نفق نشط. DDNS وحده ليس اتصالاً عن بُعد.' : 'واجهات أنفاق نشطة: ${active.map((t) => t.name).join('، ')}. هذا لا يثبت أن الهاتف وصل إليها.',
         ok: active.isNotEmpty,
+      ));
+      log.add(_AuditStep(
+        title: 'اختبار دخول NOVA عبر BTH',
+        detail: _isLinked
+            ? 'نجح اتصال RouterOS API من الهاتف إلى عنوان BTH $_bthTunnelAddress.'
+            : 'لم يُثبت اتصال API من الهاتف عبر BTH بعد. فعّل نفق WireGuard ثم اضغط اختبار الدخول الفعلي.',
+        ok: _isLinked,
       ));
       log.add(_AuditStep(
         title: 'حالة CGNAT',
