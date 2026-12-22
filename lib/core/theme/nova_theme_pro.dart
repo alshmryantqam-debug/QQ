@@ -267,7 +267,7 @@ List<BoxShadow> novaDepth(NovaPalette p, {double lift = 1}) {
 class NovaThemeController extends ChangeNotifier {
   static const _key = 'nova_theme_id_v1';
   static final NovaThemeController instance = NovaThemeController();
-  NovaThemeId _id = NovaThemeId.auroraEmerald;
+  NovaThemeId _id = NovaThemeId.obsidianGold;
 
   NovaThemeId get id => _id;
   NovaPalette get palette => NovaPalettes.byId(_id);
@@ -275,7 +275,7 @@ class NovaThemeController extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(_key);
-    _id = NovaThemeId.values.firstWhere((e) => e.name == raw, orElse: () => NovaThemeId.auroraEmerald);
+    _id = NovaThemeId.values.firstWhere((e) => e.name == raw, orElse: () => NovaThemeId.obsidianGold);
     notifyListeners();
   }
 
@@ -293,7 +293,7 @@ class NovaThemeScope extends InheritedNotifier<NovaThemeController> {
 
   static NovaPalette of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<NovaThemeScope>()?.notifier?.palette ??
-      NovaPalettes.auroraEmerald;
+      NovaPalettes.obsidianGold;
 }
 
 ThemeData novaThemeData(NovaPalette p) => ThemeData(

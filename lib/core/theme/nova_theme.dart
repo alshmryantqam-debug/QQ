@@ -12,77 +12,59 @@ import 'nova_theme_pro.dart';
 /// ============================================================================
 
 class NovaColors {
-  static const Color bg = Color(0xFF09061A);
-  static const Color bgDeep = Color(0xFF060412);
-  static const Color surface = Color(0xFF15102A);
-  static const Color surface2 = Color(0xFF21183D);
-  static const Color surfaceInput = Color(0xFF120D25);
+  static const Color bg = Color(0xFF07080C);
+  static const Color bgDeep = Color(0xFF050608);
+  static const Color surface = Color(0xFF14161D);
+  static const Color surface2 = Color(0xFF1B1D25);
+  static const Color surfaceInput = Color(0xFF101116);
   static const Color border = Color(0x24F6E4B0);
-  static const Color borderStrong = Color(0x4DF6E4B0);
-  static const Color borderGold = Color(0x78D946EF);
-
-  static const Color text = Color(0xFFF5F1FF);
-  static const Color textSub = Color(0xFFCFC6F0);
-  static const Color muted = Color(0xFF8D84BD);
-  static const Color dim = Color(0xFF6B6398);
-
-  static const Color goldLight = Color(0xFF8B5CF6);
-  static const Color gold = Color(0xFFD946EF);
-  static const Color goldDark = Color(0xFFF472B6);
-  static const Color goldTextDark = Color(0xFF32105C);
+  static const Color borderStrong = Color(0x4DD4AF6A);
+  static const Color borderGold = Color(0x78D4AF6A);
+  static const Color text = Color(0xFFF4EFE4);
+  static const Color textSub = Color(0xFFCFC8B8);
+  static const Color muted = Color(0xFF8E8A7E);
+  static const Color dim = Color(0xFF6B665C);
+  static const Color goldLight = Color(0xFFF6E4B0);
+  static const Color gold = Color(0xFFD4AF6A);
+  static const Color goldDark = Color(0xFF9A7428);
+  static const Color goldTextDark = Color(0xFF2A1D0A);
   static const Color goldBg = Color(0x1FF6E4B0);
-
-  // Four core subscriber colors
-  static const Color online = Color(0xFF34D399);
-  static const Color onlineBg = Color(0x2434D399);
-  static const Color offline = Color(0xFFFB7185);
-  static const Color offlineBg = Color(0x24FB7185);
-  static const Color fresh = Color(0xFFFBBF24);
-  static const Color freshBg = Color(0x24FACC15);
-  static const Color disabled = Color(0xFF77738F);
-  static const Color disabledBg = Color(0x2677738F);
-
-  static const Color sky = Color(0xFF22D3EE);
-  static const Color skyBg = Color(0x2222D3EE);
-  static const Color warn = Color(0xFFFBBF24);
+  static const Color online = Color(0xFF3FBF8A);
+  static const Color onlineBg = Color(0x243FBF8A);
+  static const Color offline = Color(0xFFEF6A5A);
+  static const Color offlineBg = Color(0x24EF6A5A);
+  static const Color fresh = Color(0xFFE8A64B);
+  static const Color freshBg = Color(0x24E8A64B);
+  static const Color disabled = Color(0xFF777777);
+  static const Color disabledBg = Color(0x26777777);
+  static const Color sky = Color(0xFF5B8CFF);
+  static const Color skyBg = Color(0x225B8CFF);
+  static const Color warn = Color(0xFFE8A64B);
   static const Color warnBg = Color(0x24E8A64B);
-
   static const LinearGradient goldGradient = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [goldLight, gold, goldDark],
-    stops: [0.0, 0.55, 1.0],
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [goldLight, gold, goldDark], stops: [0.0, 0.55, 1.0],
   );
-
   static const LinearGradient hairlineGradient = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0x99F472B6), Color(0x0DFFFFFF), Color(0x5222D3EE)],
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0x99D4AF6A), Color(0x0DFFFFFF), Color(0x525B8CFF)],
     stops: [0.0, 0.38, 1.0],
   );
-
   static const LinearGradient okGradient = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0xFF34D399), Color(0xFF059669)],
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0xFF3FBF8A), Color(0xFF187A58)],
   );
-
   static const LinearGradient dangerGradient = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0xFFFB7185), Color(0xFFBE185D)],
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0xFFEF6A5A), Color(0xFFB93D3D)],
   );
-
   static const LinearGradient cardGradient = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0xFF15102A), Color(0xFF1B1438)],
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0xFF14161D), Color(0xFF0A0B10)],
   );
-
   static const LinearGradient heroGradient = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0xFF24133D), Color(0xFF1B1438), Color(0xFF09061A)],
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0xFF211B10), Color(0xFF14161D), Color(0xFF07080C)],
   );
 }
 

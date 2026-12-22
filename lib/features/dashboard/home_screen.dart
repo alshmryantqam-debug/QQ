@@ -14,6 +14,7 @@ import '../active/active_sessions_screen.dart';
 import '../auth/login_screen.dart';
 import '../backup/backup_restore_screen.dart';
 import '../billing/billing_screen.dart';
+import '../doctor/network_doctor_screen.dart';
 import '../broadcast/broadcast_devices_screen.dart';
 import '../hotspot/hotspot_screen.dart';
 import '../pppoe/pppoe_screen.dart';
@@ -1661,7 +1662,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
                                           Text('الخدمات', style: TextStyle(color: pal.text, fontSize: 13, fontWeight: FontWeight.w800)),
-                                          Text('10 أدوات', style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
+                                          Text('12 أداة', style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
                                         ],
                                       ),
                                     ),
@@ -1685,6 +1686,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         _NovaServiceTile(title: 'المبيعات', subtitle: 'الفواتير والإيرادات', count: salesSub, icon: Icons.query_stats_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const BillingScreen())),
                                         _NovaServiceTile(title: 'واتساب', subtitle: 'مركز الرسائل', icon: Icons.chat_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const WhatsappHubScreen())),
                                         _NovaServiceTile(title: 'الأبراج', subtitle: 'أجهزة البث والربط', count: '$_towersCount', icon: Icons.cell_tower_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const TowersScreen())),
+                                        _NovaServiceTile(title: 'الصحون وقطع البث', subtitle: 'الأجهزة والمنافذ والروابط', count: '$_neighborsCount', icon: Icons.satellite_alt_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const BroadcastDevicesScreen())),
+                                        _NovaServiceTile(title: 'طبيب الشبكة', subtitle: 'فحص وتشخيص الأعطال', icon: Icons.health_and_safety_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const NetworkDoctorScreen())),
                                       ],
                                     ),
                                   ],
@@ -1726,84 +1729,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           const SizedBox(width: 12),
                                           const _IconPod(icon: Icons.bolt_rounded, waStyle: true, size: 58, iconSize: 28),
                                         ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _HairlineCard(
-                                      radius: 26,
-                                      goldTint: true,
-                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                                      onTap: () => _openRoute(const TowersScreen()),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text('غرفة الأبراج والقطاعات', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  _towersCount > 0 ? '$_towersCount برج مسجّل • إدارة القطاعات والربط الجماعي' : 'إدارة الأبراج والربط الجماعي للمشتركين',
-                                                  maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(color: pal.muted, fontSize: 12),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          const _IconPod(icon: Icons.cell_tower_rounded, size: 58, iconSize: 27),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Semantics(
-                                      button: true,
-                                      label: 'مركز الصحون وقطع البث، $_neighborsCount جهاز مكتشف',
-                                      child: _HairlineCard(
-                                        radius: 26,
-                                        goldTint: true,
-                                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                                        onTap: () => _openRoute(const BroadcastDevicesScreen()),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'مركز الصحون وقطع البث',
-                                                    style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w700),
-                                                  ),
-                                                  const SizedBox(height: 4),
-                                                  Text(
-                                                    'رادار الأجهزة • كشف الصحون المخفية • فحص الروابط والمنافذ',
-                                                    maxLines: 2,
-                                                    overflow: TextOverflow.ellipsis,
-                                                    style: TextStyle(color: pal.muted, fontSize: 12, height: 1.35),
-                                                  ),
-                                                  const SizedBox(height: 8),
-                                                  Row(
-                                                    children: [
-                                                      Container(
-                                                        width: 6,
-                                                        height: 6,
-                                                        decoration: BoxDecoration(color: pal.ok, shape: BoxShape.circle),
-                                                      ),
-                                                      const SizedBox(width: 6),
-                                                      Text(
-                                                        '$_neighborsCount جهاز مكتشف عبر الراوتر',
-                                                        style: TextStyle(color: pal.g2, fontSize: 11.5, fontWeight: FontWeight.w700),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 12),
-                                            const _IconPod(icon: Icons.satellite_alt_rounded, size: 58, iconSize: 29),
-                                          ],
-                                        ),
                                       ),
                                     ),
                                     const SizedBox(height: 12),
@@ -2293,6 +2218,9 @@ class _NovaServiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
+    final primaryAccent = pal.id == NovaThemeId.obsidianGold ? pal.g2 : colors.first;
+    final deepAccent = pal.id == NovaThemeId.obsidianGold ? pal.g3 : colors.last;
+    final iconColor = pal.id == NovaThemeId.obsidianGold ? const Color(0xFF21180B) : Colors.white;
     return Semantics(
       button: true,
       label: '$title${count.isNotEmpty ? ', $count' : ''}',
@@ -2304,15 +2232,15 @@ class _NovaServiceTile extends StatelessWidget {
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
               colors: [
-                Color.alphaBlend(colors.first.withAlpha(0x12), pal.cardTop),
+                Color.alphaBlend(primaryAccent.withAlpha(0x12), pal.cardTop),
                 pal.cardBot.withAlpha(0xF5),
               ],
             ),
             borderRadius: BorderRadius.circular(21),
-            border: Border.all(color: colors.first.withAlpha(0x85), width: 1.05),
+            border: Border.all(color: primaryAccent.withAlpha(0x85), width: 1.05),
             boxShadow: [
               BoxShadow(color: Colors.black.withAlpha(0x42), blurRadius: 16, offset: const Offset(0, 8)),
-              BoxShadow(color: colors.first.withAlpha(0x1E), blurRadius: 15, spreadRadius: -4),
+              BoxShadow(color: primaryAccent.withAlpha(0x1E), blurRadius: 15, spreadRadius: -4),
             ],
           ),
           child: ClipRRect(
@@ -2328,7 +2256,7 @@ class _NovaServiceTile extends StatelessWidget {
                     height: 1.2,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [Colors.transparent, pal.g1.withAlpha(0xA8), colors.last.withAlpha(0x95), Colors.transparent],
+                        colors: [Colors.transparent, pal.g1.withAlpha(0xA8), deepAccent.withAlpha(0x95), Colors.transparent],
                       ),
                     ),
                   ),
@@ -2342,7 +2270,7 @@ class _NovaServiceTile extends StatelessWidget {
                     height: 104,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: colors.last.withAlpha(0x0C),
+                      color: deepAccent.withAlpha(0x0C),
                     ),
                   ),
                 ),
@@ -2359,16 +2287,16 @@ class _NovaServiceTile extends StatelessWidget {
                             gradient: LinearGradient(
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
-                              colors: [colors.last, colors.first],
+                              colors: [deepAccent, primaryAccent],
                             ),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(color: Colors.white.withAlpha(0x42), width: 0.9),
                             boxShadow: [
-                              BoxShadow(color: colors.last.withAlpha(0x42), blurRadius: 13, offset: const Offset(0, 5)),
+                              BoxShadow(color: deepAccent.withAlpha(0x42), blurRadius: 13, offset: const Offset(0, 5)),
                               BoxShadow(color: pal.g1.withAlpha(0x12), blurRadius: 8, spreadRadius: -3),
                             ],
                           ),
-                          child: Icon(icon, color: Colors.white, size: 25),
+                          child: Icon(icon, color: iconColor, size: 25),
                         ),
                         const SizedBox(height: 7),
                         Text(

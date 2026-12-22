@@ -19,50 +19,40 @@ import '../dashboard/home_screen.dart';
 /// ============================================================================
 
 class _L {
-  static const bg = Color(0xFF09061A);
-  static const cardTop = Color(0xFF15102A);
-  static const cardBot = Color(0xFF1B1438);
-  static const input = Color(0xFF120D25);
-  static const pill = Color(0xFF21183D);
-
-  static const text = Color(0xFFF5F1FF);
-  static const sub = Color(0xFFCFC6F0);
-  static const muted = Color(0xFF8D84BD);
-
-  static const g1 = Color(0xFF8B5CF6);
-  static const g2 = Color(0xFFD946EF);
-  static const g3 = Color(0xFFF472B6);
-  static const gDark = Color(0xFF32105C);
-
-  static const ok = Color(0xFF34D399);
-  static const okBg = Color(0x2434D399);
-  static const err = Color(0xFFFB7185);
-  static const errBg = Color(0x24FB7185);
-
-  static const gold = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [g1, g2, g3],
-    stops: [0, .55, 1],
+  static const bg = Color(0xFF07080C);
+  static const cardTop = Color(0xFF14161D);
+  static const cardBot = Color(0xFF0A0B10);
+  static const input = Color(0xFF101116);
+  static const pill = Color(0xFF1B1D25);
+  static const Color text = Color(0xFFF4EFE4);
+  static const Color sub = Color(0xFFCFC8B8);
+  static const Color muted = Color(0xFF8E8A7E);
+  static const Color g1 = Color(0xFFF6E4B0);
+  static const Color g2 = Color(0xFFD4AF6A);
+  static const Color g3 = Color(0xFF9A7428);
+  static const Color gDark = Color(0xFF2A1D0A);
+  static const Color ok = Color(0xFF3FBF8A);
+  static const Color okBg = Color(0x243FBF8A);
+  static const Color err = Color(0xFFEF6A5A);
+  static const Color errBg = Color(0x24EF6A5A);
+  static const LinearGradient gold = LinearGradient(
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [g1, g2, g3], stops: [0, .55, 1],
   );
-  static const hairline = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0x99F472B6), Color(0x0DFFFFFF), Color(0x5222D3EE)],
+  static const LinearGradient hairline = LinearGradient(
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0x99D4AF6A), Color(0x0DFFFFFF), Color(0x525B8CFF)],
     stops: [0, .38, 1],
   );
-  static const cardBg = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
+  static const LinearGradient cardBg = LinearGradient(
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
     colors: [cardTop, cardBot],
   );
-  static const cardActive = LinearGradient(
-    begin: Alignment.topRight,
-    end: Alignment.bottomLeft,
-    colors: [Color(0xFF2B1454), cardBot],
+  static const LinearGradient cardActive = LinearGradient(
+    begin: Alignment.topRight, end: Alignment.bottomLeft,
+    colors: [Color(0xFF211B10), cardBot],
   );
 }
-
 /// ظل بطبقتين: عميق واسع + وهج ذهبي قريب
 const List<BoxShadow> _kDepth = [
   BoxShadow(color: Color(0x99000000), blurRadius: 40, spreadRadius: -12, offset: Offset(0, 22)),
