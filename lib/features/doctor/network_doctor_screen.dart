@@ -127,7 +127,7 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
               value:_busy?_stage/7:(_findings.isEmpty?0:1),minHeight:8,color:NovaColors.goldLight,backgroundColor:const Color(0x22FFFFFF))),
             const SizedBox(height:14),Row(children:[Expanded(child:ElevatedButton.icon(onPressed:_busy?null:_scan,
               icon:const Icon(Icons.radar),label:const Text('ابدأ الفحص'),style:ElevatedButton.styleFrom(backgroundColor:NovaColors.gold,
-                foregroundColor:const Color(0xFF090C12),padding:const EdgeInsets.symmetric(vertical:13)))),
+                foregroundColor:const Color(0xFF32105C),padding:const EdgeInsets.symmetric(vertical:13)))),
               if(_busy)Padding(padding:const EdgeInsets.only(left:8),child:OutlinedButton(onPressed:()=>setState(()=>_stop=true),child:const Text('إيقاف')))]),
           ])),
         const SizedBox(height:12),Row(children:[
