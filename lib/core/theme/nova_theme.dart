@@ -101,7 +101,7 @@ class NovaTheme {
         labelStyle: const TextStyle(color: NovaColors.muted, fontSize: 13, fontWeight: FontWeight.w500),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
-          borderSide: const BorderSide(color: Color(0x298B5CF6), width: 1),
+          borderSide: const BorderSide(color: Color(0x29D4AF6A), width: 1),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
