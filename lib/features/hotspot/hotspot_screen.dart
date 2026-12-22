@@ -1556,7 +1556,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
                       width: 37,
                       height: 37,
                       decoration: BoxDecoration(
-                        color: _batchFilter == 'all' ? pal.cardBg : pal.g1.withAlpha(0x22),
+                        color: _batchFilter == 'all' ? pal.cardTop : pal.g1.withAlpha(0x22),
                         borderRadius: BorderRadius.circular(13),
                         border: Border.all(color: _batchFilter == 'all' ? pal.g1.withAlpha(0x32) : pal.g1),
                       ),
