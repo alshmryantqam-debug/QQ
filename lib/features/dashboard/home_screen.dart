@@ -2610,7 +2610,7 @@ class _SheetShell extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.cardTop, pal.cardBot]),
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-        border: Border(top: BorderSide(color: Color(0x4DF6E4B0), width: 1.2)),
+        border: Border(top: BorderSide(color: pal.g2.withAlpha(0x75), width: 1.2)),
       ),
       padding: EdgeInsets.fromLTRB(18, 12, 18, 20 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom),
       child: Column(
@@ -2659,18 +2659,21 @@ class _LuxBtn extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
     final grad = gradient ?? (primary ? pal.gold : null);
-    final fg = textColor ?? (primary ? pal.gDark : (danger ? pal.err : pal.g1));
+    final fg = textColor ?? (primary ? Colors.white : (danger ? pal.err : pal.g1));
     return Opacity(
       opacity: (onTap == null && !loading) ? 0.45 : 1.0,
       child: _TactileWrap(
         onTap: loading ? null : onTap,
         child: Container(
-          height: 46,
+          height: 48,
           decoration: BoxDecoration(
             gradient: grad,
             color: grad == null ? pal.pill : null,
             borderRadius: BorderRadius.circular(16),
-            border: grad != null ? null : Border.all(color: danger ? const Color(0x66EF6A5A) : pal.g1.withAlpha(0x33)),
+            border: grad != null ? null : Border.all(color: danger ? pal.err.withAlpha(0x88) : pal.g1.withAlpha(0x55)),
+            boxShadow: grad == null
+                ? null
+                : [BoxShadow(color: pal.g2.withAlpha(0x48), blurRadius: 16, offset: const Offset(0, 7))],
           ),
           child: Center(
             child: loading
