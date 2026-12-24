@@ -45,7 +45,6 @@ import '../whatsapp/whatsapp_hub_screen.dart';
 ///      - WhatsApp Smart Reminder Center with Editable Saved Template
 ///      - Black-Box Snapshots (Backup/RSC/Restore/Delete/JSON DB Export)
 ///      - Tools & CLI + 1-Tap Cleanup of Temp Throttle Queues
-///      - ShamCash SMS Auto-Parser -> Instant Renew + VIP PNG Receipt
 ///      - 4-Tab Multi-WAN / Failover (D:1 <-> D:20) / PCC Mangle / WireGuard VPN
 ///      - Frosted 4-Digit Obsidian PIN Vault & Global Omni-Search in Header
 /// ============================================================================
@@ -1697,7 +1696,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                               const SizedBox(height: 12),
 
                               // -------------------------------------------------
-                              // E. FULL-WIDTH BANNERS (ShamCash, Towers, Interfaces/Multi-WAN/Failover/VPN)
+                              // E. FULL-WIDTH TOOLS (WAN quality probe, interfaces and routing)
                               // -------------------------------------------------
                               _stagger(
                                 0.48,
@@ -4256,7 +4255,13 @@ class _WanProbeSheetState extends State<_WanProbeSheet> {
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    final selected = _interfaces.where((x) => x['name'] == _selectedInterface).firstOrNull;
+    Map<String, String>? selected;
+    for (final row in _interfaces) {
+      if (row['name'] == _selectedInterface) {
+        selected = row;
+        break;
+      }
+    }
     final running = selected != null && isRouterTrue(selected['running']);
     final hasResult = _sent != null && _received != null;
     final loss = hasResult && _sent! > 0 ? ((_sent! - _received!) * 100 / _sent!) : 0.0;
