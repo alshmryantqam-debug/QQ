@@ -419,7 +419,6 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
     String quotaUnit = 'MB';
     bool unlimited = true;
     bool running = false;
-    bool generated = false;
     int created = 0;
     int failed = 0;
     String progress = 'جاهز للإنشاء';
@@ -436,7 +435,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
 
     await showDialog<void>(
       context: context,
-      barrierDismissible: !running,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialog) => PopScope(
           canPop: !running,
@@ -506,7 +505,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                               onPressed: running ? null : () {
                                 final used = _users.map((u) => u.name.toLowerCase()).toSet();
                                 final code = makeCode(used, 'N');
-                                setDialog(() { name.text = code; password.text = code; generated = true; });
+                                setDialog(() { name.text = code; password.text = code; });
                               },
                               icon: const Icon(Icons.casino_rounded, size: 17),
                               label: const Text('توليد أرقام جديدة'),
