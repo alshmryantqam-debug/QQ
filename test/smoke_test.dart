@@ -168,7 +168,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('لا توجد منافذ فيزيائية مقروءة'), findsOneWidget);
 
-    await tester.tap(find.text('اكتشاف متقدم'));
+    await tester.tap(find.text('اكتشاف أجهزة'));
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('مسح نطاق IP مباشر من الراوتر (Subnet Hunter)'), findsOneWidget);
     expect(tester.takeException(), isNull);
