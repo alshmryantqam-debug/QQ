@@ -970,6 +970,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: NovaColors.border)),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: NovaColors.border)),
         ),
+        ),
       ]),
     ),
     SizedBox(height: 38, child: ListView.separated(
