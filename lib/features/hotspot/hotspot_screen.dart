@@ -1196,6 +1196,23 @@ class _Empty extends StatelessWidget {
   ));
 }
 
+class _StudioSectionLabel extends StatelessWidget {
+  const _StudioSectionLabel({required this.icon, required this.title});
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+    Icon(icon, color: NovaColors.gold, size: 17),
+    const SizedBox(width: 7),
+    Text(title, style: const TextStyle(
+      color: NovaColors.goldLight,
+      fontSize: 12,
+      fontWeight: FontWeight.w900,
+    )),
+  ]);
+}
+
 class _Section extends StatelessWidget {
   const _Section(this.text);
   final String text;
