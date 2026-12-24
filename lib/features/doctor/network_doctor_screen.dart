@@ -14,12 +14,34 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
   final _states=List<String>.filled(8,'waiting');final List<_Finding> _findings=[];
   int get _score => (100-_findings.where((x)=>x.level=='critical').length*25-_findings.where((x)=>x.level=='warning').length*10).clamp(0,100).toInt();
   Future<ApiResult> _read(String p,[Map<String,String>? a,int sec=12])=>MikroTikClient.instance.command(p,a,Duration(seconds:sec));
-  void _add(String l,String t,String d){if(mounted)setState(()=>_findings.add(_Finding(l,t,d)));}
+  void _add(String l,String t,String d,{String? actionLabel,Future<void> Function()? action}){if(mounted)setState(()=>_findings.add(_Finding(l,t,d,actionLabel:actionLabel,action:action)));}
   Future<void> _runStage(int i,Future<void> Function() fn)async{
     if(_stop||!mounted)return;
     setState((){_stage=i+1;_states[i]='running';});
     try{await fn();if(mounted)setState(()=>_states[i]='done');}
     catch(e){_add('warning',_titles[i],'تعذر إكمال الفحص: $e');if(mounted)setState(()=>_states[i]='warning');}
+  }
+  Future<void> _repairEmptyDns() async {
+    final approved=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+      backgroundColor:NovaColors.surface,
+      title:const Text('تأكيد إصلاح DNS',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900)),
+      content:const Text('سيتم تعيين خوادم DNS إلى 1.1.1.1 و 8.8.8.8 لأن قائمة DNS الحالية فارغة. لن يتم تغيير allow-remote-requests أو أي إعداد آخر.',style:TextStyle(color:NovaColors.textSub,height:1.5)),
+      actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('إلغاء')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('تأكيد الإصلاح'))],
+    ));
+    if(approved!=true||!mounted)return;
+    final result=await _read('/ip/dns/set',{'servers':'1.1.1.1,8.8.8.8'},15);
+    if(!mounted)return;
+    if(!result.ok){showNovaToast(context,'فشل إصلاح DNS: '+result.error,error:true);return;}
+    final verify=await _read('/ip/dns/print',null,12);
+    if(!mounted)return;
+    final actual=verify.ok&&verify.rows.isNotEmpty?(verify.rows.first['servers']??''):'';
+    if(actual.contains('1.1.1.1')&&actual.contains('8.8.8.8')){
+      setState(()=>_findings.removeWhere((x)=>x.title=='خوادم DNS'&&x.level=='warning'));
+      _add('ok','تم إصلاح DNS والتحقق منه',actual);
+      showNovaToast(context,'تم إصلاح DNS والتحقق من الإعداد');
+    }else{
+      showNovaToast(context,'تم إرسال الأمر لكن التحقق لم يثبت تطبيق الإعداد؛ أعد الفحص.',error:true);
+    }
   }
   Future<void> _scan()async{
     if(_busy)return;
@@ -73,7 +95,7 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
     });
     if(!_stop)await _runStage(4,()async{
       final d=await _read('/ip/dns/print'),p=await _read('/ping',{'address':'8.8.8.8','count':'3'},18);
-      if(d.ok&&d.rows.isNotEmpty){final dns=d.rows.first['servers']??'';_add(dns.trim().isEmpty?'warning':'ok','خوادم DNS',dns.isEmpty?'قائمة DNS فارغة':dns);}
+      if(d.ok&&d.rows.isNotEmpty){final dns=d.rows.first['servers']??'';if(dns.trim().isEmpty){_add('warning','خوادم DNS','قائمة DNS فارغة؛ قد يمنع ذلك فتح المواقع بالأسماء. يمكن تعيين DNS عام بعد موافقتك.',actionLabel:'إصلاح DNS الآن',action:_repairEmptyDns);}else{_add('ok','خوادم DNS',dns);}}
       else _add('info','قراءة DNS',d.error.isEmpty?'لا توجد بيانات DNS':d.error);
       final ping = assessRouterPing(p);
       _ping = ping.successes;
@@ -170,6 +192,15 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
               const SizedBox(width:9),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 Text(f.title,style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w900)),
                 const SizedBox(height:3),Text(f.detail,style:const TextStyle(color:NovaColors.muted,fontSize:12,height:1.4)),
+                if(f.action!=null&&f.actionLabel!=null)...[
+                  const SizedBox(height:10),
+                  Align(alignment:Alignment.centerRight,child:OutlinedButton.icon(
+                    onPressed:_busy?null:f.action,
+                    icon:const Icon(Icons.build_circle_outlined,size:17),
+                    label:Text(f.actionLabel!),
+                    style:OutlinedButton.styleFrom(foregroundColor:NovaColors.goldLight,side:const BorderSide(color:NovaColors.borderGold),visualDensity:VisualDensity.compact),
+                  )),
+                ],
               ])),
             ])))),
           TextButton.icon(onPressed:(){Clipboard.setData(ClipboardData(text:_findings.map((x)=>'[${x.level}] ${x.title}\n${x.detail}').join('\n\n')));
@@ -181,4 +212,4 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
     child:Column(children:[Text(v,style:TextStyle(color:c,fontSize:19,fontWeight:FontWeight.w900)),
       Text(t,style:const TextStyle(color:NovaColors.muted,fontSize:10))])));
 }
-class _Finding{final String level,title,detail;const _Finding(this.level,this.title,this.detail);}
+class _Finding{final String level,title,detail;final String? actionLabel;final Future<void> Function()? action;_Finding(this.level,this.title,this.detail,{this.actionLabel,this.action});}
