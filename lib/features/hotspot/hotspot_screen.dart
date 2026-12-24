@@ -401,141 +401,316 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
     showNovaToast(context, 'تم إنشاء البطاقة ونسخ بياناتها: $code');
     unawaited(_refresh());
   }
-  Future<void> _createVoucher() async {
+  Future<void> _createVoucher() => _openVoucherStudio(batch: false);
+
+  Future<void> _createBatchVouchers() => _openVoucherStudio(batch: true);
+
+  Future<void> _openVoucherStudio({required bool batch}) async {
     if (!_profilesReady) await _loadProfiles();
     if (!mounted) return;
-    final name = TextEditingController(), pass = TextEditingController();
+
+    final name = TextEditingController();
+    final password = TextEditingController();
+    final prefix = TextEditingController(text: 'N');
+    final count = TextEditingController(text: batch ? '25' : '1');
+    final duration = TextEditingController();
+    final quota = TextEditingController();
     String profile = _profiles.isEmpty ? 'default' : _profiles.first.name;
-    bool saving = false;
+    String quotaUnit = 'MB';
+    bool unlimited = true;
+    bool running = false;
+    bool generated = false;
+    int created = 0;
+    int failed = 0;
+    String progress = 'جاهز للإنشاء';
+    final random = Random.secure();
+
+    String makeCode(Set<String> used, String tag) {
+      String code;
+      do {
+        code = tag + List.generate(6, (_) => random.nextInt(10)).join();
+      } while (used.contains(code.toLowerCase()));
+      used.add(code.toLowerCase());
+      return code;
+    }
+
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        backgroundColor: NovaColors.surface,
-        title: const Text('إنشاء كرت جديد', style: TextStyle(color: NovaColors.goldLight, fontWeight: FontWeight.w800)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          _Field(controller: name, label: 'اسم المستخدم', ltr: true),
-          const SizedBox(height: 10),
-          _Field(controller: pass, label: 'كلمة المرور (اختياري)', ltr: true),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<String>(
-            value: profile, dropdownColor: NovaColors.surface,
-            decoration: const InputDecoration(labelText: 'الباقة'),
-            items: (_profiles.isEmpty ? ['default'] : _profiles.map((p) => p.name).toList())
-                .map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-            onChanged: (v) => setDialog(() => profile = v ?? 'default'),
+      barrierDismissible: !running,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) => PopScope(
+          canPop: !running,
+          child: Dialog(
+            backgroundColor: NovaColors.surface,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 22),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(26),
+              side: const BorderSide(color: NovaColors.borderStrong),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .88),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(19, 18, 19, 15),
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topRight,
+                        end: Alignment.bottomLeft,
+                        colors: [Color(0xFF292116), Color(0xFF171820)],
+                      ),
+                      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+                    ),
+                    child: Row(children: [
+                      Container(
+                        width: 43, height: 43,
+                        decoration: BoxDecoration(
+                          gradient: NovaColors.goldGradient,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Icon(batch ? Icons.auto_awesome_rounded : Icons.confirmation_number_rounded,
+                          color: NovaColors.goldTextDark, size: 22),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(batch ? 'مصنع بطاقات NOVA' : 'إنشاء بطاقة هوتسبوت',
+                          style: const TextStyle(color: NovaColors.goldLight, fontSize: 17, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 3),
+                        Text(batch ? 'إنشاء دفعة منظمة بإعدادات موحّدة' : 'بطاقة جديدة بإعداداتك الخاصة',
+                          style: const TextStyle(color: NovaColors.textSub, fontSize: 10.5)),
+                      ])),
+                      IconButton(
+                        onPressed: running ? null : () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close_rounded, color: NovaColors.muted),
+                      ),
+                    ]),
+                  ),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        if (batch) ...[
+                          Row(children: [
+                            Expanded(child: _Field(controller: count, label: 'عدد البطاقات (1–500)', ltr: true, keyboard: TextInputType.number)),
+                            const SizedBox(width: 9),
+                            Expanded(child: _Field(controller: prefix, label: 'بادئة الاسم', ltr: true)),
+                          ]),
+                        ] else ...[
+                          _Field(controller: name, label: 'اسم المستخدم', ltr: true),
+                          const SizedBox(height: 10),
+                          _Field(controller: password, label: 'كلمة المرور (فارغ = نفس الاسم)', ltr: true),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: running ? null : () {
+                                final used = _users.map((u) => u.name.toLowerCase()).toSet();
+                                final code = makeCode(used, 'N');
+                                setDialog(() { name.text = code; password.text = code; generated = true; });
+                              },
+                              icon: const Icon(Icons.casino_rounded, size: 17),
+                              label: const Text('توليد أرقام جديدة'),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 9),
+                        DropdownButtonFormField<String>(
+                          value: profile,
+                          dropdownColor: NovaColors.surface,
+                          decoration: const InputDecoration(labelText: 'البروفايل / الباقة'),
+                          items: (_profiles.isEmpty ? ['default'] : _profiles.map((p) => p.name).toList())
+                            .map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
+                          onChanged: running ? null : (v) => setDialog(() => profile = v ?? 'default'),
+                        ),
+                        const SizedBox(height: 13),
+                        _StudioSectionLabel(icon: Icons.schedule_rounded, title: 'مدة صلاحية البطاقة'),
+                        const SizedBox(height: 7),
+                        _Field(controller: duration, label: 'مثال: 1d أو 12h أو 30m (فارغ = بلا حد)', ltr: true),
+                        const SizedBox(height: 13),
+                        _StudioSectionLabel(icon: Icons.data_usage_rounded, title: 'حجم الاستخدام المسموح'),
+                        const SizedBox(height: 7),
+                        Row(children: [
+                          Expanded(
+                            child: _Field(
+                              controller: quota,
+                              label: unlimited ? 'فارغ = غير محدود' : 'أدخل الحجم',
+                              ltr: true,
+                              keyboard: const TextInputType.numberWithOptions(decimal: true),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          SegmentedButton<String>(
+                            segments: const [
+                              ButtonSegment(value: 'MB', label: Text('ميغا')),
+                              ButtonSegment(value: 'GB', label: Text('جيغا')),
+                            ],
+                            selected: {quotaUnit},
+                            onSelectionChanged: running ? null : (v) => setDialog(() => quotaUnit = v.first),
+                            style: ButtonStyle(
+                              foregroundColor: WidgetStateProperty.resolveWith((s) =>
+                                s.contains(WidgetState.selected) ? NovaColors.goldTextDark : NovaColors.textSub),
+                              backgroundColor: WidgetStateProperty.resolveWith((s) =>
+                                s.contains(WidgetState.selected) ? NovaColors.gold : NovaColors.surfaceInput),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        ]),
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          value: unlimited,
+                          activeColor: NovaColors.gold,
+                          checkColor: NovaColors.goldTextDark,
+                          title: const Text('استهلاك غير محدود', style: TextStyle(color: NovaColors.textSub, fontSize: 11)),
+                          onChanged: running ? null : (v) => setDialog(() {
+                            unlimited = v ?? true;
+                            if (unlimited) quota.clear();
+                          }),
+                        ),
+                        if (running || progress != 'جاهز للإنشاء') ...[
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: LinearProgressIndicator(
+                              minHeight: 6,
+                              value: running ? (created + failed) / (int.tryParse(count.text) ?? 1) : 1,
+                              color: NovaColors.gold,
+                              backgroundColor: NovaColors.border,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(progress, textAlign: TextAlign.center,
+                            style: const TextStyle(color: NovaColors.goldLight, fontSize: 11, fontWeight: FontWeight.w800)),
+                        ],
+                      ]),
+                    ),
+                  ),
+                  Container(
+                    padding: EdgeInsets.fromLTRB(16, 12, 16, 14 + MediaQuery.paddingOf(ctx).bottom * .15),
+                    decoration: const BoxDecoration(
+                      border: Border(top: BorderSide(color: NovaColors.border)),
+                    ),
+                    child: Row(children: [
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          onPressed: running ? null : () async {
+                            final total = batch ? int.tryParse(count.text.trim()) : 1;
+                            final tag = batch ? prefix.text.trim() : 'N';
+                            final singleName = name.text.trim();
+                            final timeLimit = duration.text.trim();
+                            final quotaValue = unlimited || quota.text.trim().isEmpty ? null : double.tryParse(quota.text.trim());
+                            if (total == null || total < 1 || total > 500) {
+                              showNovaToast(ctx, 'عدد البطاقات يجب أن يكون بين 1 و500', error: true);
+                              return;
+                            }
+                            if (!batch && singleName.isEmpty) {
+                              showNovaToast(ctx, 'أدخل اسم المستخدم أو ولّد أرقاماً جديدة', error: true);
+                              return;
+                            }
+                            if (batch && !RegExp(r'^[A-Za-z0-9._-]{1,12}$').hasMatch(tag)) {
+                              showNovaToast(ctx, 'البادئة مطلوبة وبحد أقصى 12 حرفاً', error: true);
+                              return;
+                            }
+                            if (timeLimit.isNotEmpty && !RegExp(r'^\d+[wdhms](\d+[wdhms])*$').hasMatch(timeLimit)) {
+                              showNovaToast(ctx, 'صيغة المدة غير صحيحة. مثال 1d أو 12h أو 30m', error: true);
+                              return;
+                            }
+                            if (!unlimited && quotaValue == null) {
+                              showNovaToast(ctx, 'أدخل حجماً صحيحاً أو فعّل غير محدود', error: true);
+                              return;
+                            }
+                            if (quotaValue != null && quotaValue <= 0) {
+                              showNovaToast(ctx, 'الحجم يجب أن يكون أكبر من صفر', error: true);
+                              return;
+                            }
+                            final bytes = quotaValue == null ? null :
+                              (quotaValue * (quotaUnit == 'GB' ? 1073741824 : 1048576)).round();
+                            final used = _users.map((u) => u.name.toLowerCase()).toSet();
+                            if (!batch && used.contains(singleName.toLowerCase())) {
+                              showNovaToast(ctx, 'اسم المستخدم موجود مسبقاً', error: true);
+                              return;
+                            }
+                            setDialog(() { running = true; created = 0; failed = 0; progress = 'جارٍ إنشاء البطاقات…'; });
+                            final output = <String>[];
+                            for (var i = 0; i < total; i++) {
+                              final code = batch ? makeCode(used, tag) : singleName;
+                              final pass = batch || password.text.trim().isEmpty ? code : password.text.trim();
+                              final params = <String, String>{
+                                'name': code,
+                                'password': pass,
+                                'profile': profile,
+                                'comment': batch ? 'NOVA-BATCH' : 'NOVA-CARD',
+                                if (timeLimit.isNotEmpty) 'limit-uptime': timeLimit,
+                                if (bytes != null) 'limit-bytes-total': bytes.toString(),
+                              };
+                              final result = await MikroTikClient.instance.command(
+                                '/ip/hotspot/user/add', params, const Duration(seconds: 12));
+                              if (result.ok) {
+                                created++;
+                                output.add(code + '\t' + pass);
+                              } else {
+                                failed++;
+                              }
+                              if (ctx.mounted) {
+                                setDialog(() => progress = 'تم إنشاء ' + created.toString() + ' من ' +
+                                  total.toString() + ' • فشل ' + failed.toString());
+                              }
+                              if (failed >= 5) break;
+                            }
+                            if (!ctx.mounted) return;
+                            setDialog(() {
+                              running = false;
+                              progress = 'اكتمل التنفيذ • نجاح ' + created.toString() + ' • فشل ' + failed.toString();
+                            });
+                            if (output.isNotEmpty) {
+                              await Clipboard.setData(ClipboardData(text: output.join('\n')));
+                              if (ctx.mounted) showNovaToast(ctx, 'تم نسخ بيانات ' + created.toString() + ' بطاقة');
+                            }
+                            if (mounted) unawaited(_refresh());
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: NovaColors.gold,
+                            foregroundColor: NovaColors.goldTextDark,
+                            minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                          ),
+                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                          label: Text(running ? 'جارٍ التنفيذ' : batch ? 'إنشاء الدفعة' : 'إنشاء البطاقة',
+                            style: const TextStyle(fontWeight: FontWeight.w900)),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: running ? null : () => Navigator.pop(ctx),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: NovaColors.textSub,
+                            side: const BorderSide(color: NovaColors.borderStrong),
+                            minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                          ),
+                          child: const Text('إلغاء'),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ]),
-        actions: [
-          TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: saving ? null : () async {
-              final code = name.text.trim();
-              if (code.isEmpty) { showNovaToast(ctx, 'أدخل اسم المستخدم', error: true); return; }
-              setDialog(() => saving = true);
-              final r = await MikroTikClient.instance.command('/ip/hotspot/user/add', {
-                'name': code, 'password': pass.text.trim().isEmpty ? code : pass.text.trim(), 'profile': profile,
-              }, const Duration(seconds: 10));
-              if (!ctx.mounted) return;
-              if (r.ok) {
-                Navigator.pop(ctx);
-                showNovaToast(context, 'تم إنشاء الكرت ' + code);
-                unawaited(_refresh());
-              } else {
-                setDialog(() => saving = false);
-                showNovaToast(ctx, r.error, error: true);
-              }
-            },
-            style: FilledButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark),
-            child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('إنشاء'),
-          ),
-        ],
-      )),
+        ),
+      ),
     );
-    name.dispose(); pass.dispose();
+
+    name.dispose();
+    password.dispose();
+    prefix.dispose();
+    count.dispose();
+    duration.dispose();
+    quota.dispose();
   }
 
-  Future<void> _createBatchVouchers() async {
-    if (!_usersReady) await _refresh();
-    if (!mounted || !_usersReady) {
-      if (mounted) showNovaToast(context, 'حمّل بيانات الراوتر أولاً ثم أعد المحاولة', error: true);
-      return;
-    }
-    if (!_profilesReady) await _loadProfiles();
-    if (!mounted) return;
-    final count = TextEditingController(text: '25');
-    final prefix = TextEditingController(text: 'N');
-    String profile = _profiles.isEmpty ? 'default' : _profiles.first.name;
-    int created = 0, attempted = 0;
-    bool running = false;
-    String status = 'جاهز لإنشاء دفعة جديدة';
-    final random = Random.secure();
-    await showDialog<void>(
-      context: context, barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => PopScope(
-        canPop: !running,
-        child: AlertDialog(
-          backgroundColor: NovaColors.surface,
-          title: const Text('مصنع الكروت الجماعي', style: TextStyle(color: NovaColors.goldLight, fontWeight: FontWeight.w900)),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('إنشاء أكواد دخول فريدة على الراوتر مع متابعة التقدم ونسخ النتائج تلقائياً.', style: TextStyle(color: NovaColors.textSub, fontSize: 11, height: 1.5)),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(child: _Field(controller: count, label: 'العدد (1–500)', keyboard: TextInputType.number, ltr: true)),
-              const SizedBox(width: 8),
-              Expanded(child: _Field(controller: prefix, label: 'البادئة', ltr: true)),
-            ]),
-            const SizedBox(height: 9),
-            DropdownButtonFormField<String>(
-              value: profile, dropdownColor: NovaColors.surface,
-              decoration: const InputDecoration(labelText: 'الباقة'),
-              items: (_profiles.isEmpty ? ['default'] : _profiles.map((p) => p.name).toList()).map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-              onChanged: running ? null : (v) => setDialog(() => profile = v ?? 'default'),
-            ),
-            const SizedBox(height: 12),
-            if (running) LinearProgressIndicator(value: attempted / (int.tryParse(count.text) ?? 1), color: NovaColors.gold, backgroundColor: NovaColors.border),
-            const SizedBox(height: 7),
-            Text(status, style: const TextStyle(color: NovaColors.goldLight, fontSize: 11, fontWeight: FontWeight.w700)),
-          ]),
-          actions: [
-            TextButton(onPressed: running ? null : () => Navigator.pop(ctx), child: const Text('إغلاق')),
-            FilledButton.icon(
-              onPressed: running ? null : () async {
-                final total = int.tryParse(count.text.trim());
-                final tag = prefix.text.trim();
-                if (total == null || total < 1 || total > 500) { showNovaToast(ctx, 'العدد يجب أن يكون بين 1 و500', error: true); return; }
-                if (!RegExp(r'^[A-Za-z0-9._-]{0,12}$').hasMatch(tag)) { showNovaToast(ctx, 'البادئة غير صالحة (12 حرفاً كحد أقصى)', error: true); return; }
-                setDialog(() { running = true; created = 0; attempted = 0; status = 'جارٍ التصنيع…'; });
-                final used = _users.map((u) => u.name.toLowerCase()).toSet();
-                final output = <String>[];
-                var failures = 0;
-                for (var n = 0; n < total; n++) {
-                  String code;
-                  do { code = tag + List.generate(6, (_) => random.nextInt(10)).join(); } while (used.contains(code.toLowerCase()));
-                  used.add(code.toLowerCase());
-                  final r = await MikroTikClient.instance.command('/ip/hotspot/user/add', {'name': code, 'password': code, 'profile': profile, 'comment': 'NOVA-BATCH'}, const Duration(seconds: 10));
-                  attempted++;
-                  if (r.ok) { created++; output.add(code); } else { failures++; }
-                  if (ctx.mounted) setDialog(() => status = 'تم $created من $total • أخطاء: $failures');
-                  if (failures >= 5) break;
-                }
-                if (!ctx.mounted) return;
-                setDialog(() { running = false; status = 'اكتمل: $created • تعذّر: $failures'; });
-                if (output.isNotEmpty) {
-                  await Clipboard.setData(ClipboardData(text: output.join('\n')));
-                  if (ctx.mounted) showNovaToast(ctx, 'تم نسخ $created كرت إلى الحافظة');
-                }
-                if (mounted) unawaited(_refresh());
-              },
-              style: FilledButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark),
-              icon: const Icon(Icons.auto_awesome_rounded), label: const Text('ابدأ التصنيع'),
-            ),
-          ],
-        ),
-      )),
-    );
-    count.dispose();
-    prefix.dispose();
-  }
   Future<void> _createProfile([_Profile? old]) async {
     final name = TextEditingController(text: old?.name ?? '');
     final rate = TextEditingController(text: old?.rate ?? '4M/4M');
