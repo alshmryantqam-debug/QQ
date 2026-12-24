@@ -35,14 +35,14 @@ const String _kMwanCfgKey = 'nova_smart_mwan_cfg_v4';
 const String _kTagPrefix = 'NOVA_MWAN_';
 
 const List<Color> _kLineColors = [
-  Color(0xFF8B5CF6), // NOVA violet accent
-  Color(0xFF4CC9F0), // Cyan Sky
-  Color(0xFF34D399), // Emerald
-  Color(0xFFA78BFA), // Violet
-  Color(0xFFFB923C), // Amber Orange
-  Color(0xFFF472B6), // Rose
-  Color(0xFF60A5FA), // Cobalt
-  Color(0xFFFACC15), // Solar Yellow
+  Color(0xFFD6B66C), // Champagne
+  Color(0xFF8FA6B8), // Steel
+  Color(0xFF70A99B), // Muted teal
+  Color(0xFF7895B8), // Slate blue
+  Color(0xFFB39A78), // Bronze
+  Color(0xFF9A9EAA), // Graphite
+  Color(0xFF7D9B8A), // Sage
+  Color(0xFFB8A7C9), // Muted lilac
 ];
 
 class _WanLine {
@@ -963,7 +963,14 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
         final now = DateTime.now();
         final stamp =
             '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}';
-        await MikroTikClient.instance.command('/system/backup/save', {'name': 'nova_pre_mwan_$stamp', 'dont-encrypt': 'yes'}, const Duration(seconds: 20));
+        final backup = await MikroTikClient.instance.command(
+          '/system/backup/save',
+          {'name': 'nova_pre_mwan_$stamp', 'dont-encrypt': 'yes'},
+          const Duration(seconds: 20),
+        );
+        if (!backup.ok) {
+          throw Exception('تعذر إنشاء النسخة الاحتياطية؛ أوقفنا التطبيق لحماية الإعدادات الحالية: ${backup.error}');
+        }
       }
 
       final script = _buildRouterOsScript();
@@ -972,9 +979,20 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
 
       final plan = _computeSmartPccPlan(_lines, _maxBuckets);
       final pinnedCnt = _apps.where((a) => a.targetIface.isNotEmpty && _lines.any((l) => l.iface == a.targetIface)).length;
-      _notify(
-        'تم تطبيق الدمج الذكي (${plan.buckets.join(':')} بدقة ${plan.accuracyPct.toStringAsFixed(1)}%) + $pinnedCnt تطبيق موجّه بدون فصل النت ✓',
+      final verify = await MikroTikClient.instance.command(
+        '/ip/firewall/mangle/print',
+        {'.proplist': 'comment,disabled'},
+        const Duration(seconds: 12),
       );
+      final verifiedRules = verify.ok
+          ? verify.rows.where((row) =>
+              (row['comment'] ?? '').startsWith(_kTagPrefix) &&
+              !isRouterTrue(row['disabled'])).length
+          : 0;
+      if (!verify.ok || verifiedRules == 0) {
+        throw Exception('لم نستطع إثبات وجود قواعد دمج NOVA مفعّلة بعد التنفيذ؛ افحص الراوتر قبل إعادة المحاولة.');
+      }
+      _notify('تم التحقق من وجود $verifiedRules قاعدة NOVA مفعّلة على الراوتر.');
       await _discoverRouter();
     } catch (e) {
       _notify('فشل التطبيق: ${e.toString().replaceFirst('Exception: ', '')}', ok: false);
@@ -990,7 +1008,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: pal.cardTop,
-        title: Text('تراجع وإزالة قواعد Nova للدمج', style: TextStyle(color: pal.warn, fontWeight: FontWeight.w800)),
+        title: Text('إزالة إعدادات NOVA للدمج', style: TextStyle(color: pal.warn, fontWeight: FontWeight.w800)),
         content: const Text('سيتم حذف القواعد التي تحمل تعليق NOVA_MWAN_ فقط وإعادة تفعيل قواعد PCC السابقة إن وُجدت، دون فصل الإنترنت أو المساس ببقية إعداداتك. متأكد؟'),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('إلغاء')),
@@ -1529,7 +1547,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  'مهندس الدمج وتوجيه التطبيقات',
+                                  'إدارة دمج الإنترنت',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(color: pal.text, fontSize: 15.8, fontWeight: FontWeight.w800),
@@ -1543,7 +1561,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                                   borderRadius: BorderRadius.circular(99),
                                 ),
                                 child: Text(
-                                  _novaActiveOnRouter ? 'مفعّل' : 'جاهز',
+                                  _novaActiveOnRouter ? 'مفعّل' : 'غير مطبّق',
                                   style: TextStyle(color: _novaActiveOnRouter ? pal.ok : pal.g1, fontSize: 9.5, fontWeight: FontWeight.w800),
                                 ),
                               ),
@@ -1587,7 +1605,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                     children: [
                       _tabChip(0, 'دمج الخطوط', Icons.call_merge_rounded, pal),
                       _tabChip(1, 'التطبيقات ($pinnedAppsCount)', Icons.apps_rounded, pal),
-                      _tabChip(2, 'العبقري والأمان', Icons.auto_awesome_rounded, pal),
+                      _tabChip(2, 'المراقبة والحماية', Icons.auto_awesome_rounded, pal),
                     ],
                   ),
                 ),
@@ -1630,8 +1648,8 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                     Expanded(
                       child: _Btn(
                         label: _applying
-                            ? 'جارٍ تطبيق الدمج والتوجيه…'
-                            : 'تطبيق الدمج والتوجيه بأمان (بدون فصل)',
+                            ? 'جارٍ تطبيق الإعدادات…'
+                            : 'تطبيق الإعدادات على الراوتر',
                         icon: Icons.rocket_launch_rounded,
                         primary: true,
                         loading: _applying,
@@ -1763,7 +1781,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
               Expanded(
                 flex: 2,
                 child: _Btn(
-                  label: 'فحص بنج الخطوط',
+                  label: 'اختبار اتصال الخطوط',
                   icon: Icons.network_ping_rounded,
                   onTap: _lines.isEmpty ? null : _probeAllLinesPing,
                 ),
@@ -1984,7 +2002,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
               Expanded(
                 flex: 3,
                 child: _Btn(
-                  label: 'توزيع عبقري تلقائي حسب البنغ والميغا',
+                  label: 'اقتراح توزيع التطبيقات',
                   icon: Icons.auto_awesome_rounded,
                   primary: true,
                   loading: _autoPiloting,
@@ -2141,7 +2159,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('رادار التوازن الحي: المطلوب مقابل الفعلي', style: TextStyle(color: pal.g1, fontSize: 14, fontWeight: FontWeight.w800)),
+                Text('مقارنة توزيع السعة مع الاستخدام الفعلي', style: TextStyle(color: pal.g1, fontSize: 14, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
                 if (plan.activeLines.isEmpty)
                   Text('لا توجد خطوط نشطة للقياس.', style: TextStyle(color: pal.muted, fontSize: 12))
@@ -2165,7 +2183,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                   }),
                 const SizedBox(height: 6),
                 _Btn(
-                  label: 'تشغيل المهندس التلقائي (تحليل البنغ والميغا + توزيع التطبيقات)',
+                  label: 'اقتراح توزيع التطبيقات حسب السعة والبنغ',
                   icon: Icons.psychology_rounded,
                   primary: true,
                   loading: _autoPiloting,
@@ -2197,8 +2215,8 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                   contentPadding: EdgeInsets.zero,
                   dense: true,
                   activeTrackColor: pal.ok,
-                  title: Text('تطبيق ناعم 100% (بدون فصل أي مشترك)', style: TextStyle(color: pal.text, fontSize: 12.5, fontWeight: FontWeight.w700)),
-                  subtitle: Text('لا يمسح جلسات TCP النشطة أبداً — التوزيع يبدأ فوراً على الاتصالات الجديدة', style: TextStyle(color: pal.muted, fontSize: 10.5)),
+                  title: Text('تطبيق تدريجي دون مسح جلسات TCP', style: TextStyle(color: pal.text, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  subtitle: Text('لا ينفّذ مسحاً متعمداً لجلسات TCP؛ قد تتأثر الاتصالات بحسب القواعد الحالية ومساراتها.', style: TextStyle(color: pal.muted, fontSize: 10.5)),
                   value: _softApplyNoFlush,
                   onChanged: (v) {
                     setState(() => _softApplyNoFlush = v);
@@ -2271,7 +2289,7 @@ class _SmartOpsScreenState extends State<SmartOpsScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: _Btn(
-                        label: 'تراجع آمن وإزالة',
+                        label: 'إزالة إعدادات NOVA',
                         icon: Icons.undo_rounded,
                         danger: true,
                         loading: _rollingBack,
