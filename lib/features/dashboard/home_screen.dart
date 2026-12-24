@@ -1708,17 +1708,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       radius: 26,
                                       goldTint: true,
                                       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                                      onTap: () => _openSheet(const _ShamCashSheet()),
+                                      onTap: () => _openSheet(const _WanProbeSheet()),
                                       child: Row(
                                         children: [
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment: CrossAxisAlignment.start,
                                               children: [
-                                                Text('محلّل حوالات شام كاش', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
-                                                SizedBox(height: 4),
+                                                Text('فاحص جودة خطوط الإنترنت', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w700)),
+                                                const SizedBox(height: 4),
                                                 Text(
-                                                  'الصق رسالة الحوالة ← تجديد فوري + وصل VIP كصورة PNG',
+                                                  'اختبر كل منفذ WAN يدوياً • زمن الاستجابة وفقدان الحزم',
                                                   maxLines: 2,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(color: pal.muted, fontSize: 12),
@@ -1727,7 +1727,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                             ),
                                           ),
                                           const SizedBox(width: 12),
-                                          const _IconPod(icon: Icons.bolt_rounded, waStyle: true, size: 58, iconSize: 28),
+                                          const _IconPod(icon: Icons.speed_rounded, size: 58, iconSize: 28),
                                         ],
                                       ),
                                     ),
@@ -4147,242 +4147,266 @@ class _GlobalSearchSheetState extends State<_GlobalSearchSheet> {
   }
 }
 
-/// 9. SHAMCASH TRANSFER PARSER -> AUTO RENEW + VIP PNG RECEIPT
-class _ShamCashSheet extends StatefulWidget {
-  const _ShamCashSheet();
+/// 9. READ-ONLY WAN LINK QUALITY TEST
+class _WanProbeSheet extends StatefulWidget {
+  const _WanProbeSheet();
+
   @override
-  State<_ShamCashSheet> createState() => _ShamCashSheetState();
+  State<_WanProbeSheet> createState() => _WanProbeSheetState();
 }
 
-class _ShamCashSheetState extends State<_ShamCashSheet> {
-  final _smsCtrl = TextEditingController();
-  final _amtCtrl = TextEditingController();
-  final _daysCtrl = TextEditingController(text: '30');
-  final _searchCtrl = TextEditingController();
-
-  List<Map<String, String>> _secrets = [];
-  Map<String, Map<String, dynamic>> _meta = {};
-  Map<String, String>? _selectedSecret;
+class _WanProbeSheetState extends State<_WanProbeSheet> {
+  List<Map<String, String>> _interfaces = [];
+  String? _selectedInterface;
   bool _loading = true;
-  bool _saving = false;
+  bool _testing = false;
+  String _error = '';
+  int? _received;
+  int? _sent;
+  double? _averageMs;
+  String _testedAt = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadInterfaces();
   }
 
-  @override
-  void dispose() {
-    _smsCtrl.dispose();
-    _amtCtrl.dispose();
-    _daysCtrl.dispose();
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    final res = await MikroTikClient.instance.command('/ppp/secret/print', {'.proplist': '.id,name,profile,disabled,comment'});
-    final meta = await NovaDb.instance.getAllMeta();
+  Future<void> _loadInterfaces() async {
+    setState(() { _loading = true; _error = ''; });
+    final r = await MikroTikClient.instance.command(
+      '/interface/print',
+      {'.proplist': 'name,type,running,disabled'},
+    );
     if (!mounted) return;
+    if (!r.ok) {
+      setState(() { _loading = false; _error = r.error.isNotEmpty ? r.error : 'تعذر قراءة منافذ الراوتر'; });
+      return;
+    }
+    final rows = r.rows.where((row) {
+      final type = (row['type'] ?? '').toLowerCase();
+      final name = row['name'] ?? '';
+      return name.isNotEmpty &&
+          (type == 'ether' || type == 'sfp' || type == 'sfp-sfpplus') &&
+          !isRouterTrue(row['disabled']);
+    }).toList();
     setState(() {
-      _secrets = res.ok ? res.rows : [];
-      _meta = meta;
+      _interfaces = rows;
+      _selectedInterface = rows.any((x) => x['name'] == _selectedInterface)
+          ? _selectedInterface
+          : (rows.where((x) => isRouterTrue(x['running'])).isNotEmpty
+              ? rows.firstWhere((x) => isRouterTrue(x['running']))['name']
+              : (rows.isNotEmpty ? rows.first['name'] : null));
       _loading = false;
+      if (rows.isEmpty) _error = 'لم يتم العثور على منافذ Ethernet أو SFP قابلة للاختبار.';
     });
   }
 
-  void _parseSms(String txt) {
-    final usdM = RegExp(r'(\d+(?:\.\d+)?)\s*(?:\$|USD|دولار)', caseSensitive: false).firstMatch(txt);
-    final amtM = usdM ?? RegExp(r'(?:مبلغ|قيمة|حوالة|استلام)\D{0,10}(\d+(?:[.,]\d+)?)').firstMatch(txt);
-    if (amtM != null) _amtCtrl.text = (amtM.group(1) ?? '').replaceAll(',', '.');
-
-    final low = txt.toLowerCase();
-    for (final s in _secrets) {
-      final u = (s['name'] ?? '').trim();
-      final info = parseRouterComment(s['comment'], storedMeta: _meta[u]);
-      if (u.length >= 3 && low.contains(u.toLowerCase())) {
-        _selectedSecret = s;
-        _searchCtrl.text = u;
-        break;
-      }
-      if (info.fullName.length >= 4 && low.contains(info.fullName.toLowerCase())) {
-        _selectedSecret = s;
-        _searchCtrl.text = info.fullName;
-        break;
-      }
-    }
-    setState(() {});
-  }
-
-  Future<void> _apply() async {
-    final sec = _selectedSecret;
-    final amt = double.tryParse(_amtCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-    final days = int.tryParse(_daysCtrl.text.trim()) ?? 0;
-    if (sec == null || amt <= 0) {
-      showNovaToast(context, 'اختر المشترك وتأكد من المبلغ أولاً', error: true);
-      return;
-    }
-
-    setState(() => _saving = true);
-    final uname = sec['name'] ?? '';
-    final id = sec['.id'] ?? '';
-    final info = parseRouterComment(sec['comment'], storedMeta: _meta[uname]);
-    final newExp = days > 0 ? addDaysIso(info.expiry, days) : info.expiry;
-
+  Future<void> _runProbe() async {
+    final iface = _selectedInterface;
+    if (iface == null || iface.isEmpty || _testing) return;
+    setState(() {
+      _testing = true;
+      _error = '';
+      _received = null;
+      _sent = null;
+      _averageMs = null;
+      _testedAt = '';
+    });
     try {
-      if (days > 0 && id.isNotEmpty) {
-        final cmt = composeRouterComment(
-          fullName: info.fullName,
-          price: amt % 1 == 0 ? amt.toInt().toString() : amt.toString(),
-          tower: info.tower,
-          expiry: newExp,
-          scriptTail: info.scriptTail,
-          gps: info.gps,
-        );
-        final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': id, 'disabled': 'no', 'comment': cmt});
-        if (!r.ok) throw Exception(r.error);
-        await NovaDb.instance.upsertMeta(uname, {'expiry': newExp});
-      }
-      final now = DateTime.now();
-      final stamp = '${fmtDateIso(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-      await NovaDb.instance.addPayment(PaymentRecord(
-        username: uname,
-        fullName: info.fullName.isNotEmpty ? info.fullName : uname,
-        amount: amt,
-        days: days,
-        newExpiry: newExp,
-        kind: days > 0 ? 'renew' : 'pay_only',
-        createdAt: stamp,
-      ));
-
-      if (!mounted) return;
-      _hapticHeavy();
-      Navigator.of(context).pop();
-      showNovaToast(context, 'تم تسجيل حوالة شام كاش لـ $uname ✓');
-      showModalBottomSheet<void>(
-        context: context,
-        isScrollControlled: true,
-        backgroundColor: Colors.transparent,
-        builder: (_) => VipReceiptSheet(
-          username: uname,
-          fullName: info.fullName,
-          profile: sec['profile'] ?? '',
-          amount: amt,
-          days: days,
-          newExpiry: newExp,
-        ),
+      final r = await MikroTikClient.instance.command(
+        '/ping',
+        {'address': '1.1.1.1', 'interface': iface, 'count': '5', 'interval': '300ms'},
+        const Duration(seconds: 12),
       );
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        showNovaToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
+      if (!mounted) return;
+      if (!r.ok) {
+        setState(() {
+          _testing = false;
+          _error = r.error.isNotEmpty ? r.error : 'تعذر تنفيذ اختبار الاتصال عبر $iface';
+        });
+        return;
       }
+      var sent = 5;
+      var received = 0;
+      final times = <double>[];
+      for (final row in r.rows) {
+        if (row['sent'] != null) sent = parseIntVal(row['sent']);
+        if (row['received'] != null) received = parseIntVal(row['received']);
+        final raw = row['time'] ?? row['avg-rtt'] ?? row['avg-time'];
+        if (raw != null && (row['status'] ?? '').trim().isEmpty) {
+          final ms = parsePingMs(raw);
+          if (ms != null) times.add(ms);
+        }
+      }
+      final avg = times.isEmpty ? null : times.reduce((a, b) => a + b) / times.length;
+      setState(() {
+        _sent = sent;
+        _received = received;
+        _averageMs = avg;
+        _testedAt = DateTime.now().toString().substring(11, 16);
+        _testing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _testing = false; _error = 'فشل الاختبار: $e'; });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    final q = _searchCtrl.text.trim().toLowerCase();
-    final matches = q.isEmpty
-        ? _secrets.take(6).toList()
-        : _secrets.where((s) {
-            final u = (s['name'] ?? '').trim();
-            final info = parseRouterComment(s['comment'], storedMeta: _meta[u]);
-            return '$u ${info.fullName}'.toLowerCase().contains(q);
-          }).take(8).toList();
+    final selected = _interfaces.where((x) => x['name'] == _selectedInterface).firstOrNull;
+    final running = selected != null && isRouterTrue(selected['running']);
+    final hasResult = _sent != null && _received != null;
+    final loss = hasResult && _sent! > 0 ? ((_sent! - _received!) * 100 / _sent!) : 0.0;
+    final resultColor = !hasResult ? pal.muted : (_received == 0 ? pal.err : (loss > 0 ? pal.warn : pal.ok));
 
     return _SheetShell(
-      title: 'محلّل حوالات شام كاش',
-      subtitle: 'الصق رسالة الحوالة لاستخراج المبلغ وتجديد الاشتراك + وصل VIP فوراً',
+      title: 'فاحص جودة خطوط الإنترنت',
+      subtitle: 'اختبار قراءة فقط عبر المنفذ المحدد دون تغيير إعدادات الراوتر',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextField(
-            controller: _smsCtrl,
-            maxLines: 3,
-            onChanged: _parseSms,
-            style: TextStyle(color: pal.text, fontSize: 13.5),
-            decoration: const InputDecoration(
-              labelText: 'رسالة حوالة شام كاش',
-              hintText: 'مثال: تم استلام حوالة بمبلغ 10\$ من أحمد محمد…',
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: pal.cardTop,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: pal.g1.withAlpha(0x32)),
             ),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _amtCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  style: TextStyle(color: pal.text),
-                  decoration: const InputDecoration(labelText: 'المبلغ (\$)'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _daysCtrl,
-                  keyboardType: TextInputType.number,
-                  style: TextStyle(color: pal.text),
-                  decoration: const InputDecoration(labelText: 'أيام التمديد (0=دفع)'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            controller: _searchCtrl,
-            onChanged: (_) => setState(() {}),
-            style: TextStyle(color: pal.text),
-            decoration: InputDecoration(
-              labelText: 'المشترك المطابق',
-              prefixIcon: Icon(Icons.search_rounded, color: pal.g2),
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (_loading)
-            Center(child: Padding(padding: EdgeInsets.all(14), child: CircularProgressIndicator(color: pal.g1)))
-          else
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: matches.map((s) {
-                final u = s['name'] ?? '';
-                final info = parseRouterComment(s['comment'], storedMeta: _meta[u]);
-                final sel = _selectedSecret?['name'] == u;
-                return InkWell(
-                  onTap: () {
-                    _hapticLight();
-                    setState(() => _selectedSecret = s);
-                  },
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-                    decoration: BoxDecoration(
-                      gradient: sel ? pal.gold : null,
-                      color: sel ? null : pal.pill,
-                      borderRadius: BorderRadius.circular(12),
-                      border: sel ? null : Border.all(color: pal.g1.withAlpha(0x28)),
-                    ),
-                    child: Text(
-                      info.fullName.isNotEmpty ? '$u • ${info.fullName}' : u,
-                      style: TextStyle(color: sel ? pal.gDark : pal.text, fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('اختر منفذ الخط', style: TextStyle(color: pal.text, fontSize: 13, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                if (_loading)
+                  Center(child: Padding(padding: const EdgeInsets.all(12), child: CircularProgressIndicator(color: pal.g1)))
+                else if (_interfaces.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    value: _selectedInterface,
+                    isExpanded: true,
+                    dropdownColor: pal.cardTop,
+                    style: TextStyle(color: pal.text, fontSize: 13),
+                    decoration: const InputDecoration(contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+                    items: _interfaces.map((row) {
+                      final name = row['name'] ?? '';
+                      final up = isRouterTrue(row['running']);
+                      return DropdownMenuItem<String>(
+                        value: name,
+                        child: Row(
+                          children: [
+                            Icon(Icons.circle, size: 8, color: up ? pal.ok : pal.err),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(name, overflow: TextOverflow.ellipsis)),
+                            Text(up ? 'متصل على مستوى المنفذ' : 'المنفذ متوقف', style: TextStyle(color: up ? pal.ok : pal.err, fontSize: 10)),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                    onChanged: _testing ? null : (value) => setState(() {
+                      _selectedInterface = value;
+                      _sent = null;
+                      _received = null;
+                      _averageMs = null;
+                    }),
+                  )
+                else
+                  Text(_error.isEmpty ? 'لا توجد منافذ متاحة.' : _error, style: TextStyle(color: pal.err, fontSize: 12)),
+                if (selected != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Icon(Icons.info_outline_rounded, size: 15, color: pal.muted),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(
+                        running
+                            ? 'المنفذ نشط؛ هذا لا يثبت وحده توفر الإنترنت.'
+                            : 'المنفذ غير نشط؛ نتيجة الاختبار قد تكون فشلاً متوقعاً.',
+                        style: TextStyle(color: pal.muted, fontSize: 10.5),
+                      )),
+                    ],
                   ),
-                );
-              }).toList(),
+                ],
+              ],
             ),
-          const SizedBox(height: 14),
-          _LuxBtn(
-            label: 'تجديد فوري + إصدار وصل VIP كصورة PNG',
-            icon: Icons.verified_outlined,
-            gradient: pal.okGrad,
-            textColor: Colors.white,
-            loading: _saving,
-            onTap: _apply,
           ),
+          const SizedBox(height: 12),
+          _LuxBtn(
+            label: 'اختبار الاتصال عبر المنفذ المحدد',
+            icon: Icons.play_arrow_rounded,
+            gradient: pal.gold,
+            textColor: pal.gDark,
+            loading: _testing,
+            onTap: _selectedInterface == null || _loading ? null : _runProbe,
+          ),
+          if (_error.isNotEmpty && _interfaces.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(_error, style: TextStyle(color: pal.err, fontSize: 11.5)),
+          ],
+          if (_testing) ...[
+            const SizedBox(height: 14),
+            Center(child: Text('جارٍ إرسال 5 طلبات إلى 1.1.1.1 عبر $_selectedInterface…', style: TextStyle(color: pal.muted, fontSize: 11.5))),
+          ],
+          if (hasResult) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(15),
+              decoration: BoxDecoration(
+                color: pal.cardTop,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: resultColor.withAlpha(0x55)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Icon(_received == 0 ? Icons.signal_wifi_connected_no_internet_4_rounded : Icons.network_check_rounded, color: resultColor, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_received == 0 ? 'لم يصل رد من الوجهة' : (loss > 0 ? 'الاتصال متذبذب' : 'استجابة كاملة في هذا الاختبار'), style: TextStyle(color: resultColor, fontSize: 13, fontWeight: FontWeight.w800))),
+                      Text(_testedAt, style: TextStyle(color: pal.muted, fontSize: 10.5)),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(child: _resultMetric('متوسط الاستجابة', _averageMs == null ? '—' : '${_averageMs!.toStringAsFixed(1)} ms', pal.g1)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _resultMetric('الحزم المستلمة', '$_received / $_sent', pal.ok)),
+                      const SizedBox(width: 8),
+                      Expanded(child: _resultMetric('الفقد', '${loss.toStringAsFixed(0)}%', loss > 0 ? pal.warn : pal.ok)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Text('ملاحظة: الاختبار يرسل ICMP إلى 1.1.1.1 باستخدام واجهة RouterOS المحددة. قد تمنع الوجهة أو سياسات الشبكة الرد؛ لذلك النتيجة ليست قياساً لسرعة الخط ولا ضماناً لتوفر جميع الخدمات.', style: TextStyle(color: pal.muted, fontSize: 10.5, height: 1.45)),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: _loading || _testing ? null : _loadInterfaces,
+              icon: Icon(Icons.refresh_rounded, size: 16, color: pal.g1),
+              label: Text('تحديث قائمة المنافذ', style: TextStyle(color: pal.g1, fontSize: 11)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultMetric(String label, String value, Color color) {
+    final pal = NovaThemeScope.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 10),
+      decoration: BoxDecoration(color: color.withAlpha(0x12), borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        children: [
+          Text(value, textAlign: TextAlign.center, style: TextStyle(color: color, fontSize: 13, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+          const SizedBox(height: 4),
+          Text(label, textAlign: TextAlign.center, style: TextStyle(color: pal.muted, fontSize: 9.5)),
         ],
       ),
     );
