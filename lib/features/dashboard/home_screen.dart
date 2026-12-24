@@ -3654,7 +3654,7 @@ class _ProfilesAndUmSheetState extends State<_ProfilesAndUmSheet> {
   }
 }
 
-/// 7. ALERTS & FILTERABLE LIVE ROUTER LOGS SHEET
+/// 7. ROUTER EVENTS & ALERT CENTER
 class _AlertsAndLogsSheet extends StatefulWidget {
   final List<String> alerts;
   const _AlertsAndLogsSheet({required this.alerts});
@@ -3666,7 +3666,9 @@ class _AlertsAndLogsSheet extends StatefulWidget {
 class _AlertsAndLogsSheetState extends State<_AlertsAndLogsSheet> {
   final _qCtrl = TextEditingController();
   bool _loading = true;
-  String _topic = 'all'; // all | error | ppp | system
+  bool _loadFailed = false;
+  String _loadError = '';
+  String _topic = 'all';
   List<Map<String, String>> _logs = [];
 
   @override
@@ -3682,13 +3684,69 @@ class _AlertsAndLogsSheetState extends State<_AlertsAndLogsSheet> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
-    final r = await MikroTikClient.instance.command('/log/print', {'.proplist': 'time,topics,message'});
-    if (!mounted) return;
+    if (_loading && _logs.isNotEmpty) return;
     setState(() {
-      _logs = r.ok ? r.rows.reversed.take(120).toList() : [];
-      _loading = false;
+      _loading = true;
+      _loadFailed = false;
+      _loadError = '';
     });
+    try {
+      final r = await MikroTikClient.instance.command(
+        '/log/print',
+        {'.proplist': 'time,topics,message'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _loadFailed = !r.ok;
+        _loadError = r.ok ? '' : (r.error.isNotEmpty ? r.error : 'تعذر قراءة سجل الراوتر');
+        _logs = r.ok ? r.rows.reversed.take(160).toList() : [];
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadFailed = true;
+        _loadError = 'تعذر تحميل السجل: $e';
+        _loading = false;
+        _logs = [];
+      });
+    }
+  }
+
+  bool _isCritical(String topics, String message) {
+    final t = topics.toLowerCase();
+    final m = message.toLowerCase();
+    return t.contains('critical') || t.contains('error') ||
+        m.contains('critical') || m.contains('failed') ||
+        m.contains('failure');
+  }
+
+  bool _isWarning(String topics, String message) {
+    final t = topics.toLowerCase();
+    final m = message.toLowerCase();
+    return _isCritical(topics, message) || t.contains('warning') ||
+        m.contains('down') || m.contains('timeout') ||
+        m.contains('unreachable');
+  }
+
+  bool _matchesTopic(Map<String, String> log) {
+    final top = (log['topics'] ?? '').toLowerCase();
+    final msg = (log['message'] ?? '').toLowerCase();
+    switch (_topic) {
+      case 'issues':
+        return _isWarning(top, msg);
+      case 'ppp':
+        return top.contains('ppp') || msg.contains('pppoe') || msg.contains('ppp');
+      case 'network':
+        return top.contains('interface') || top.contains('firewall') ||
+            top.contains('dhcp') || top.contains('wireless') ||
+            msg.contains('ether') || msg.contains('link');
+      case 'system':
+        return top.contains('system') || top.contains('script') ||
+            top.contains('account');
+      default:
+        return true;
+    }
   }
 
   @override
@@ -3696,70 +3754,200 @@ class _AlertsAndLogsSheetState extends State<_AlertsAndLogsSheet> {
     final pal = NovaThemeScope.of(context);
     final q = _qCtrl.text.trim().toLowerCase();
     final visible = _logs.where((l) {
+      if (!_matchesTopic(l)) return false;
       final top = (l['topics'] ?? '').toLowerCase();
       final msg = (l['message'] ?? '').toLowerCase();
-      if (_topic == 'error' && !(top.contains('error') || top.contains('critical') || top.contains('warning') || msg.contains('down') || msg.contains('failed'))) return false;
-      if (_topic == 'ppp' && !(top.contains('ppp') || msg.contains('pppoe'))) return false;
-      if (_topic == 'system' && !top.contains('system')) return false;
-      if (q.isNotEmpty && !'$top $msg ${l['time']}'.contains(q)) return false;
-      return true;
+      return q.isEmpty || '$top $msg ${l['time']}'.toLowerCase().contains(q);
     }).toList();
+    final criticalCount = _logs.where((l) => _isCritical(l['topics'] ?? '', l['message'] ?? '')).length;
+    final warningCount = _logs.where((l) => _isWarning(l['topics'] ?? '', l['message'] ?? '') && !_isCritical(l['topics'] ?? '', l['message'] ?? '')).length;
 
     return _SheetShell(
-      title: 'الاشعارات وسجل الراوتر الحي',
-      subtitle: 'تنبيهات الشبكة الفورية مع فلترة وبحث داخل سجلات RouterOS',
+      title: 'مركز الإشعارات',
+      subtitle: 'حالة الشبكة وسجل أحداث الراوتر في مكان واحد',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.alerts.isEmpty)
-            const _AlertBanner(text: 'كل شيء سليم — لا تنبيهات حالية', ok: true)
-          else
-            ...widget.alerts.map((a) => _AlertBanner(text: a, ok: false)),
-          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: pal.cardTop,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: pal.g1.withAlpha(0x35)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.notifications_active_outlined, color: pal.g1, size: 19),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text('ملخص التنبيهات الحالية', style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w700))),
+                    Text(_loading ? 'جارٍ التحديث' : (_loadFailed ? 'تعذر التحديث' : 'آخر قراءة'), style: TextStyle(color: _loadFailed ? pal.err : pal.muted, fontSize: 10.5)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (widget.alerts.isEmpty)
+                  Row(
+                    children: [
+                      Icon(Icons.check_circle_outline_rounded, color: pal.ok, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('لا توجد تنبيهات نشطة من فحوصات لوحة التحكم.', style: TextStyle(color: pal.ok, fontSize: 12.5, height: 1.4))),
+                    ],
+                  )
+                else
+                  ...widget.alerts.map((a) => Padding(
+                    padding: const EdgeInsets.only(bottom: 7),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(Icons.warning_amber_rounded, color: pal.warn, size: 17),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(a, style: TextStyle(color: pal.text, fontSize: 12.5, height: 1.4))),
+                      ],
+                    ),
+                  )),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(child: _metric('أخطاء', '$criticalCount', pal.err)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _metric('تحذيرات', '$warningCount', pal.warn)),
+                    const SizedBox(width: 8),
+                    Expanded(child: _metric('الأحداث', '${_logs.length}', pal.g1)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: Text('سجل الراوتر', style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w700))),
+              TextButton.icon(
+                onPressed: _loading ? null : _load,
+                icon: Icon(Icons.refresh_rounded, size: 17, color: pal.g1),
+                label: Text('تحديث', style: TextStyle(color: pal.g1, fontWeight: FontWeight.w700)),
+              ),
+            ],
+          ),
           SizedBox(
-            height: 32,
+            height: 38,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
                 _pill('الكل', 'all'),
-                _pill('أخطاء وتحذيرات', 'error'),
+                _pill('المشكلات', 'issues'),
                 _pill('PPPoE', 'ppp'),
+                _pill('الشبكة والواجهات', 'network'),
                 _pill('النظام', 'system'),
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 9),
           TextField(
             controller: _qCtrl,
             onChanged: (_) => setState(() {}),
             style: TextStyle(color: pal.text, fontSize: 13.5),
-            decoration: InputDecoration(hintText: 'ابحث في السجلات…', prefixIcon: Icon(Icons.search_rounded, color: pal.g2)),
+            decoration: InputDecoration(
+              hintText: 'ابحث في وصف الحدث أو نوعه أو وقته…',
+              prefixIcon: Icon(Icons.search_rounded, color: pal.g2),
+              suffixIcon: _qCtrl.text.isEmpty ? null : IconButton(
+                onPressed: () { _qCtrl.clear(); setState(() {}); },
+                icon: Icon(Icons.close_rounded, color: pal.muted, size: 18),
+              ),
+            ),
           ),
-          const SizedBox(height: 10),
-          if (_loading)
-            Padding(padding: EdgeInsets.symmetric(vertical: 24), child: Center(child: CircularProgressIndicator(color: pal.g1)))
+          const SizedBox(height: 12),
+          if (_loading && _logs.isEmpty)
+            Padding(padding: const EdgeInsets.symmetric(vertical: 28), child: Center(child: CircularProgressIndicator(color: pal.g1)))
+          else if (_loadFailed)
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: pal.errBg, borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                children: [
+                  Icon(Icons.cloud_off_rounded, color: pal.err, size: 25),
+                  const SizedBox(height: 7),
+                  Text('سجل الراوتر غير متاح', style: TextStyle(color: pal.err, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 4),
+                  Text(_loadError, textAlign: TextAlign.center, style: TextStyle(color: pal.muted, fontSize: 11.5)),
+                  const SizedBox(height: 8),
+                  _LuxBtn(label: 'إعادة المحاولة', icon: Icons.refresh_rounded, onTap: _load),
+                ],
+              ),
+            )
           else if (visible.isEmpty)
-            Padding(padding: EdgeInsets.all(18), child: Center(child: Text('لا توجد سجلات مطابقة', style: TextStyle(color: pal.muted))))
+            Padding(
+              padding: const EdgeInsets.all(22),
+              child: Center(child: Text(q.isEmpty ? 'لا توجد أحداث ضمن هذا التصنيف.' : 'لا توجد نتائج تطابق البحث.', style: TextStyle(color: pal.muted, fontSize: 12.5))),
+            )
           else
-            ...visible.take(55).map((l) {
-              final top = (l['topics'] ?? '').toLowerCase();
-              final isErr = top.contains('error') || top.contains('critical') || top.contains('warning');
+            ...visible.take(65).map((l) {
+              final topics = l['topics'] ?? 'عام';
+              final message = l['message'] ?? '—';
+              final critical = _isCritical(topics, message);
+              final warning = _isWarning(topics, message);
+              final color = critical ? pal.err : (warning ? pal.warn : pal.g1);
+              final icon = critical ? Icons.error_outline_rounded : (warning ? Icons.warning_amber_rounded : Icons.receipt_long_rounded);
               return Padding(
-                padding: const EdgeInsets.only(bottom: 7),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: _HairlineCard(
-                  accentStripe: isErr ? pal.err : pal.g2,
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
+                  accentStripe: color,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _NumText('${l['time'] ?? ''} • ${l['topics'] ?? ''}', style: TextStyle(color: isErr ? pal.err : pal.g2, fontSize: 10.5, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 3),
-                      _NumText(l['message'] ?? '', style: TextStyle(color: pal.text, fontSize: 12)),
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(color: color.withAlpha(0x18), borderRadius: BorderRadius.circular(10)),
+                        child: Icon(icon, color: color, size: 17),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(message, style: TextStyle(color: pal.text, fontSize: 12.5, height: 1.4, fontWeight: warning ? FontWeight.w600 : FontWeight.w500)),
+                            const SizedBox(height: 6),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              children: [
+                                _NumText(topics, style: TextStyle(color: color, fontSize: 10.5, fontWeight: FontWeight.w700)),
+                                if ((l['time'] ?? '').isNotEmpty)
+                                  _NumText(l['time']!, style: TextStyle(color: pal.muted, fontSize: 10.5)),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
               );
             }),
+          if (!_loading && !_loadFailed && _logs.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 5, bottom: 4),
+              child: Text('يعرض أحدث ${visible.length > 65 ? 65 : visible.length} حدث من أصل ${_logs.length} حدث مقروء.', textAlign: TextAlign.center, style: TextStyle(color: pal.muted, fontSize: 10.5)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value, Color color) {
+    final pal = NovaThemeScope.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+      decoration: BoxDecoration(color: color.withAlpha(0x12), borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        children: [
+          Text(value, style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()])),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
         ],
       ),
     );
@@ -3772,16 +3960,16 @@ class _AlertsAndLogsSheetState extends State<_AlertsAndLogsSheet> {
       padding: const EdgeInsets.only(left: 7),
       child: InkWell(
         onTap: () => setState(() => _topic = key),
-        borderRadius: BorderRadius.circular(99),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 13),
           decoration: BoxDecoration(
             gradient: on ? pal.gold : null,
             color: on ? null : pal.pill,
-            borderRadius: BorderRadius.circular(99),
-            border: on ? null : Border.all(color: pal.g1.withAlpha(0x28)),
+            borderRadius: BorderRadius.circular(12),
+            border: on ? null : Border.all(color: pal.g1.withAlpha(0x22)),
           ),
-          child: Center(child: Text(label, style: TextStyle(color: on ? pal.gDark : pal.muted, fontSize: 11.5, fontWeight: FontWeight.w600))),
+          child: Center(child: Text(label, style: TextStyle(color: on ? pal.gDark : pal.muted, fontSize: 11.5, fontWeight: FontWeight.w700))),
         ),
       ),
     );
