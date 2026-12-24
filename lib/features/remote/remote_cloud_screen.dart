@@ -1769,7 +1769,9 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     if (_mode == _LinkMode.bthCloud &&
         _bthEnabled &&
         _bthTunnelAddress.isNotEmpty &&
-        _bthUserAllowLan) {
+        _bthUserAllowLan &&
+        _apiEnabled &&
+        _bthClientAllowedByApiService) {
       await _connectViaBth();
       return;
     }
@@ -1782,7 +1784,9 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
     if (_mode == _LinkMode.bthCloud &&
         _bthEnabled &&
         _bthTunnelAddress.isNotEmpty &&
-        _bthUserAllowLan) {
+        _bthUserAllowLan &&
+        _apiEnabled &&
+        _bthClientAllowedByApiService) {
       await _connectViaBth();
     }
   }
