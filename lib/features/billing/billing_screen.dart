@@ -19,20 +19,20 @@ import '../../core/utils/router_parsers.dart';
 /// ============================================================================
 
 class _B {
-  static const Color bg = Color(0xFF09061A);
-  static const Color cardTop = Color(0xFF15102A);
-  static const Color cardBot = Color(0xFF1B1438);
-  static const Color input = Color(0xFF120D25);
-  static const Color pill = Color(0xFF21183D);
+  static const Color bg = Color(0xFF080A0D);
+  static const Color cardTop = Color(0xFF12161B);
+  static const Color cardBot = Color(0xFF171C22);
+  static const Color input = Color(0xFF101419);
+  static const Color pill = Color(0xFF1B2229);
 
-  static const Color text = Color(0xFFF5F1FF);
-  static const Color sub = Color(0xFFCFC6F0);
-  static const Color muted = Color(0xFF8D84BD);
+  static const Color text = Color(0xFFF4F1E9);
+  static const Color sub = Color(0xFFC9C2B5);
+  static const Color muted = Color(0xFF96958F);
 
-  static const Color g1 = Color(0xFF8B5CF6);
-  static const Color g2 = Color(0xFFD946EF);
-  static const Color g3 = Color(0xFFF472B6);
-  static const Color gDark = Color(0xFF32105C);
+  static const Color g1 = Color(0xFFE7D2A5);
+  static const Color g2 = Color(0xFFD4AF6A);
+  static const Color g3 = Color(0xFF987849);
+  static const Color gDark = Color(0xFF211A0E);
 
   static const Color ok = Color(0xFF34D399);
   static const Color okBg = Color(0x2434D399);
@@ -59,7 +59,7 @@ class _B {
   static const LinearGradient hairline = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0x99F472B6), Color(0x0DFFFFFF), Color(0x5222D3EE)],
+    colors: [Color(0x88D4AF6A), Color(0x0DFFFFFF), Color(0x338D7954)],
     stops: [0.0, 0.38, 1.0],
   );
 
@@ -72,7 +72,7 @@ class _B {
   static const LinearGradient cardGoldBg = LinearGradient(
     begin: Alignment.topRight,
     end: Alignment.bottomLeft,
-    colors: [Color(0xFF2B1454), Color(0xFF1B1438), cardBot],
+    colors: [Color(0xFF252116), Color(0xFF171C22), cardBot],
     stops: [0.0, 0.45, 1.0],
   );
 }
@@ -122,6 +122,7 @@ class _BillingScreenState extends State<BillingScreen> {
 
   List<PaymentRecord> _allPayments = [];
   List<_DueSubscriber> _dueList = [];
+  bool _routerDueDataAvailable = false;
 
   @override
   void initState() {
@@ -143,11 +144,13 @@ class _BillingScreenState extends State<BillingScreen> {
       final meta = await NovaDb.instance.getAllMeta();
       final due = <_DueSubscriber>[];
 
+      var routerDueDataAvailable = false;
       if (MikroTikClient.instance.isConnected) {
         final secRes = await MikroTikClient.instance.command(
           '/ppp/secret/print',
           {'.proplist': 'name,comment,disabled,service'},
         );
+        routerDueDataAvailable = secRes.ok;
         if (secRes.ok) {
           for (final s in secRes.rows) {
             final svc = (s['service'] ?? 'any').toLowerCase();
@@ -181,6 +184,7 @@ class _BillingScreenState extends State<BillingScreen> {
       setState(() {
         _allPayments = pays;
         _dueList = due;
+        _routerDueDataAvailable = routerDueDataAvailable;
         _loading = false;
       });
     } catch (_) {
@@ -273,12 +277,12 @@ class _BillingScreenState extends State<BillingScreen> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  const Expanded(child: Text('تسجيل دفعة سريعة في الصندوق', style: TextStyle(color: _B.g1, fontSize: 17, fontWeight: FontWeight.w600))),
+                  const Expanded(child: Text('تسجيل دفعة', style: TextStyle(color: _B.g1, fontSize: 17, fontWeight: FontWeight.w600))),
                   _BIconBtn(icon: Icons.close_rounded, onTap: () => Navigator.of(ctx).pop()),
                 ],
               ),
               const SizedBox(height: 4),
-              const Text('تُسجّل في قاعدة بيانات الصندوق فقط (مثلاً: دفعة معتمد أو تحصيل نقدي).', style: TextStyle(color: _B.muted, fontSize: 12)),
+              const Text('تُضاف إلى سجل التحصيل المحلي فقط، ولا تغيّر اشتراك الراوتر.', style: TextStyle(color: _B.muted, fontSize: 12)),
               const SizedBox(height: 14),
               TextField(
                 controller: nameCtrl,
@@ -314,7 +318,7 @@ class _BillingScreenState extends State<BillingScreen> {
                 controller: noteDaysCtrl,
                 keyboardType: TextInputType.number,
                 style: const TextStyle(color: _B.text),
-                decoration: const InputDecoration(labelText: 'أيام مرجعية (0 = دفع نقدي فقط)'),
+                decoration: const InputDecoration(labelText: 'مدة التمديد بالأيام (0 = تسجيل مبلغ فقط)'),
               ),
               const SizedBox(height: 16),
               _BBtn(
@@ -571,7 +575,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                     children: [
                                       const Expanded(
                                         child: Text(
-                                          'آخر 7 أيام',
+                                          'التحصيل خلال آخر 7 أيام',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(color: _B.g2, fontSize: 13.5, fontWeight: FontWeight.w600),
@@ -680,8 +684,8 @@ class _BillingScreenState extends State<BillingScreen> {
                               ),
                               child: Row(
                                 children: [
-                                  _segTab(0, 'سجل الدفعات (${_allPayments.length})'),
-                                  _segTab(1, 'المتأخرون (${_dueList.length})'),
+                                  _segTab(0, 'الدفعات (${_allPayments.length})'),
+                                  _segTab(1, 'الاشتراكات المستحقة (${_dueList.length})'),
                                 ],
                               ),
                             ),
@@ -770,7 +774,7 @@ class _BillingScreenState extends State<BillingScreen> {
                                                   ),
                                                   const SizedBox(height: 5),
                                                   _BChip(
-                                                    text: p.days > 0 ? 'تمديد ${p.days} ي ← ${p.newExpiry}' : 'تسجيل دفع فقط',
+                                                    text: p.days > 0 ? 'تمديد ${p.days} ي ← ${p.newExpiry}' : 'دفعة مالية',
                                                     color: p.days > 0 ? _B.ok : _B.g1,
                                                     bg: p.days > 0 ? _B.okBg : const Color(0x1AF6E4B0),
                                                   ),
@@ -793,9 +797,22 @@ class _BillingScreenState extends State<BillingScreen> {
                             // TAB 1: OVERDUE & DUE SOON LIST
                             else ...[
                               if (filteredDue.isEmpty)
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 34),
-                                  child: Center(child: Text('لا يوجد مشتركون منتهون أو قريبو الانتهاء ✓', style: TextStyle(color: _B.ok, fontSize: 14, fontWeight: FontWeight.w600))),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 34, horizontal: 12),
+                                  child: Center(
+                                    child: Text(
+                                      _routerDueDataAvailable
+                                          ? 'لا توجد اشتراكات منتهية أو قريبة الانتهاء حالياً.'
+                                          : 'بيانات الاشتراكات غير متاحة. اتصل بالراوتر ثم حدّث الشاشة لقراءة الاستحقاقات.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: _routerDueDataAvailable ? _B.ok : _B.warn,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                  ),
                                 )
                               else
                                 ...filteredDue.map((d) => Padding(
