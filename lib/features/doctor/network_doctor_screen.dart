@@ -10,8 +10,8 @@ class NetworkDoctorScreen extends StatefulWidget{
 }
 class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
   bool _busy=false,_stop=false;int _stage=0,_cpu=-1,_ports=0,_ppp=0,_ping=0;
-  final _titles=['موارد الراوتر','الواجهات والمنافذ','الكابلات والسرعة','العناوين والمسارات','DNS والإنترنت','خدمات DHCP','المشتركون والطوابير'];
-  final _states=List<String>.filled(7,'waiting');final List<_Finding> _findings=[];
+  final _titles=['موارد الراوتر','الواجهات والمنافذ','الكابلات والسرعة','العناوين والمسارات','DNS والإنترنت','خدمات DHCP','مشتركو PPPoE والطوابير','خدمة الهوتسبوت والبطاقات'];
+  final _states=List<String>.filled(8,'waiting');final List<_Finding> _findings=[];
   int get _score => (100-_findings.where((x)=>x.level=='critical').length*25-_findings.where((x)=>x.level=='warning').length*10).clamp(0,100).toInt();
   Future<ApiResult> _read(String p,[Map<String,String>? a,int sec=12])=>MikroTikClient.instance.command(p,a,Duration(seconds:sec));
   void _add(String l,String t,String d){if(mounted)setState(()=>_findings.add(_Finding(l,t,d)));}
@@ -23,7 +23,7 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
   }
   Future<void> _scan()async{
     if(_busy)return;
-    setState((){_busy=true;_stop=false;_stage=0;_findings.clear();_cpu=-1;_ports=0;_ppp=0;_ping=0;for(var i=0;i<7;i++)_states[i]='waiting';});
+    setState((){_busy=true;_stop=false;_stage=0;_findings.clear();_cpu=-1;_ports=0;_ppp=0;_ping=0;for(var i=0;i<8;i++)_states[i]='waiting';});
     await _runStage(0,()async{
       final r=await _read('/system/resource/print'),id=await _read('/system/identity/print');if(!r.ok)throw r.error;
       final x=r.rows.isEmpty?<String,String>{}:r.rows.first;_cpu=int.tryParse(x['cpu-load']??'')??-1;
@@ -108,7 +108,26 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
       if(a.ok)_ppp=a.rows.length;_add(a.ok?'ok':'info','مشتركو PPP',a.ok?'المتصلون الآن: $_ppp':a.error);
       _add(q.ok?'info':'warning','Simple Queue',q.ok?'القواعد المقروءة: ${q.rows.length}':q.error);
     });
-    if(mounted)setState((){_busy=false;if(_stop){for(var i=0;i<7;i++){if(_states[i]=='waiting'||_states[i]=='running')_states[i]='stopped';}}});
+    if(!_stop)await _runStage(7,()async{
+      final servers=await _read('/ip/hotspot/print',{'.proplist':'name,interface,profile,disabled,invalid'},15);
+      final users=await _read('/ip/hotspot/user/print',{'.proplist':'name,profile,disabled,limit-bytes-total,bytes-in,bytes-out'},18);
+      final active=await _read('/ip/hotspot/active/print',{'.proplist':'user,address,mac-address'},15);
+      if(!servers.ok)_add('info','قراءة خوادم Hotspot غير متاحة',servers.error);
+      else {final enabled=servers.rows.where((x)=>x['disabled']!='true'&&x['invalid']!='true').length;
+        if(enabled==0)_add('critical','لا يوجد Hotspot Server فعّال','لم يُعثر على خادم هوتسبوت مفعّل وصالح.');
+        else _add('ok','خوادم Hotspot','الخوادم الفعّالة: '+enabled.toString());}
+      if(!users.ok)_add('info','تعذر قراءة بطاقات Hotspot',users.error);
+      else {final disabled=users.rows.where((x)=>x['disabled']=='true').length;final dup=<String,int>{};
+        for(final row in users.rows){final n=(row['name']??'').trim().toLowerCase();if(n.isNotEmpty)dup[n]=(dup[n]??0)+1;}
+        final duplicates=dup.values.where((v)=>v>1).length;
+        _add('info','حسابات Hotspot','الإجمالي: '+users.rows.length.toString()+' • المعطّلة: '+disabled.toString());
+        if(duplicates>0)_add('warning','أسماء بطاقات مكررة','عدد الأسماء المكررة: '+duplicates.toString());
+        final exhausted=users.rows.where((x){final lim=int.tryParse(x['limit-bytes-total']??'')??0;final used=(int.tryParse(x['bytes-in']??'')??0)+(int.tryParse(x['bytes-out']??'')??0);return lim>0&&used>=lim;}).length;
+        if(exhausted>0)_add('info','حد الاستهلاك','بطاقات وصلت للحد: '+exhausted.toString());}
+      if(active.ok)_add('ok','جلسات Hotspot','المتصلون الآن: '+active.rows.length.toString());
+      else _add('info','تعذر قراءة جلسات Hotspot',active.error);
+    });
+    if(mounted)setState((){_busy=false;if(_stop){for(var i=0;i<8;i++){if(_states[i]=='waiting'||_states[i]=='running')_states[i]='stopped';}}});
   }
   @override Widget build(BuildContext context){
     final critical=_findings.where((x)=>x.level=='critical').length,warnings=_findings.where((x)=>x.level=='warning').length;
@@ -120,13 +139,13 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
               Text('فحص صحة الشبكة',style:TextStyle(color:NovaColors.goldLight,fontSize:17,fontWeight:FontWeight.w900))]),
             const SizedBox(height:8),const Text('سبع مراحل قراءة وتحليل. لا يغيّر الفحص إعدادات الراوتر ولا ينفّذ حظراً أو إصلاحاً تلقائياً.',
               style:TextStyle(color:NovaColors.muted,fontSize:12,height:1.5)),
-            const SizedBox(height:15),Row(children:[Expanded(child:Text(_busy?'المرحلة $_stage من 7':_findings.isEmpty?'جاهز للفحص':'اكتمل الفحص',
+            const SizedBox(height:15),Row(children:[Expanded(child:Text(_busy?'المرحلة $_stage من 8':_findings.isEmpty?'جاهز للفحص':'اكتمل الفحص',
               style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w800))),
               Text('$_score / 100',style:const TextStyle(color:NovaColors.goldLight,fontSize:21,fontWeight:FontWeight.w900))]),
             const SizedBox(height:8),ClipRRect(borderRadius:BorderRadius.circular(99),child:LinearProgressIndicator(
-              value:_busy?_stage/7:(_findings.isEmpty?0:1),minHeight:8,color:NovaColors.goldLight,backgroundColor:const Color(0x22FFFFFF))),
+              value:_busy?_stage/8:(_findings.isEmpty?0:1),minHeight:8,color:NovaColors.goldLight,backgroundColor:const Color(0x22FFFFFF))),
             const SizedBox(height:14),Row(children:[Expanded(child:ElevatedButton.icon(onPressed:_busy?null:_scan,
-              icon:const Icon(Icons.radar),label:const Text('ابدأ الفحص'),style:ElevatedButton.styleFrom(backgroundColor:NovaColors.gold,
+              icon:const Icon(Icons.radar),label:const Text('فحص الشبكة + الهوتسبوت'),style:ElevatedButton.styleFrom(backgroundColor:NovaColors.gold,
                 foregroundColor:const Color(0xFF32105C),padding:const EdgeInsets.symmetric(vertical:13)))),
               if(_busy)Padding(padding:const EdgeInsets.only(left:8),child:OutlinedButton(onPressed:()=>setState(()=>_stop=true),child:const Text('إيقاف')))]),
           ])),
@@ -135,7 +154,7 @@ class _NetworkDoctorScreenState extends State<NetworkDoctorScreen>{
           _metric('واجهات','$_ports',NovaColors.goldLight),const SizedBox(width:8),_metric('PPPoE','$_ppp',NovaColors.online)]),
         const SizedBox(height:16),const Text('مراحل التشخيص',style:TextStyle(color:NovaColors.goldLight,fontWeight:FontWeight.w900,fontSize:15)),
         const SizedBox(height:8),
-        ...List.generate(7,(i){final st=_states[i],c=st=='done'?NovaColors.online:st=='warning'?NovaColors.gold:st=='running'?NovaColors.goldLight:NovaColors.muted;
+        ...List.generate(8,(i){final st=_states[i],c=st=='done'?NovaColors.online:st=='warning'?NovaColors.gold:st=='running'?NovaColors.goldLight:NovaColors.muted;
           return Padding(padding:const EdgeInsets.only(bottom:7),child:NovaCard(padding:const EdgeInsets.all(12),child:Row(children:[
             Icon(st=='done'?Icons.check_circle:st=='warning'?Icons.warning_amber:Icons.circle_outlined,color:c),
             const SizedBox(width:10),Expanded(child:Text(_titles[i],style:const TextStyle(color:NovaColors.text,fontWeight:FontWeight.w800))),
