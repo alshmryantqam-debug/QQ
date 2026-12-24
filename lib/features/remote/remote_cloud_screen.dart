@@ -1762,6 +1762,31 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
   // INTERNAL ROUTEROS REPAIR HELPERS
   // ---------------------------------------------------------------------------
 
+  Future<void> _startSecureConnection() async {
+    if (_busyRelink || _busyConnectBth) return;
+
+    // If a BTH tunnel is already prepared, go straight to the authenticated API test.
+    if (_mode == _LinkMode.bthCloud &&
+        _bthEnabled &&
+        _bthTunnelAddress.isNotEmpty &&
+        _bthUserAllowLan) {
+      await _connectViaBth();
+      return;
+    }
+
+    // One guided setup: configure BTH, then start the phone tunnel and verify
+    // the RouterOS API session without asking the user to navigate elsewhere.
+    await _openRelinkSheet();
+    if (!mounted) return;
+
+    if (_mode == _LinkMode.bthCloud &&
+        _bthEnabled &&
+        _bthTunnelAddress.isNotEmpty &&
+        _bthUserAllowLan) {
+      await _connectViaBth();
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // BUILD UI
   // ---------------------------------------------------------------------------
@@ -1787,7 +1812,7 @@ class _RemoteCloudScreenState extends State<RemoteCloudScreen> {
             ? 'نفق الهاتف يعمل، لكن لم يثبت تسجيل الدخول إلى الراوتر بعد.'
             : (bthReady ? 'تم العثور على عنوان BTH. شغّل النفق ثم تحقّق من دخول NOVA.' : 'سنفحص دعم الراوتر ونجهّز الاتصال دون فتح منفذ الإدارة على الإنترنت.'));
     final primaryLabel = linked ? 'إعادة اختبار الاتصال' : (canConnectBth ? (_phoneBthTunnelUp ? 'الاتصال بالراوتر' : 'تشغيل الاتصال الآمن') : 'إعداد الاتصال الآمن');
-    final primaryAction = canConnectBth ? _connectViaBth : _openRelinkSheet;
+    final primaryAction = linked ? _verifyAndRepairLink : _startSecureConnection;
     final hwLine = [
       if (_board.isNotEmpty && _board != '—') _board,
       if (_version.isNotEmpty && _version != '—') 'RouterOS $_version',
