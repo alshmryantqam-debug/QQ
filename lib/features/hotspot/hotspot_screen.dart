@@ -673,7 +673,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                             });
                             if (mounted) unawaited(_refresh());
                             if (output.isNotEmpty && ctx.mounted) {
-                              final shareText = 'بطاقات هوتسبوت من NOVA\\n' + output.join('\\n\\n');
+                              final shareText = 'بطاقات هوتسبوت من NOVA\n' + output.join('\n\n');
                               Navigator.pop(ctx);
                               try {
                                 await SharePlus.instance.share(ShareParams(
