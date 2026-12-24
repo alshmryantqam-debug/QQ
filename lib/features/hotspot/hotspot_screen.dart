@@ -3,6 +3,7 @@ import 'dart:math' show Random;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/theme/nova_theme.dart';
@@ -411,12 +412,12 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
 
     final name = TextEditingController();
     final password = TextEditingController();
-    final prefix = TextEditingController(text: 'N');
     final count = TextEditingController(text: batch ? '25' : '1');
     final duration = TextEditingController();
     final quota = TextEditingController();
     String profile = _profiles.isEmpty ? 'default' : _profiles.first.name;
     String quotaUnit = 'MB';
+    String durationUnit = 'h';
     bool unlimited = true;
     bool running = false;
     int created = 0;
@@ -424,12 +425,12 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
     String progress = 'جاهز للإنشاء';
     final random = Random.secure();
 
-    String makeCode(Set<String> used, String tag) {
+    String makeCode(Set<String> used, {int length = 6}) {
       String code;
       do {
-        code = tag + List.generate(6, (_) => random.nextInt(10)).join();
-      } while (used.contains(code.toLowerCase()));
-      used.add(code.toLowerCase());
+        code = List.generate(length, (_) => random.nextInt(10)).join();
+      } while (used.contains(code));
+      used.add(code);
       return code;
     }
 
@@ -490,11 +491,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                       padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                         if (batch) ...[
-                          Row(children: [
-                            Expanded(child: _Field(controller: count, label: 'عدد البطاقات (1–500)', ltr: true, keyboard: TextInputType.number)),
-                            const SizedBox(width: 9),
-                            Expanded(child: _Field(controller: prefix, label: 'بادئة الاسم', ltr: true)),
-                          ]),
+                          _Field(controller: count, label: 'عدد البطاقات (1–500)', ltr: true, keyboard: TextInputType.number),
                         ] else ...[
                           _Field(controller: name, label: 'اسم المستخدم', ltr: true),
                           const SizedBox(height: 10),
@@ -504,8 +501,9 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                             child: TextButton.icon(
                               onPressed: running ? null : () {
                                 final used = _users.map((u) => u.name.toLowerCase()).toSet();
-                                final code = makeCode(used, 'N');
-                                setDialog(() { name.text = code; password.text = code; });
+                                final code = makeCode(used, length: 5);
+                                final passCode = List.generate(3, (_) => random.nextInt(10)).join();
+                                setDialog(() { name.text = code; password.text = passCode; });
                               },
                               icon: const Icon(Icons.casino_rounded, size: 17),
                               label: const Text('توليد أرقام جديدة'),
@@ -524,7 +522,22 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                         const SizedBox(height: 13),
                         _StudioSectionLabel(icon: Icons.schedule_rounded, title: 'مدة صلاحية البطاقة'),
                         const SizedBox(height: 7),
-                        _Field(controller: duration, label: 'مثال: 1d أو 12h أو 30m (فارغ = بلا حد)', ltr: true),
+                        Row(children: [
+                          Expanded(child: _Field(controller: duration, label: 'المدة بالأرقام فقط', ltr: true, keyboard: TextInputType.number)),
+                          const SizedBox(width: 9),
+                          Expanded(child: DropdownButtonFormField<String>(
+                            value: durationUnit,
+                            dropdownColor: NovaColors.surface,
+                            decoration: const InputDecoration(labelText: 'وحدة المدة'),
+                            items: const [
+                              DropdownMenuItem(value: 'm', child: Text('دقائق')),
+                              DropdownMenuItem(value: 'h', child: Text('ساعات')),
+                              DropdownMenuItem(value: 'd', child: Text('أيام')),
+                              DropdownMenuItem(value: 'w', child: Text('أسابيع')),
+                            ],
+                            onChanged: running ? null : (v) => setDialog(() => durationUnit = v ?? 'h'),
+                          )),
+                        ]),
                         const SizedBox(height: 13),
                         _StudioSectionLabel(icon: Icons.data_usage_rounded, title: 'حجم الاستخدام المسموح'),
                         const SizedBox(height: 7),
@@ -595,9 +608,9 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                         child: FilledButton.icon(
                           onPressed: running ? null : () async {
                             final total = batch ? int.tryParse(count.text.trim()) : 1;
-                            final tag = batch ? prefix.text.trim() : 'N';
                             final singleName = name.text.trim();
-                            final timeLimit = duration.text.trim();
+                            final durationNumber = duration.text.trim().isEmpty ? null : int.tryParse(duration.text.trim());
+                            final timeLimit = durationNumber == null ? '' : '$durationNumber$durationUnit';
                             final quotaValue = unlimited || quota.text.trim().isEmpty ? null : double.tryParse(quota.text.trim());
                             if (total == null || total < 1 || total > 500) {
                               showNovaToast(ctx, 'عدد البطاقات يجب أن يكون بين 1 و500', error: true);
@@ -607,12 +620,8 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                               showNovaToast(ctx, 'أدخل اسم المستخدم أو ولّد أرقاماً جديدة', error: true);
                               return;
                             }
-                            if (batch && !RegExp(r'^[A-Za-z0-9._-]{1,12}$').hasMatch(tag)) {
-                              showNovaToast(ctx, 'البادئة مطلوبة وبحد أقصى 12 حرفاً', error: true);
-                              return;
-                            }
-                            if (timeLimit.isNotEmpty && !RegExp(r'^\d+[wdhms](\d+[wdhms])*$').hasMatch(timeLimit)) {
-                              showNovaToast(ctx, 'صيغة المدة غير صحيحة. مثال 1d أو 12h أو 30m', error: true);
+                            if (duration.text.trim().isNotEmpty && (durationNumber == null || durationNumber < 1 || durationNumber > 99999)) {
+                              showNovaToast(ctx, 'أدخل مدة رقمية صحيحة أكبر من صفر', error: true);
                               return;
                             }
                             if (!unlimited && quotaValue == null) {
@@ -633,7 +642,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                             setDialog(() { running = true; created = 0; failed = 0; progress = 'جارٍ إنشاء البطاقات…'; });
                             final output = <String>[];
                             for (var i = 0; i < total; i++) {
-                              final code = batch ? makeCode(used, tag) : singleName;
+                              final code = batch ? makeCode(used, length: 6) : singleName;
                               final pass = batch || password.text.trim().isEmpty ? code : password.text.trim();
                               final params = <String, String>{
                                 'name': code,
@@ -647,7 +656,7 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                                 '/ip/hotspot/user/add', params, const Duration(seconds: 12));
                               if (result.ok) {
                                 created++;
-                                output.add(code + '\t' + pass);
+                                output.add('اسم المستخدم: ' + code + '\nكلمة المرور: ' + pass);
                               } else {
                                 failed++;
                               }
@@ -662,11 +671,20 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
                               running = false;
                               progress = 'اكتمل التنفيذ • نجاح ' + created.toString() + ' • فشل ' + failed.toString();
                             });
-                            if (output.isNotEmpty) {
-                              await Clipboard.setData(ClipboardData(text: output.join('\n')));
-                              if (ctx.mounted) showNovaToast(ctx, 'تم نسخ بيانات ' + created.toString() + ' بطاقة');
-                            }
                             if (mounted) unawaited(_refresh());
+                            if (output.isNotEmpty && ctx.mounted) {
+                              final shareText = 'بطاقات هوتسبوت من NOVA\\n' + output.join('\\n\\n');
+                              Navigator.pop(ctx);
+                              try {
+                                await SharePlus.instance.share(ShareParams(
+                                  text: shareText,
+                                  title: 'مشاركة بطاقات الهوتسبوت',
+                                  subject: 'بيانات بطاقات الهوتسبوت',
+                                ));
+                              } catch (e) {
+                                if (mounted) showNovaToast(context, 'تعذرت المشاركة: $e', error: true);
+                              }
+                            }
                           },
                           style: FilledButton.styleFrom(
                             backgroundColor: NovaColors.gold,
@@ -704,7 +722,6 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
 
     name.dispose();
     password.dispose();
-    prefix.dispose();
     count.dispose();
     duration.dispose();
     quota.dispose();
