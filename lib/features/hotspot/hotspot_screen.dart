@@ -948,8 +948,18 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
 
   Widget _voucherPanel(List<_Voucher> users, {Key? key}) => Column(key: key, children: [
     Padding(
-      padding: const EdgeInsets.fromLTRB(14, 11, 14, 8),
-      child: TextField(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('إدارة البطاقات', style: TextStyle(color: NovaColors.text, fontSize: 15, fontWeight: FontWeight.w900)),
+            SizedBox(height: 2),
+            Text('ابحث، صفِّ، وافتح البطاقة لإدارتها', style: TextStyle(color: NovaColors.muted, fontSize: 10)),
+          ])),
+          _StatusPill(text: users.length.toString() + ' بطاقة', color: NovaColors.gold),
+        ]),
+        const SizedBox(height: 10),
+        TextField(
         controller: _search, onChanged: _searchChanged,
         style: const TextStyle(color: NovaColors.text, fontSize: 13),
         decoration: InputDecoration(
@@ -960,9 +970,9 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: NovaColors.border)),
           enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: NovaColors.border)),
         ),
-      ),
+      ]),
     ),
-    SizedBox(height: 36, child: ListView.separated(
+    SizedBox(height: 38, child: ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 14), scrollDirection: Axis.horizontal,
       itemCount: _filters.length, separatorBuilder: (_, __) => const SizedBox(width: 6),
       itemBuilder: (_, i) {
@@ -1100,37 +1110,146 @@ class _VoucherTile extends StatelessWidget {
   const _VoucherTile({required this.user, required this.onTap});
   final _Voucher user;
   final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    final data = user.limitBytes > 0;
-    final time = parseDurationSeconds(user.limitUptime);
-    final dataRatio = data ? (user.used / user.limitBytes).clamp(0.0, 1.0) : 0.0;
-    final timeRatio = time > 0 ? (parseDurationSeconds(user.uptime) / time).clamp(0.0, 1.0) : 0.0;
-    return _Card(margin: const EdgeInsets.only(bottom: 8), child: InkWell(
-      onTap: onTap, borderRadius: BorderRadius.circular(12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Container(width: 4, height: 39, decoration: BoxDecoration(color: user.color, borderRadius: BorderRadius.circular(8))),
-          const SizedBox(width: 9),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(user.name, textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.text, fontSize: 14, fontWeight: FontWeight.w900)),
-            Text(user.profile + (user.ip.isEmpty ? '' : ' • ' + user.ip), textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: NovaColors.muted, fontSize: 10)),
-          ])),
-          _StatusPill(text: user.status, color: user.color),
-          const SizedBox(width: 3),
-          const Icon(Icons.more_horiz_rounded, color: NovaColors.muted),
-        ]),
-        if (data || time > 0) ...[
-          const SizedBox(height: 9),
-          Row(children: [
-            if (data) Expanded(child: _Bar(label: fmtBytes(user.used) + ' / ' + fmtBytes(user.limitBytes), value: dataRatio, color: dataRatio > .9 ? NovaColors.offline : NovaColors.gold)),
-            if (data && time > 0) const SizedBox(width: 10),
-            if (time > 0) Expanded(child: _Bar(label: fmtUptimeAr(user.uptime) + ' / ' + fmtUptimeAr(user.limitUptime), value: timeRatio, color: timeRatio > .9 ? NovaColors.offline : NovaColors.sky)),
-          ]),
-        ],
-      ]),
-    ));
+    final hasDataLimit = user.limitBytes > 0;
+    final timeLimit = parseDurationSeconds(user.limitUptime);
+    final dataRatio = hasDataLimit ? (user.used / user.limitBytes).clamp(0.0, 1.0) : 0.0;
+    final timeRatio = timeLimit > 0
+        ? (parseDurationSeconds(user.uptime) / timeLimit).clamp(0.0, 1.0)
+        : 0.0;
+    final hasLimits = hasDataLimit || timeLimit > 0;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight, end: Alignment.bottomLeft,
+          colors: [Color(0xFF292317), Color(0xFF171920), Color(0xFF0B0D13)],
+          stops: [0, .48, 1],
+        ),
+        border: Border.all(color: user.color.withOpacity(.38)),
+        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(21),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Container(
+                  width: 38, height: 38,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [user.color.withOpacity(.24), user.color.withOpacity(.07)]),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: user.color.withOpacity(.42)),
+                  ),
+                  child: Icon(Icons.confirmation_number_rounded, color: user.color, size: 20),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('NOVA  •  HOTSPOT PASS',
+                    style: TextStyle(color: NovaColors.gold, fontSize: 9, letterSpacing: 1.35, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 3),
+                  Text(user.profile, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: NovaColors.textSub, fontSize: 11, fontWeight: FontWeight.w600)),
+                ])),
+                _StatusPill(text: user.status, color: user.color),
+                const SizedBox(width: 5),
+                const Icon(Icons.more_vert_rounded, color: NovaColors.muted, size: 19),
+              ]),
+              const SizedBox(height: 13),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF090A0F).withOpacity(.78),
+                  borderRadius: BorderRadius.circular(15),
+                  border: Border.all(color: NovaColors.border),
+                ),
+                child: Row(children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    const Text('اسم البطاقة', style: TextStyle(color: NovaColors.muted, fontSize: 9, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 4),
+                    Directionality(textDirection: TextDirection.ltr, child: Text(user.name,
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: NovaColors.goldLight, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.15))),
+                  ])),
+                  Container(width: 1, height: 38, margin: const EdgeInsets.symmetric(horizontal: 12), color: NovaColors.border),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    const Text('الحالة', style: TextStyle(color: NovaColors.muted, fontSize: 9)),
+                    const SizedBox(height: 5),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(width: 6, height: 6, decoration: BoxDecoration(color: user.color, shape: BoxShape.circle)),
+                      const SizedBox(width: 5),
+                      Text(user.status, style: TextStyle(color: user.color, fontSize: 11, fontWeight: FontWeight.w800)),
+                    ]),
+                  ]),
+                ]),
+              ),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: _voucherMeta(Icons.layers_rounded, 'الباقة', user.profile)),
+                const SizedBox(width: 8),
+                Expanded(child: _voucherMeta(Icons.router_outlined, 'عنوان IP', user.ip.isEmpty ? 'غير متصل' : user.ip, ltr: true)),
+              ]),
+              if (hasLimits) ...[
+                const SizedBox(height: 12),
+                Container(height: 1, color: NovaColors.border),
+                const SizedBox(height: 10),
+                if (hasDataLimit) _Bar(
+                  label: 'الاستهلاك  •  \${fmtBytes(user.used)} من \${fmtBytes(user.limitBytes)}',
+                  value: dataRatio, color: dataRatio > .9 ? NovaColors.offline : NovaColors.gold),
+                if (hasDataLimit && timeLimit > 0) const SizedBox(height: 9),
+                if (timeLimit > 0) _Bar(
+                  label: 'الوقت  •  \${fmtUptimeAr(user.uptime)} من \${fmtUptimeAr(user.limitUptime)}',
+                  value: timeRatio, color: timeRatio > .9 ? NovaColors.offline : NovaColors.sky),
+              ] else ...[
+                const SizedBox(height: 9),
+                Row(children: [
+                  const Icon(Icons.all_inclusive_rounded, size: 15, color: NovaColors.online),
+                  const SizedBox(width: 5),
+                  const Text('بدون حدود استخدام محددة', style: TextStyle(color: NovaColors.online, fontSize: 10, fontWeight: FontWeight.w700)),
+                  const Spacer(),
+                  const Text('إدارة البطاقة', style: TextStyle(color: NovaColors.gold, fontSize: 10, fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_back_ios_new_rounded, color: NovaColors.gold, size: 10),
+                ]),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+Widget _voucherMeta(IconData icon, String label, String value, {bool ltr = false}) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+    decoration: BoxDecoration(
+      color: Colors.white.withOpacity(.025),
+      borderRadius: BorderRadius.circular(11),
+      border: Border.all(color: NovaColors.border),
+    ),
+    child: Row(children: [
+      Icon(icon, size: 14, color: NovaColors.muted),
+      const SizedBox(width: 6),
+      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: NovaColors.muted, fontSize: 8.5)),
+        const SizedBox(height: 2),
+        Directionality(
+          textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
+          child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: NovaColors.textSub, fontSize: 10, fontWeight: FontWeight.w700)),
+        ),
+      ])),
+    ]),
+  );
 }
 
 class _Bar extends StatelessWidget {
