@@ -1258,20 +1258,21 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                 ),
               ),
 
-              // 2. 4-KPI TELEMETRY RADAR BAR
+              // 2. Compact operational summary.
               Padding(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-                child: Row(
-                  children: [
-                    _kpi('الأجهزة', '${_nodes.length}', '${_pinned.length} مثبت', pal.g1, _tab == 0 && _filter == 'all', () => setState(() { _tab = 0; _filter = 'all'; }), pal),
-                    const SizedBox(width: 8),
-                    _kpi('سليم', probed.isEmpty ? '—' : '$healthyCnt', probed.isEmpty ? 'لم يُفحص' : 'نتيجة الفحص', pal.ok, _tab == 0 && _filter == 'all', () => _sweepAllVisible(), pal),
-                    const SizedBox(width: 8),
-                    _kpi('تنبيه', '${degradedCnt + offlineCnt}', probed.isEmpty ? 'لم يُفحص' : (offlineCnt > 0 ? '$offlineCnt منقطع' : 'تذبذب'), (degradedCnt + offlineCnt) > 0 ? pal.err : pal.warn, _tab == 0 && _filter == 'bad', () => setState(() { _tab = 0; _filter = 'bad'; }), pal),
-                  ],
+                padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+                  decoration: BoxDecoration(color: pal.cardTop, borderRadius: BorderRadius.circular(14), border: Border.all(color: pal.g1.withAlpha(0x25))),
+                  child: Row(children: [
+                    Expanded(child: _summaryMetric('الأجهزة المكتشفة', '${_nodes.length}', pal.g1, pal)),
+                    Container(width: 1, height: 30, color: pal.g1.withAlpha(0x25)),
+                    Expanded(child: _summaryMetric('المنافذ النشطة', '${_ports.where((p) => p.running && !p.disabled).length}', pal.ok, pal)),
+                    Container(width: 1, height: 30, color: pal.g1.withAlpha(0x25)),
+                    Expanded(child: _summaryMetric('تحتاج متابعة', '${offlineCnt + degradedCnt + cableWarnCnt}', (offlineCnt + degradedCnt + cableWarnCnt) > 0 ? pal.warn : pal.muted, pal)),
+                  ]),
                 ),
               ),
-
               // 3. 3-TAB NOC COMMAND DOCK
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -1286,7 +1287,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                     children: [
                       _tabChip(0, 'الأجهزة', Icons.radar_rounded, pal),
                       _tabChip(1, 'المنافذ', Icons.cable_rounded, pal),
-                      _tabChip(2, 'اكتشاف متقدم', Icons.travel_explore_rounded, pal),
+                      _tabChip(2, 'اكتشاف أجهزة', Icons.travel_explore_rounded, pal),
                     ],
                   ),
                 ),
@@ -1332,7 +1333,6 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
     final visible = _visibleNodes();
     return Column(
       children: [
-        _FleetHealthCore(nodes: _nodes, pal: pal),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
           child: Column(
@@ -1352,7 +1352,7 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
                       },
                       style: TextStyle(color: pal.text, fontSize: 13),
                       decoration: InputDecoration(
-                        hintText: 'بحث باسم الصحن، IP، MAC، المنفذ، أو الموديل…',
+                        hintText: 'ابحث بالاسم أو IP أو MAC أو الموديل',
                         prefixIcon: Icon(Icons.search_rounded, color: pal.g2),
                         suffixIcon: _searchCtrl.text.isNotEmpty
                             ? IconButton(
@@ -1763,6 +1763,13 @@ class _BroadcastDevicesScreenState extends State<BroadcastDevicesScreen> {
   // MICRO HELPERS
   // ---------------------------------------------------------------------------
 
+  Widget _summaryMetric(String label, String value, Color color, NovaPalette pal) {
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      _Ltr(value, style: TextStyle(color: color, fontSize: 17, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 3),
+      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 10, fontWeight: FontWeight.w600)),
+    ]);
+  }
   Widget _kpi(String label, String val, String sub, Color col, bool active, VoidCallback onTap, NovaPalette pal) {
     return Expanded(
       child: _FastCard(
@@ -1860,152 +1867,52 @@ class _DishNocCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
     final n = node;
-    final pWarn = portInfo?.isDowngraded100M == true;
-
-    final Color col = n.isOffline
-        ? pal.err
-        : (n.isDegraded || pWarn ? pal.warn : (n.isHealthy ? pal.ok : (n.pinned ? pal.g1 : pal.sky)));
-
-    final String statusText;
-    if (n.probing) {
-      statusText = 'يفحص…';
-    } else if (n.isOffline) {
-      statusText = 'فاصل 100%';
-    } else if (n.lossPct != null && n.lossPct! > 0) {
-      statusText = 'فقد ${n.lossPct}%';
-    } else if (n.avgMs != null) {
-      statusText = '${n.avgMs!.toStringAsFixed(n.avgMs! < 10 ? 1 : 0)} ms';
-    } else {
-      statusText = n.source == _DiscoverySrc.arp ? 'ARP' : 'جاهز';
-    }
-
+    final cableWarning = portInfo?.isDowngraded100M == true;
+    final Color statusColor = n.isOffline ? pal.err : (n.isDegraded || cableWarning ? pal.warn : (n.isHealthy ? pal.ok : (n.pinned ? pal.g1 : pal.muted)));
+    final String status = n.probing ? 'جارٍ الفحص' : n.isOffline ? 'لا يستجيب' : (n.lossPct != null && n.lossPct! > 0) ? 'فقد ${n.lossPct}%' : n.avgMs != null ? '${n.avgMs!.toStringAsFixed(1)} ms' : n.source == _DiscoverySrc.arp ? 'اكتشاف ARP' : 'لم يُفحص';
     return RepaintBoundary(
       child: Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.only(bottom: 9),
         child: _FastCard(
-          radius: 22,
-          goldTint: n.pinned || n.role == _RadioRole.mimosa,
-          accentStripe: col,
-          padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+          radius: 17,
+          accentStripe: statusColor,
+          padding: const EdgeInsets.fromLTRB(13, 12, 13, 11),
           onTap: onOpenXRay,
           onLongPress: onPinEdit,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Row 1: Hardware Emblem + Name/Model + Live Latency Pill & Sparkline
               Row(
                 children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      gradient: n.pinned ? pal.gold : null,
-                      color: n.pinned ? null : col.withAlpha(0x22),
-                      borderRadius: BorderRadius.circular(13),
-                      border: n.pinned ? null : Border.all(color: col.withAlpha(0x55)),
-                    ),
-                    child: Icon(_roleIcon(n.role), color: n.pinned ? pal.gDark : col, size: 21),
-                  ),
+                  Container(width: 40, height: 40, decoration: BoxDecoration(color: statusColor.withAlpha(0x16), borderRadius: BorderRadius.circular(11)), child: Icon(_roleIcon(n.role), color: statusColor, size: 21)),
                   const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            if (n.pinned) ...[
-                              Icon(Icons.push_pin_rounded, color: pal.g1, size: 13),
-                              const SizedBox(width: 4),
-                            ],
-                            Flexible(
-                              child: Text(
-                                n.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        _Ltr(
-                          '${n.ip.isNotEmpty ? n.ip : n.mac}${n.board.isNotEmpty ? ' • ${n.board}' : ' • ${_roleLabelAr(n.role)}'}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: pal.muted, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                  ),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(n.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 3),
+                    Text('${n.vendor} • ${_roleLabelAr(n.role)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 11)),
+                  ])),
                   const SizedBox(width: 8),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
-                        decoration: BoxDecoration(color: col.withAlpha(0x28), borderRadius: BorderRadius.circular(99), border: Border.all(color: col.withAlpha(0x66))),
-                        child: _Ltr(statusText, style: TextStyle(color: col, fontSize: 11, fontWeight: FontWeight.w800)),
-                      ),
-                      if (n.latencyHistory.length >= 2 && !n.isOffline) ...[
-                        const SizedBox(height: 4),
-                        SizedBox(
-                          width: 52,
-                          height: 14,
-                          child: CustomPaint(painter: _MiniLatSparkPainter(n.latencyHistory, col)),
-                        ),
-                      ] else if (n.jitterMs != null && !n.isOffline) ...[
-                        const SizedBox(height: 3),
-                        _Ltr('Jit ${n.jitterMs!.toStringAsFixed(1)}ms', style: TextStyle(color: pal.muted, fontSize: 9.8)),
-                      ],
-                    ],
-                  ),
+                  Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5), decoration: BoxDecoration(color: statusColor.withAlpha(0x18), borderRadius: BorderRadius.circular(8)), child: Text(status, style: TextStyle(color: statusColor, fontSize: 10.5, fontWeight: FontWeight.w800))),
                 ],
               ),
-
-              const SizedBox(height: 8),
-
-              // Row 2: Technical Specs & Uplink Port Telemetry Chips
-              Wrap(
-                spacing: 6,
-                runSpacing: 5,
-                children: [
-                  _chip(_roleLabelAr(n.role), pal.g1, pal),
-                  if (n.iface.isNotEmpty)
-                    _chip(
-                      portInfo != null && portInfo!.speed.isNotEmpty ? '${n.iface} • ${portInfo!.speed}' : n.iface,
-                      pWarn ? pal.warn : pal.sky,
-                      pal,
-                      ltr: true,
-                    ),
-                  if (pWarn) _chip('⚠️ كابل 100M', pal.warn, pal),
-                  if (n.source == _DiscoverySrc.arp && !n.pinned) _chip('مخفي ARP', pal.warn, pal),
-                  if (n.lastHeavy && n.lossPct != null) _chip('مفحوص 1472B', pal.g1, pal),
-                  if (n.version.isNotEmpty) _chip('v${n.version}', pal.muted, pal, ltr: true),
-                  if (n.note.isNotEmpty) _chip(n.note, pal.sub, pal),
-                ],
-              ),
-
+              const SizedBox(height: 11),
+              Container(height: 1, color: pal.g1.withAlpha(0x18)),
               const SizedBox(height: 9),
-
-              // Row 3: Fast Engineer Action Dock
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _dockBtn('التفاصيل', Icons.insights_rounded, pal.g1, onOpenXRay),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    flex: 3,
-                    child: _dockBtn('فحص 1472B', Icons.bolt_rounded, pal.warn, n.ip.isEmpty ? null : onHeavyStress),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    flex: 3,
-                    child: _dockBtn('فتح الجهاز', Icons.open_in_browser_rounded, pal.ok, n.ip.isEmpty ? null : onOpenWeb),
-                  ),
-                ],
-              ),
+              Wrap(spacing: 14, runSpacing: 7, children: [
+                if (n.ip.isNotEmpty) _info('IP', n.ip, pal, ltr: true),
+                if (n.iface.isNotEmpty) _info('المنفذ', '${n.iface}${portInfo?.speed.isNotEmpty == true ? ' • ${portInfo!.speed}' : ''}', pal, ltr: true),
+                if (n.board.isNotEmpty) _info('الموديل', n.board, pal),
+                if (n.version.isNotEmpty) _info('الإصدار', n.version, pal, ltr: true),
+                if (n.source == _DiscoverySrc.arp && !n.pinned) _info('المصدر', 'اكتشاف ARP', pal),
+                if (n.pinned) _info('الحفظ', 'جهاز مثبت', pal),
+                if (cableWarning) _info('تنبيه', 'سرعة المنفذ 100M', pal, color: pal.warn),
+              ]),
+              const SizedBox(height: 11),
+              Row(children: [
+                Expanded(child: _NocBtn(label: 'عرض التفاصيل والفحص', icon: Icons.monitor_heart_outlined, primary: true, onTap: onOpenXRay)),
+                const SizedBox(width: 8),
+                _TopBtn(icon: Icons.open_in_browser_rounded, onTap: n.ip.isEmpty ? null : onOpenWeb),
+              ]),
             ],
           ),
         ),
@@ -2013,34 +1920,13 @@ class _DishNocCard extends StatelessWidget {
     );
   }
 
-  Widget _chip(String text, Color col, NovaPalette pal, {bool ltr = false}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7.5, vertical: 2.5),
-        decoration: BoxDecoration(color: pal.pill, borderRadius: BorderRadius.circular(8), border: Border.all(color: col.withAlpha(0x32))),
-        child: ltr
-            ? _Ltr(text, style: TextStyle(color: col, fontSize: 10, fontWeight: FontWeight.w700))
-            : Text(text, style: TextStyle(color: col, fontSize: 10, fontWeight: FontWeight.w700)),
-      );
-
-  Widget _dockBtn(String label, IconData icon, Color col, VoidCallback? onTap) => Opacity(
-        opacity: onTap == null ? 0.35 : 1.0,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(11),
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(vertical: 6.5, horizontal: 5),
-            decoration: BoxDecoration(color: col.withAlpha(0x1E), borderRadius: BorderRadius.circular(11), border: Border.all(color: col.withAlpha(0x45))),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, color: col, size: 13.5),
-                const SizedBox(width: 4),
-                Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: col, fontSize: 10.5, fontWeight: FontWeight.w800))),
-              ],
-            ),
-          ),
-        ),
-      );
+  Widget _info(String label, String value, NovaPalette pal, {bool ltr = false, Color? color}) {
+    final content = Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color ?? pal.text, fontSize: 11.5, fontWeight: FontWeight.w700));
+    return ConstrainedBox(constraints: const BoxConstraints(maxWidth: 220), child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Text('$label: ', style: TextStyle(color: pal.muted, fontSize: 10.5)),
+      if (ltr) Directionality(textDirection: TextDirection.ltr, child: content) else content,
+    ]));
+  }
 }
 
 /* ============================================================================
