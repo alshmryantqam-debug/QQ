@@ -7,7 +7,7 @@ import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/router_store.dart';
 import '../../core/theme/nova_theme.dart';
 import '../../core/theme/nova_theme_pro.dart';
-import '../dashboard/home_screen.dart';
+import '../dashboard/home_screen.dart' hide showNovaToast;
 
 /// ============================================================================
 /// NOVA — شاشة تسجيل الدخول والراوترات المحفوظة (الإصدار الاحترافي)
