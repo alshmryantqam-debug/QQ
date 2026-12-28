@@ -70,6 +70,43 @@ void _hapticHeavy() {
   } catch (_) {}
 }
 
+/// Shared premium feedback used by dashboard cards and every dashboard sheet.
+/// Keeping this at file scope makes it available to the independent sheet states too.
+void showNovaToast(BuildContext context, String message, {bool error = false}) {
+  if (!context.mounted) return;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  if (messenger == null) return;
+  final colors = Theme.of(context).colorScheme;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+        backgroundColor: error ? colors.error : const Color(0xFF20232D),
+        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        content: Row(
+          children: [
+            Icon(
+              error ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
+              color: error ? colors.onError : const Color(0xFFE7C77A),
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+}
+
 class _LiveHog {
   final String username;
   final double dlMbps;
