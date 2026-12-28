@@ -7,7 +7,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
 import '../../core/storage/router_store.dart';
-import '../../core/theme/nova_theme.dart';
 import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 import '../active/active_sessions_screen.dart';
@@ -1913,8 +1912,8 @@ class _TactileWrapState extends State<_TactileWrap> {
         widget.onTap?.call();
       },
       child: AnimatedScale(
-        scale: _down ? 0.962 : 1.0,
-        duration: const Duration(milliseconds: 110),
+        scale: _down ? 0.972 : 1.0,
+        duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),
@@ -1983,7 +1982,7 @@ class _HairlineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NovaProCard(
+    return NovaCard(
       radius: radius,
       padding: padding,
       goldTint: goldTint,
