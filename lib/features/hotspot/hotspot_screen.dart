@@ -1,716 +1,2365 @@
 import 'dart:async';
-import 'dart:math' show Random;
-
+import 'dart:math' as math;
+import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
-
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/theme/nova_theme.dart';
+import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 
-/// NOVA Hotspot Studio. Fast first paint, staged RouterOS reads and lazy tabs.
+/// ============================================================================
+/// NOVA PLATINUM FLAGSHIP — HOTSPOT COMMAND CENTER (lib/features/hotspot/hotspot_screen.dart)
+/// High-contrast Deep-Navy & Brushed-Platinum voucher cockpit matching Home & PPPoE:
+///  • Adapts seamlessly to all 4 Nova luxury themes via NovaThemeScope
+///  • Slim Specular-Rim Telemetry Stage (Mini Swiss Arc, Live DL, Peak User, 4 Tap Counters)
+///  • Compact Search + Metallic Status Pills + Profiles Rail with '+ باقة'
+///  • Real MikroTik RouterOS v7 Hotspot API (Users, Active Sessions, Profiles, Reset Counters)
+///  • Batch Voucher Generator (1–100 cards, User=Pass or User+Pass, Time/Data Quotas, Share/Print)
+///  • Real Multi-Select Bulk Mode (Copy Cards / Kick Active / Delete Selected)
+///  • Crisp Platinum Voucher Cards with 1.5s live Swiss Speed Ring (zero list rebuilds)
+/// ============================================================================
+
+void _hapticLight() {
+  try {
+    HapticFeedback.selectionClick();
+  } catch (_) {}
+}
+
+void _hapticMedium() {
+  try {
+    HapticFeedback.lightImpact();
+  } catch (_) {}
+}
+
+void _hapticHeavy() {
+  try {
+    HapticFeedback.mediumImpact();
+  } catch (_) {}
+}
+
+enum _CardState { active, unused, used, expired, disabled }
+
+class _HsSpeed {
+  final double dlBps;
+  final double ulBps;
+  final double bytesOut;
+  final double bytesIn;
+  final String uptime;
+
+  const _HsSpeed({
+    this.dlBps = 0,
+    this.ulBps = 0,
+    this.bytesOut = 0,
+    this.bytesIn = 0,
+    this.uptime = '',
+  });
+}
+
+class _HsVoucher {
+  final String id;
+  final String activeId;
+  final String name;
+  final String password;
+  final String profile;
+  final String server;
+  final String limitUptime;
+  final double limitBytesTotal;
+  final String uptime;
+  final double bytesIn;
+  final double bytesOut;
+  final String mac;
+  final String activeIp;
+  final String activeMac;
+  final String sessionTimeLeft;
+  final bool disabled;
+  final bool online;
+  final String comment;
+  final _CardState state;
+
+  const _HsVoucher({
+    required this.id,
+    required this.activeId,
+    required this.name,
+    required this.password,
+    required this.profile,
+    required this.server,
+    required this.limitUptime,
+    required this.limitBytesTotal,
+    required this.uptime,
+    required this.bytesIn,
+    required this.bytesOut,
+    required this.mac,
+    required this.activeIp,
+    required this.activeMac,
+    required this.sessionTimeLeft,
+    required this.disabled,
+    required this.online,
+    required this.comment,
+    required this.state,
+  });
+
+  double get totalBytes => bytesIn + bytesOut;
+}
+
+class _HsProfile {
+  final String id;
+  final String name;
+  final String rateLimit;
+  final String sharedUsers;
+  final String sessionTimeout;
+
+  const _HsProfile({
+    required this.id,
+    required this.name,
+    required this.rateLimit,
+    required this.sharedUsers,
+    required this.sessionTimeout,
+  });
+}
+
+int _parseRouterDurationSec(String raw) {
+  final s = raw.trim().toLowerCase();
+  if (s.isEmpty || s == '0s') return 0;
+  int sec = 0;
+  final w = int.tryParse(RegExp(r'(\d+)w').firstMatch(s)?.group(1) ?? '') ?? 0;
+  final d = int.tryParse(RegExp(r'(\d+)d').firstMatch(s)?.group(1) ?? '') ?? 0;
+  final h = int.tryParse(RegExp(r'(\d+)h').firstMatch(s)?.group(1) ?? '') ?? 0;
+  final m = int.tryParse(RegExp(r'(\d+)m').firstMatch(s)?.group(1) ?? '') ?? 0;
+  final sc = int.tryParse(RegExp(r'(\d+)s').firstMatch(s)?.group(1) ?? '') ?? 0;
+  sec = w * 604800 + d * 86400 + h * 3600 + m * 60 + sc;
+  if (sec == 0 && s.contains(':')) {
+    final parts = s.split(':');
+    if (parts.length == 3) {
+      sec = (int.tryParse(parts[0]) ?? 0) * 3600 +
+          (int.tryParse(parts[1]) ?? 0) * 60 +
+          (int.tryParse(parts[2]) ?? 0);
+    }
+  }
+  return sec;
+}
+
 class HotspotScreen extends StatefulWidget {
-  final bool autoLoad;
-  const HotspotScreen({super.key, this.autoLoad = true});
+  final bool enableLivePolling;
+
+  const HotspotScreen({
+    super.key,
+    this.enableLivePolling = true,
+  });
 
   @override
   State<HotspotScreen> createState() => _HotspotScreenState();
 }
 
-enum _Tab { vouchers, active, profiles, devices }
+class _HotspotScreenState extends State<HotspotScreen> {
+  final _searchCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  final ValueNotifier<Map<String, _HsSpeed>> _speedsVN = ValueNotifier({});
+  final ValueNotifier<double> _totalDlVN = ValueNotifier(0);
 
-class _Voucher {
-  const _Voucher(this.id, this.name, this.password, this.profile, this.comment,
-      this.disabled, this.uptime, this.limitUptime, this.rx, this.tx, this.limitBytes, this.ip);
-  final String id, name, password, profile, comment, uptime, limitUptime, ip;
-  final bool disabled;
-  final double rx, tx, limitBytes;
-  double get used => rx + tx;
-  bool get online => ip.isNotEmpty;
-  bool get expired => (limitBytes > 0 && used >= limitBytes) ||
-      (parseDurationSeconds(limitUptime) > 0 &&
-       parseDurationSeconds(uptime) >= parseDurationSeconds(limitUptime));
-  bool get fresh => !disabled && !online && !expired &&
-      parseDurationSeconds(uptime) == 0 && used < 1024;
-  String get status => disabled ? 'معطّل' : online ? 'متصل' : expired ? 'منتهي' : fresh ? 'جديد' : 'مستخدم';
-  Color get color => disabled ? NovaColors.disabled : online ? NovaColors.online :
-      expired ? NovaColors.offline : fresh ? NovaColors.fresh : NovaColors.sky;
-}
+  List<_HsVoucher> _items = [];
+  List<_HsProfile> _profiles = [];
+  Map<String, String> _profileRates = {};
 
-class _Session {
-  const _Session(this.id, this.user, this.ip, this.mac, this.uptime, this.rx, this.tx);
-  final String id, user, ip, mac, uptime;
-  final double rx, tx;
-}
+  String _search = '';
+  String _filter = 'all'; // all | active | unused | used | expired | disabled | top
+  String _profileFilter = '';
 
-class _Profile {
-  const _Profile(this.id, this.name, this.rate, this.shared, this.timeout, this.pool);
-  final String id, name, rate, shared, timeout, pool;
-}
+  bool _selectMode = false;
+  final Set<String> _selectedIds = {};
 
-class _Binding {
-  const _Binding(this.id, this.mac, this.ip, this.type, this.comment, this.disabled);
-  final String id, mac, ip, type, comment;
-  final bool disabled;
-}
+  bool _loading = false;
+  bool _actionBusy = false;
+  bool _paused = false;
+  bool _tickBusy = false;
+  String _error = '';
 
-class _Host {
-  const _Host(this.mac, this.ip, this.authorized, this.bypassed, this.bytes);
-  final String mac, ip;
-  final bool authorized, bypassed;
-  final double bytes;
-}
-
-class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserver {
-  _Tab _tab = _Tab.vouchers;
-  final _search = TextEditingController();
-  Timer? _debounce, _activeTimer;
-  int _generation = 0;
-  bool _loading = false, _loadingActive = false, _loadingProfiles = false, _loadingDevices = false;
-  bool _usersReady = false, _activeReady = false, _profilesReady = false, _devicesReady = false, _busy = false;
-  String _error = '', _query = '', _filter = 'الكل';
-  List<_Voucher> _users = const [];
-  List<_Session> _sessions = const [];
-  List<_Profile> _profiles = const [];
-  List<_Host> _hosts = const [];
-  List<_Binding> _bindings = const [];
-
-  static const _filters = ['الكل', 'جديد', 'متصل', 'مستخدم', 'منتهي', 'معطّل'];
+  Map<String, (double inB, double outB)> _prevActiveBytes = {};
+  DateTime? _prevSnapAt;
+  Timer? _liveTimer;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    if (widget.autoLoad) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _refresh();
-      });
+    if (widget.enableLivePolling) {
+      _refresh();
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _debounce?.cancel();
-    _activeTimer?.cancel();
-    _search.dispose();
+    _stopLive();
+    _searchCtrl.dispose();
+    _scrollCtrl.dispose();
+    _speedsVN.dispose();
+    _totalDlVN.dispose();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _activeTimer?.cancel();
-      _activeTimer = null;
-    } else {
-      _syncTimer();
-    }
+  void _startLive() {
+    _stopLive();
+    if (!widget.enableLivePolling || _paused || !mounted) return;
+    _liveTimer = Timer(const Duration(milliseconds: 1500), _liveTick);
   }
 
-  Future<void> _refresh() async {
+  void _stopLive() {
+    _liveTimer?.cancel();
+    _liveTimer = null;
+  }
+
+  Future<void> _refresh({bool silent = false}) async {
     if (_loading) return;
-    final token = ++_generation;
-    setState(() { _loading = true; _error = ''; });
+    _stopLive();
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _error = '';
+      });
+    }
+
+    final api = MikroTikClient.instance;
     try {
-      final r = await MikroTikClient.instance.command(
+      var usrRes = await api.command(
         '/ip/hotspot/user/print',
-        {'.proplist': '.id,name,password,profile,comment,uptime,limit-uptime,bytes-in,bytes-out,limit-bytes-total,disabled,default,dynamic'},
-        const Duration(seconds: 12),
+        {
+          '.proplist':
+              '.id,name,password,profile,server,limit-uptime,limit-bytes-total,uptime,bytes-in,bytes-out,mac-address,disabled,comment,dynamic,default',
+        },
+        const Duration(seconds: 25),
       );
-      if (!mounted || token != _generation) return;
-      if (!r.ok) {
-        setState(() { _error = r.error; _loading = false; _usersReady = false; });
+      if (!usrRes.ok) {
+        usrRes = await api.command('/ip/hotspot/user/print', null, const Duration(seconds: 25));
+      }
+      if (!usrRes.ok) {
+        if (mounted) {
+          setState(() {
+            _error = usrRes.error;
+            _loading = false;
+          });
+        }
         return;
       }
-      final users = <_Voucher>[];
-      for (final row in r.rows) {
-        if (isRouterTrue(row['default']) || isRouterTrue(row['dynamic'])) continue;
+
+      var actRes = await api.command(
+        '/ip/hotspot/active/print',
+        {'.proplist': '.id,user,address,mac-address,uptime,session-time-left,bytes-in,bytes-out,server'},
+        const Duration(seconds: 18),
+      );
+      if (!actRes.ok) {
+        actRes = await api.command('/ip/hotspot/active/print', null, const Duration(seconds: 18));
+      }
+
+      final profRes = await api.command(
+        '/ip/hotspot/user/profile/print',
+        {'.proplist': '.id,name,rate-limit,shared-users,session-timeout'},
+        const Duration(seconds: 15),
+      );
+
+      final activeMap = <String, Map<String, String>>{};
+      final initSnap = <String, (double, double)>{};
+      if (actRes.ok) {
+        for (final a in actRes.rows) {
+          final u = (a['user'] ?? '').trim();
+          if (u.isEmpty) continue;
+          activeMap[u] = a;
+          initSnap[u] = (parseNum(a['bytes-in']), parseNum(a['bytes-out']));
+        }
+      }
+
+      final vouchers = <_HsVoucher>[];
+      for (final row in usrRes.rows) {
+        if (isRouterTrue(row['dynamic']) || isRouterTrue(row['default'])) continue;
         final name = (row['name'] ?? '').trim();
         if (name.isEmpty) continue;
-        users.add(_Voucher(
-          row['.id'] ?? '', name, row['password'] ?? '', row['profile'] ?? 'default',
-          row['comment'] ?? '', isRouterTrue(row['disabled']), row['uptime'] ?? '',
-          row['limit-uptime'] ?? '', parseNum(row['bytes-in']), parseNum(row['bytes-out']),
-          parseNum(row['limit-bytes-total']), '',
+
+        final act = activeMap[name];
+        final online = act != null;
+        final disabled = isRouterTrue(row['disabled']);
+        final limUp = (row['limit-uptime'] ?? '').trim();
+        final limBytes = parseNum(row['limit-bytes-total']);
+        final upStr = (online ? (act['uptime'] ?? row['uptime']) : row['uptime'])?.trim() ?? '';
+        final bIn = parseNum(row['bytes-in']) + (online ? parseNum(act['bytes-in']) : 0);
+        final bOut = parseNum(row['bytes-out']) + (online ? parseNum(act['bytes-out']) : 0);
+
+        final upSec = _parseRouterDurationSec(row['uptime'] ?? '');
+        final limSec = _parseRouterDurationSec(limUp);
+        final isTimeExhausted = limSec > 0 && upSec >= limSec;
+        final isDataExhausted = limBytes > 0 && (parseNum(row['bytes-in']) + parseNum(row['bytes-out'])) >= limBytes;
+
+        final _CardState st;
+        if (disabled) {
+          st = _CardState.disabled;
+        } else if (online) {
+          st = _CardState.active;
+        } else if (isTimeExhausted || isDataExhausted) {
+          st = _CardState.expired;
+        } else if (upSec == 0 && bIn == 0 && bOut == 0) {
+          st = _CardState.unused;
+        } else {
+          st = _CardState.used;
+        }
+
+        vouchers.add(_HsVoucher(
+          id: row['.id'] ?? '',
+          activeId: act?['.id'] ?? '',
+          name: name,
+          password: (row['password'] ?? '').trim(),
+          profile: (row['profile'] ?? 'default').trim(),
+          server: (act?['server'] ?? row['server'] ?? 'all').trim(),
+          limitUptime: limUp,
+          limitBytesTotal: limBytes,
+          uptime: upStr,
+          bytesIn: bIn,
+          bytesOut: bOut,
+          mac: (row['mac-address'] ?? '').trim().toUpperCase(),
+          activeIp: (act?['address'] ?? '').trim(),
+          activeMac: (act?['mac-address'] ?? '').trim().toUpperCase(),
+          sessionTimeLeft: (act?['session-time-left'] ?? '').trim(),
+          disabled: disabled,
+          online: online,
+          comment: (row['comment'] ?? '').trim(),
+          state: st,
         ));
       }
-      users.sort((a, b) => a.name.compareTo(b.name));
-      setState(() { _users = users; _usersReady = true; _loading = false; });
-      // Do not wait for secondary tables before showing the usable voucher list.
-      unawaited(_loadSecondary(token));
-    } catch (e) {
-      if (!mounted || token != _generation) return;
-      setState(() { _error = e.toString(); _loading = false; });
-    }
-  }
 
-  Future<void> _loadSecondary(int token) async {
-    try {
-      final r = await MikroTikClient.instance.command(
-        '/ip/hotspot/active/print',
-        {'.proplist': '.id,user,address,mac-address,uptime,bytes-in,bytes-out'},
-        const Duration(seconds: 8),
-      );
-      if (!mounted || token != _generation) return;
-      if (r.ok) {
-        final sessions = r.rows.map((x) => _Session(
-          x['.id'] ?? '', x['user'] ?? '', x['address'] ?? '',
-          (x['mac-address'] ?? '').toUpperCase(), x['uptime'] ?? '',
-          parseNum(x['bytes-in']), parseNum(x['bytes-out']),
-        )).toList(growable: false);
-        final ipMap = <String, String>{for (final s in sessions) s.user: s.ip};
-        setState(() {
-          _sessions = sessions;
-          _activeReady = true;
-          _users = _users.map((u) => _Voucher(
-            u.id, u.name, u.password, u.profile, u.comment, u.disabled,
-            u.uptime, u.limitUptime, u.rx, u.tx, u.limitBytes, ipMap[u.name] ?? '',
-          )).toList(growable: false);
-        });
+      final profList = <_HsProfile>[];
+      final rateMap = <String, String>{};
+      if (profRes.ok) {
+        for (final p in profRes.rows) {
+          final pName = (p['name'] ?? '').trim();
+          if (pName.isEmpty) continue;
+          final rl = (p['rate-limit'] ?? '').trim();
+          profList.add(_HsProfile(
+            id: p['.id'] ?? '',
+            name: pName,
+            rateLimit: rl,
+            sharedUsers: (p['shared-users'] ?? '1').trim(),
+            sessionTimeout: (p['session-timeout'] ?? '').trim(),
+          ));
+          rateMap[pName] = rl;
+        }
       }
-      await _loadProfiles(token);
-    } catch (_) {
-      // Secondary tables never block the already rendered voucher list.
-    }
-    if (_tab == _Tab.devices) unawaited(_loadDevices(token));
-  }
 
-  Future<void> _loadProfiles([int? token]) async {
-    if (_loadingProfiles) return;
-    final expected = token ?? _generation;
-    setState(() => _loadingProfiles = true);
-    try {
-      final r = await MikroTikClient.instance.command(
-        '/ip/hotspot/user/profile/print',
-        {'.proplist': '.id,name,rate-limit,shared-users,session-timeout,address-pool'},
-        const Duration(seconds: 8),
-      );
-      if (!mounted || expected != _generation) return;
-      if (r.ok) {
-        setState(() {
-          _profiles = r.rows.where((x) => (x['name'] ?? '').isNotEmpty).map((x) => _Profile(
-            x['.id'] ?? '', x['name'] ?? '', x['rate-limit'] ?? '',
-            x['shared-users'] ?? '1', x['session-timeout'] ?? '', x['address-pool'] ?? 'none',
-          )).toList(growable: false);
-          _profilesReady = true;
-        });
-      }
-    } catch (_) {
-      // User can retry from the profiles tab.
-    } finally {
-      if (mounted && expected == _generation) setState(() => _loadingProfiles = false);
-    }
-  }
+      _prevActiveBytes = initSnap;
+      _prevSnapAt = DateTime.now();
 
-  Future<void> _loadDevices([int? token]) async {
-    if (_loadingDevices) return;
-    final expected = token ?? _generation;
-    setState(() => _loadingDevices = true);
-    try {
-      final hosts = await MikroTikClient.instance.command(
-        '/ip/hotspot/host/print',
-        {'.proplist': 'mac-address,address,bytes-in,bytes-out,authorized,bypassed'},
-        const Duration(seconds: 8),
-      );
-      if (!mounted || expected != _generation) return;
-      final bindings = await MikroTikClient.instance.command(
-        '/ip/hotspot/ip-binding/print',
-        {'.proplist': '.id,mac-address,address,type,comment,disabled'},
-        const Duration(seconds: 8),
-      );
-      if (!mounted || expected != _generation) return;
-      setState(() {
-        if (hosts.ok) _hosts = hosts.rows.map((x) => _Host(
-          (x['mac-address'] ?? '').toUpperCase(), x['address'] ?? '',
-          isRouterTrue(x['authorized']), isRouterTrue(x['bypassed']),
-          parseNum(x['bytes-in']) + parseNum(x['bytes-out']),
-        )).toList(growable: false);
-        if (bindings.ok) _bindings = bindings.rows.map((x) => _Binding(
-          x['.id'] ?? '', (x['mac-address'] ?? '').toUpperCase(),
-          x['address'] ?? '', (x['type'] ?? 'regular').toLowerCase(),
-          x['comment'] ?? '', isRouterTrue(x['disabled']),
-        )).toList(growable: false);
-        _devicesReady = hosts.ok || bindings.ok;
-        _loadingDevices = false;
-      });
-    } catch (_) {
-      if (mounted && expected == _generation) setState(() => _loadingDevices = false);
-    }
-  }
-
-  void _switchTab(_Tab next) {
-    if (_tab == next) return;
-    setState(() => _tab = next);
-    _syncTimer();
-    if (next == _Tab.active && !_activeReady) unawaited(_pollActive());
-    if (next == _Tab.profiles && !_profilesReady) unawaited(_loadProfiles());
-    if (next == _Tab.devices && !_devicesReady) unawaited(_loadDevices());
-  }
-
-  void _syncTimer() {
-    _activeTimer?.cancel();
-    _activeTimer = null;
-    if (_tab == _Tab.active && mounted) {
-      _activeTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted && !_loadingActive) unawaited(_pollActive());
-      });
-    }
-  }
-
-  Future<void> _pollActive() async {
-    if (_loadingActive) return;
-    setState(() => _loadingActive = true);
-    try {
-      final r = await MikroTikClient.instance.command(
-        '/ip/hotspot/active/print',
-        {'.proplist': '.id,user,address,mac-address,uptime,bytes-in,bytes-out'},
-        const Duration(seconds: 7),
-      );
       if (!mounted) return;
-      if (r.ok) setState(() {
-        _sessions = r.rows.map((x) => _Session(
-          x['.id'] ?? '', x['user'] ?? '', x['address'] ?? '',
-          (x['mac-address'] ?? '').toUpperCase(), x['uptime'] ?? '',
-          parseNum(x['bytes-in']), parseNum(x['bytes-out']),
-        )).toList(growable: false);
-        _activeReady = true;
+      setState(() {
+        _items = vouchers;
+        _profiles = profList;
+        _profileRates = rateMap;
+        _loading = false;
       });
-    } catch (_) {
-      // Keep last good snapshot during short disconnects.
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _loading = false;
+        });
+      }
     } finally {
-      if (mounted) setState(() => _loadingActive = false);
+      _startLive();
     }
   }
 
-  void _searchChanged(String value) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 220), () {
-      if (mounted) setState(() => _query = value.trim().toLowerCase());
+  /// 1.5s Rolling Active Traffic Polling (Updates ValueNotifier ONLY — zero list rebuilds)
+  Future<void> _liveTick() async {
+    if (!mounted || _paused || _tickBusy || _loading || _actionBusy) return;
+    _tickBusy = true;
+    try {
+      final res = await MikroTikClient.instance.command(
+        '/ip/hotspot/active/print',
+        {'.proplist': '.id,user,bytes-in,bytes-out,uptime'},
+        const Duration(seconds: 6),
+      );
+      if (!mounted || _paused) return;
+      if (res.ok) {
+        final now = DateTime.now();
+        final dt = _prevSnapAt != null
+            ? (now.difference(_prevSnapAt!).inMilliseconds / 1000.0).clamp(0.5, 10.0)
+            : 1.5;
+
+        final nextSnap = <String, (double, double)>{};
+        final nextSpeeds = <String, _HsSpeed>{};
+        double sumDl = 0;
+
+        for (final r in res.rows) {
+          final u = (r['user'] ?? '').trim();
+          if (u.isEmpty) continue;
+          final bIn = parseNum(r['bytes-in']);
+          final bOut = parseNum(r['bytes-out']);
+          nextSnap[u] = (bIn, bOut);
+
+          final prev = _prevActiveBytes[u];
+          double dlBps = 0;
+          double ulBps = 0;
+          if (prev != null) {
+            // For MikroTik Hotspot active: bytes-out is router -> client (Download), bytes-in is client -> router (Upload)
+            final dOut = bOut >= prev.$2 ? (bOut - prev.$2) : 0.0;
+            final dIn = bIn >= prev.$1 ? (bIn - prev.$1) : 0.0;
+            dlBps = (dOut * 8.0) / dt;
+            ulBps = (dIn * 8.0) / dt;
+          }
+          sumDl += dlBps;
+          nextSpeeds[u] = _HsSpeed(
+            dlBps: dlBps,
+            ulBps: ulBps,
+            bytesOut: bOut,
+            bytesIn: bIn,
+            uptime: (r['uptime'] ?? '').trim(),
+          );
+        }
+
+        _prevActiveBytes = nextSnap;
+        _prevSnapAt = now;
+        _speedsVN.value = nextSpeeds;
+        _totalDlVN.value = sumDl;
+      }
+    } catch (_) {
+      // resilient live loop
+    } finally {
+      _tickBusy = false;
+      if (mounted && !_paused) {
+        _liveTimer = Timer(const Duration(milliseconds: 1500), _liveTick);
+      }
+    }
+  }
+
+  List<_HsVoucher> _filteredItems() {
+    final q = _search.trim().toLowerCase();
+    final spMap = _speedsVN.value;
+
+    final list = _items.where((x) {
+      if (_profileFilter.isNotEmpty && x.profile != _profileFilter) return false;
+      switch (_filter) {
+        case 'active':
+          if (x.state != _CardState.active) return false;
+          break;
+        case 'unused':
+          if (x.state != _CardState.unused) return false;
+          break;
+        case 'used':
+          if (x.state != _CardState.used) return false;
+          break;
+        case 'expired':
+          if (x.state != _CardState.expired) return false;
+          break;
+        case 'disabled':
+          if (x.state != _CardState.disabled) return false;
+          break;
+        default:
+          break;
+      }
+      if (q.isNotEmpty) {
+        final hay = '${x.name} ${x.password} ${x.profile} ${x.activeIp} ${x.mac} ${x.activeMac} ${x.comment}'.toLowerCase();
+        if (!hay.contains(q)) return false;
+      }
+      return true;
+    }).toList();
+
+    if (_filter == 'top') {
+      list.sort((a, b) => (spMap[b.name]?.dlBps ?? 0).compareTo(spMap[a.name]?.dlBps ?? 0));
+    } else {
+      list.sort((a, b) {
+        if (a.online != b.online) return a.online ? -1 : 1;
+        if (a.online && b.online) {
+          final ds = (spMap[b.name]?.dlBps ?? 0).compareTo(spMap[a.name]?.dlBps ?? 0);
+          if (ds != 0) return ds;
+        }
+        return a.state.index.compareTo(b.state.index);
+      });
+    }
+    return list;
+  }
+
+  Future<T?> _withPausedSheet<T>(Future<T?> Function() builder) async {
+    _paused = true;
+    _stopLive();
+    try {
+      return await builder();
+    } finally {
+      if (mounted) {
+        _paused = false;
+        _startLive();
+      }
+    }
+  }
+
+  Future<bool> _runOp(Future<void> Function() op) async {
+    if (_actionBusy) return false;
+    setState(() => _actionBusy = true);
+    _paused = true;
+    _stopLive();
+    try {
+      await op();
+      return true;
+    } catch (e) {
+      if (mounted) showNovaToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
+      return false;
+    } finally {
+      if (mounted) {
+        setState(() => _actionBusy = false);
+        _paused = false;
+        _startLive();
+      }
+    }
+  }
+
+  /* ==================== MULTI-SELECT BULK OPERATIONS ==================== */
+
+  void _toggleSelectMode([String? initialId]) {
+    _hapticMedium();
+    setState(() {
+      if (_selectMode && initialId == null) {
+        _selectMode = false;
+        _selectedIds.clear();
+      } else {
+        _selectMode = true;
+        if (initialId != null) {
+          if (_selectedIds.contains(initialId)) {
+            _selectedIds.remove(initialId);
+          } else {
+            _selectedIds.add(initialId);
+          }
+        }
+      }
     });
   }
 
-  List<_Voucher> get _visibleUsers => _users.where((u) {
-    final text = (u.name + ' ' + u.password + ' ' + u.profile + ' ' + u.comment + ' ' + u.ip).toLowerCase();
-    if (_query.isNotEmpty && !text.contains(_query)) return false;
-    switch (_filter) {
-      case 'جديد': return u.fresh;
-      case 'متصل': return u.online;
-      case 'مستخدم': return !u.disabled && !u.online && !u.expired && !u.fresh;
-      case 'منتهي': return u.expired;
-      case 'معطّل': return u.disabled;
-      default: return true;
-    }
-  }).toList(growable: false);
-
-  int _count(String kind) => _users.where((u) {
-    if (kind == 'online') return u.online;
-    if (kind == 'fresh') return u.fresh;
-    if (kind == 'expired') return u.expired;
-    return true;
-  }).length;
-
-  Future<void> _command(String path, Map<String, String> params, String success) async {
-    if (_busy) return;
-    setState(() => _busy = true);
-    try {
-      final r = await MikroTikClient.instance.command(path, params, const Duration(seconds: 10));
-      if (!mounted) return;
-      showNovaToast(context, r.ok ? success : r.error, error: !r.ok);
-      if (r.ok) {
-        await _refresh();
-        if (_tab == _Tab.devices) await _loadDevices();
+  void _toggleIdSelected(String id) {
+    _hapticLight();
+    setState(() {
+      if (_selectedIds.contains(id)) {
+        _selectedIds.remove(id);
+        if (_selectedIds.isEmpty) _selectMode = false;
+      } else {
+        _selectedIds.add(id);
       }
-    } catch (e) {
-      if (mounted) showNovaToast(context, 'تعذر تنفيذ العملية: ' + e.toString(), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    });
+  }
+
+  Future<void> _bulkCopySelected() async {
+    final targets = _items.where((x) => _selectedIds.contains(x.id)).toList();
+    if (targets.isEmpty) return;
+    final lines = targets.map((c) {
+      final passPart = (c.password.isNotEmpty && c.password != c.name) ? ' / ${c.password}' : '';
+      return '${c.name}$passPart (${c.profile})';
+    }).join('\n');
+    await copyToClipboard(lines);
+    if (mounted) {
+      _hapticMedium();
+      showNovaToast(context, 'تم نسخ ${targets.length} كرت للحافظة ✓');
     }
   }
 
-  Future<bool> _confirm(String title, String body) async {
-    return await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: NovaColors.surface,
-        title: Text(title, style: const TextStyle(color: NovaColors.text, fontWeight: FontWeight.w800)),
-        content: Text(body, style: const TextStyle(color: NovaColors.textSub, height: 1.5)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: NovaColors.offline, foregroundColor: Colors.white),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('تأكيد'),
+  Future<void> _bulkKickSelected() async {
+    final targets = _items.where((x) => _selectedIds.contains(x.id) && x.online && x.activeId.isNotEmpty).toList();
+    if (targets.isEmpty) {
+      showNovaToast(context, 'لا توجد جلسات متصلة ضمن المحددين', error: true);
+      return;
+    }
+    int done = 0;
+    final ok = await _runOp(() async {
+      for (final v in targets) {
+        final r = await MikroTikClient.instance.command('/ip/hotspot/active/remove', {'.id': v.activeId});
+        if (r.ok) done++;
+      }
+    });
+    if (ok && mounted) {
+      _hapticHeavy();
+      setState(() {
+        _selectMode = false;
+        _selectedIds.clear();
+      });
+      showNovaToast(context, 'تم قطع $done جلسة هوتسبوت ✓');
+      await _refresh(silent: true);
+    }
+  }
+
+  Future<void> _bulkDeleteSelected() async {
+    final targets = _items.where((x) => _selectedIds.contains(x.id) && x.id.isNotEmpty).toList();
+    if (targets.isEmpty) return;
+    final pal = NovaThemeScope.of(context);
+    _withPausedSheet(() {
+      return showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: pal.cardTop,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: pal.err.withAlpha(0x99), width: 1.2),
+          ),
+          title: Text('حذف ${targets.length} كرت نهائياً', style: TextStyle(color: pal.err, fontWeight: FontWeight.w800)),
+          content: Text(
+            'سيتم طرد أي جلسة نشطة وحذف الكروت المحددة من الراوتر نهائياً.',
+            style: TextStyle(color: pal.sub, fontSize: 13.5, height: 1.45),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء', style: TextStyle(color: pal.muted))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: pal.err, foregroundColor: Colors.white),
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                int done = 0;
+                final ok = await _runOp(() async {
+                  final api = MikroTikClient.instance;
+                  for (final v in targets) {
+                    if (v.activeId.isNotEmpty) {
+                      await api.command('/ip/hotspot/active/remove', {'.id': v.activeId});
+                    }
+                    final r = await api.command('/ip/hotspot/user/remove', {'.id': v.id});
+                    if (r.ok) done++;
+                  }
+                });
+                if (ok && mounted) {
+                  _hapticHeavy();
+                  setState(() {
+                    _selectMode = false;
+                    _selectedIds.clear();
+                  });
+                  showNovaToast(context, 'تم حذف $done كرت نهائياً ✓');
+                  await _refresh(silent: true);
+                }
+              },
+              child: const Text('حذف الكل', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  /* ==================== VOUCHER CONTROL SHEET ==================== */
+
+  void _openVoucherSheet(_HsVoucher v) {
+    _hapticLight();
+    _withPausedSheet(() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => _buildVoucherControlSheet(ctx, v),
+      );
+    });
+  }
+
+  Widget _buildVoucherControlSheet(BuildContext ctx, _HsVoucher v) {
+    final pal = NovaThemeScope.of(ctx);
+    final accentPrimary = _accentPrimary(pal);
+    final accentDeep = _accentDeep(pal);
+    final stColor = _stateColor(v.state, pal);
+    final stLabel = _stateLabel(v.state);
+    final sp = _speedsVN.value[v.name] ?? const _HsSpeed();
+    final macToBind = v.activeMac.isNotEmpty ? v.activeMac : v.mac;
+
+    return _PlatinumSheetShell(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header Row
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: stColor.withAlpha(0x88), width: 1),
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.35, -0.85),
+                    radius: 1.25,
+                    colors: [stColor.withAlpha(0x45), pal.bg.withAlpha(0xEE)],
+                  ),
+                ),
+                child: Icon(Icons.confirmation_number_outlined, color: stColor, size: 22),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _NumText(
+                      v.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: pal.text, fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      children: [
+                        _MicroPill(text: v.profile, color: accentPrimary, ltr: true),
+                        if (v.password.isNotEmpty && v.password != v.name)
+                          _MicroPill(text: 'Pass: ${v.password}', color: pal.g1, ltr: true),
+                        if (v.activeIp.isNotEmpty) _MicroPill(text: v.activeIp, color: pal.sub, ltr: true),
+                        if (v.comment.isNotEmpty) _MicroPill(text: v.comment, color: pal.muted),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                decoration: BoxDecoration(
+                  color: stColor.withAlpha(0x22),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: stColor.withAlpha(0x66)),
+                ),
+                child: Text(stLabel, style: TextStyle(color: stColor, fontSize: 10.8, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 11),
+
+          // Telemetry Strip (DL / Usage / Time)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            decoration: BoxDecoration(
+              color: Colors.white.withAlpha(0x08),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: Colors.white.withAlpha(0x14)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _SheetStatMini(
+                    label: v.online ? 'السحب الآن' : 'الاستهلاك',
+                    value: v.online ? fmtMbps(sp.dlBps) : fmtBytes(v.totalBytes),
+                    color: accentPrimary,
+                  ),
+                ),
+                Container(width: 1, height: 24, color: Colors.white.withAlpha(0x14)),
+                Expanded(
+                  child: _SheetStatMini(
+                    label: v.limitBytesTotal > 0 ? 'السقف' : 'الإجمالي',
+                    value: v.limitBytesTotal > 0 ? fmtBytes(v.limitBytesTotal) : fmtBytes(v.totalBytes),
+                    color: pal.g1,
+                  ),
+                ),
+                Container(width: 1, height: 24, color: Colors.white.withAlpha(0x14)),
+                Expanded(
+                  child: _SheetStatMini(
+                    label: v.sessionTimeLeft.isNotEmpty ? 'المتبقي' : 'الوقت',
+                    value: v.sessionTimeLeft.isNotEmpty
+                        ? v.sessionTimeLeft
+                        : (v.uptime.isNotEmpty ? fmtUptimeAr(v.uptime) : (v.limitUptime.isNotEmpty ? v.limitUptime : 'مفتوح')),
+                    color: pal.ok,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Primary CTA: Copy & WhatsApp VIP Card Share
+          Row(
+            children: [
+              Expanded(
+                child: _PlatBtn(
+                  label: 'نسخ الكود',
+                  icon: Icons.copy_rounded,
+                  height: 45,
+                  primary: true,
+                  onTap: () async {
+                    final txt = (v.password.isNotEmpty && v.password != v.name)
+                        ? '${v.name}\n${v.password}'
+                        : v.name;
+                    await copyToClipboard(txt);
+                    if (ctx.mounted) Navigator.of(ctx).pop();
+                    if (mounted) showNovaToast(context, 'تم نسخ كود الكرت ✓');
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _PlatBtn(
+                  label: 'إرسال واتساب VIP',
+                  icon: Icons.chat_rounded,
+                  height: 45,
+                  gradient: const LinearGradient(colors: [Color(0xFF16A36E), Color(0xFF0E6F4E)]),
+                  textColor: Colors.white,
+                  onTap: () async {
+                    Navigator.of(ctx).pop();
+                    await _shareVoucherWhatsApp(v);
+                  },
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 13),
+          Text('التحكم السريع', style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 7,
+            crossAxisSpacing: 7,
+            mainAxisExtent: 58,
+            children: [
+              _SheetTile(
+                icon: Icons.power_settings_new_rounded,
+                title: 'قطع الجلسة',
+                subtitle: v.online ? 'طرد المتصل الآن' : 'غير متصل',
+                color: pal.err,
+                deep: pal.err,
+                onTap: !v.online
+                    ? null
+                    : () async {
+                        Navigator.of(ctx).pop();
+                        final ok = await _runOp(() async {
+                          final r = await MikroTikClient.instance.command('/ip/hotspot/active/remove', {'.id': v.activeId});
+                          if (!r.ok) throw Exception(r.error);
+                        });
+                        if (ok && mounted) {
+                          _hapticMedium();
+                          showNovaToast(context, 'تم قطع جلسة ${v.name} ✓');
+                          await _refresh(silent: true);
+                        }
+                      },
+              ),
+              _SheetTile(
+                icon: v.disabled ? Icons.check_circle_outline_rounded : Icons.block_rounded,
+                title: v.disabled ? 'تفعيل الكرت' : 'تعطيل الكرت',
+                subtitle: v.disabled ? 'إعادة السماح بالدخول' : 'إيقاف مؤقت',
+                color: v.disabled ? pal.ok : pal.warn,
+                deep: accentDeep,
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final ok = await _runOp(() async {
+                    final api = MikroTikClient.instance;
+                    final r = await api.command('/ip/hotspot/user/set', {'.id': v.id, 'disabled': v.disabled ? 'no' : 'yes'});
+                    if (!r.ok) throw Exception(r.error);
+                    if (!v.disabled && v.activeId.isNotEmpty) {
+                      await api.command('/ip/hotspot/active/remove', {'.id': v.activeId});
+                    }
+                  });
+                  if (ok && mounted) {
+                    _hapticMedium();
+                    showNovaToast(context, v.disabled ? 'تم تفعيل الكرت ✓' : 'تم تعطيل الكرت ✓');
+                    await _refresh(silent: true);
+                  }
+                },
+              ),
+              _SheetTile(
+                icon: Icons.restart_alt_rounded,
+                title: 'تصفير العداد',
+                subtitle: 'إعادة الوقت والرصيد',
+                color: accentPrimary,
+                deep: accentDeep,
+                onTap: () async {
+                  Navigator.of(ctx).pop();
+                  final ok = await _runOp(() async {
+                    final r = await MikroTikClient.instance.command('/ip/hotspot/user/reset-counters', {'numbers': v.id});
+                    if (!r.ok) {
+                      final r2 = await MikroTikClient.instance.command('/ip/hotspot/user/reset-counters', {'.id': v.id});
+                      if (!r2.ok) throw Exception(r2.error);
+                    }
+                  });
+                  if (ok && mounted) {
+                    _hapticMedium();
+                    showNovaToast(context, 'تم تصفير عداد الكرت ${v.name} ✓');
+                    await _refresh(silent: true);
+                  }
+                },
+              ),
+              _SheetTile(
+                icon: Icons.layers_outlined,
+                title: 'تغيير الباقة',
+                subtitle: v.profile,
+                color: pal.g1,
+                deep: accentDeep,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openChangeProfileSheet(v);
+                },
+              ),
+              _SheetTile(
+                icon: v.mac.isNotEmpty ? Icons.lock_open_rounded : Icons.lock_rounded,
+                title: v.mac.isNotEmpty ? 'فك قفل الماك' : 'قفل على الماك',
+                subtitle: macToBind.isNotEmpty ? macToBind : 'لا يوجد MAC',
+                color: pal.sky,
+                deep: accentDeep,
+                onTap: macToBind.isEmpty
+                    ? null
+                    : () async {
+                        Navigator.of(ctx).pop();
+                        final locking = v.mac.isEmpty;
+                        final ok = await _runOp(() async {
+                          final r = await MikroTikClient.instance.command('/ip/hotspot/user/set', {
+                            '.id': v.id,
+                            'mac-address': locking ? macToBind : '00:00:00:00:00:00',
+                          });
+                          if (!r.ok) throw Exception(r.error);
+                        });
+                        if (ok && mounted) {
+                          _hapticMedium();
+                          showNovaToast(context, locking ? 'تم ربط الكرت بالماك $macToBind ✓' : 'تم فك قفل الماك ✓');
+                          await _refresh(silent: true);
+                        }
+                      },
+              ),
+              _SheetTile(
+                icon: Icons.delete_outline_rounded,
+                title: 'حذف الكرت',
+                subtitle: 'إزالة نهائية',
+                color: pal.err,
+                deep: pal.err,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _confirmDeleteSingle(v);
+                },
+              ),
+            ],
           ),
         ],
       ),
-    ) ?? false;
-  }
-
-  Future<void> _voucherActions(_Voucher u) async {
-    await showModalBottomSheet<void>(
-      context: context, backgroundColor: Colors.transparent, isScrollControlled: true,
-      builder: (ctx) => _Sheet(title: u.name, subtitle: 'الباقة: ' + u.profile + ' • الحالة: ' + u.status, children: [
-        _Action(icon: Icons.copy_rounded, title: 'نسخ بيانات الدخول', onTap: () async {
-          final value = u.password.isEmpty || u.password == u.name ? u.name : u.name + '\n' + u.password;
-          await Clipboard.setData(ClipboardData(text: value));
-          if (ctx.mounted) Navigator.pop(ctx);
-          if (mounted) showNovaToast(context, 'تم نسخ بيانات الكرت');
-        }),
-        _Action(icon: Icons.restart_alt_rounded, title: 'تصفير العدادات', onTap: () {
-          Navigator.pop(ctx);
-          _command('/ip/hotspot/user/reset-counters', {'.id': u.id}, 'تم تصفير العدادات');
-        }),
-        _Action(icon: u.disabled ? Icons.play_arrow_rounded : Icons.pause_rounded, title: u.disabled ? 'تفعيل الكرت' : 'تعطيل الكرت', onTap: () {
-          Navigator.pop(ctx);
-          _command('/ip/hotspot/user/set', {'.id': u.id, 'disabled': u.disabled ? 'no' : 'yes'}, 'تم تحديث حالة الكرت');
-        }),
-        _Action(icon: Icons.phonelink_erase_rounded, title: 'فك ارتباط MAC', onTap: () {
-          Navigator.pop(ctx);
-          _command('/ip/hotspot/user/set', {'.id': u.id, 'mac-address': '00:00:00:00:00:00'}, 'تم فك ارتباط MAC');
-        }),
-        _Action(icon: Icons.delete_outline_rounded, title: 'حذف الكرت نهائياً', danger: true, onTap: () async {
-          Navigator.pop(ctx);
-          if (await _confirm('حذف الحساب؟', 'سيتم حذف الكرت من الراوتر نهائياً.')) {
-            _command('/ip/hotspot/user/remove', {'.id': u.id}, 'تم حذف الكرت');
-          }
-        }),
-      ]),
     );
   }
 
-  Future<void> _createQuickVoucher() async {
-    if (!_usersReady) await _refresh();
-    if (!mounted || !_usersReady) {
-      if (mounted) showNovaToast(context, 'تعذّر تحميل حسابات الراوتر؛ أعد المحاولة', error: true);
-      return;
+  Future<void> _shareVoucherWhatsApp(_HsVoucher v) async {
+    final msg = [
+      'بطاقة إنترنت — الهوتسبوت',
+      'كود الدخول: ${v.name}',
+      if (v.password.isNotEmpty && v.password != v.name) 'كلمة المرور: ${v.password}',
+      'الباقة: ${v.profile}',
+      if (v.limitUptime.isNotEmpty) 'المدة: ${v.limitUptime}',
+      if (v.limitBytesTotal > 0) 'الرصيد: ${fmtBytes(v.limitBytesTotal)}',
+    ].join('\n');
+    final url = 'https://wa.me/?text=${Uri.encodeComponent(msg)}';
+    final ok = await openExternalUrl(url);
+    if (!ok) {
+      await copyToClipboard(msg);
+      if (mounted) showNovaToast(context, 'تم نسخ تفاصيل الكرت للواتساب ✓');
     }
-    if (!_profilesReady) await _loadProfiles();
-    if (!mounted) return;
-    final used = _users.map((u) => u.name.toLowerCase()).toSet();
-    final random = Random.secure();
-    String code;
-    do { code = 'N' + List.generate(7, (_) => random.nextInt(10)).join(); } while (used.contains(code.toLowerCase()));
-    final profile = _profiles.isEmpty ? 'default' : _profiles.first.name;
-    final r = await MikroTikClient.instance.command('/ip/hotspot/user/add', {
-      'name': code, 'password': code, 'profile': profile, 'comment': 'NOVA-QUICK',
-    }, const Duration(seconds: 10));
-    if (!mounted) return;
-    if (!r.ok) { showNovaToast(context, r.error, error: true); return; }
-    await Clipboard.setData(ClipboardData(text: '$code\n$code'));
-    if (!mounted) return;
-    showNovaToast(context, 'تم إنشاء البطاقة ونسخ بياناتها: $code');
-    unawaited(_refresh());
   }
-  Future<void> _createVoucher() => _openVoucherStudio(batch: false);
 
-  Future<void> _createBatchVouchers() => _openVoucherStudio(batch: true);
-
-  Future<void> _openVoucherStudio({required bool batch}) async {
-    if (!_profilesReady) await _loadProfiles();
-    if (!mounted) return;
-
-    final name = TextEditingController();
-    final password = TextEditingController();
-    final count = TextEditingController(text: batch ? '25' : '1');
-    final duration = TextEditingController();
-    final quota = TextEditingController();
-    String profile = _profiles.isEmpty ? 'default' : _profiles.first.name;
-    String quotaUnit = 'MB';
-    String durationUnit = 'h';
-    bool unlimited = true;
-    bool running = false;
-    int created = 0;
-    int failed = 0;
-    String progress = 'جاهز للإنشاء';
-    final random = Random.secure();
-
-    String makeCode(Set<String> used, {int length = 6}) {
-      String code;
-      do {
-        code = List.generate(length, (_) => random.nextInt(10)).join();
-      } while (used.contains(code));
-      used.add(code);
-      return code;
-    }
-
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialog) => PopScope(
-          canPop: !running,
-          child: Dialog(
-            backgroundColor: NovaColors.surface,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 22),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(26),
-              side: const BorderSide(color: NovaColors.borderStrong),
+  void _confirmDeleteSingle(_HsVoucher v) {
+    final pal = NovaThemeScope.of(context);
+    _withPausedSheet(() {
+      return showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: pal.cardTop,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: pal.err.withAlpha(0x99), width: 1.2),
+          ),
+          title: Text('حذف الكرت ${v.name}', style: TextStyle(color: pal.err, fontWeight: FontWeight.w800)),
+          content: Text('هل تريد حذف هذا الكرت نهائياً من الراوتر؟', style: TextStyle(color: pal.sub, fontSize: 13.5)),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء', style: TextStyle(color: pal.muted))),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: pal.err, foregroundColor: Colors.white),
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final ok = await _runOp(() async {
+                  final api = MikroTikClient.instance;
+                  if (v.activeId.isNotEmpty) {
+                    await api.command('/ip/hotspot/active/remove', {'.id': v.activeId});
+                  }
+                  final r = await api.command('/ip/hotspot/user/remove', {'.id': v.id});
+                  if (!r.ok) throw Exception(r.error);
+                });
+                if (ok && mounted) {
+                  _hapticHeavy();
+                  showNovaToast(context, 'تم حذف الكرت ${v.name} ✓');
+                  await _refresh(silent: true);
+                }
+              },
+              child: const Text('حذف نهائي', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * .88),
+          ],
+        ),
+      );
+    });
+  }
+
+  void _openChangeProfileSheet(_HsVoucher v) {
+    final names = _profiles.isNotEmpty ? _profiles.map((e) => e.name).toList() : [v.profile];
+    String selected = names.contains(v.profile) ? v.profile : names.first;
+    _withPausedSheet(() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setS) {
+            final pal = NovaThemeScope.of(ctx);
+            return _PlatinumSheetShell(
+              title: 'تغيير باقة الكرت ${v.name}',
+              subtitle: 'الباقة الحالية: ${v.profile}',
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.fromLTRB(19, 18, 19, 15),
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topRight,
-                        end: Alignment.bottomLeft,
-                        colors: [Color(0xFF292116), Color(0xFF171820)],
-                      ),
-                      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-                    ),
-                    child: Row(children: [
-                      Container(
-                        width: 43, height: 43,
-                        decoration: BoxDecoration(
-                          gradient: NovaColors.goldGradient,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(batch ? Icons.auto_awesome_rounded : Icons.confirmation_number_rounded,
-                          color: NovaColors.goldTextDark, size: 22),
-                      ),
-                      const SizedBox(width: 11),
-                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(batch ? 'مصنع بطاقات NOVA' : 'إنشاء بطاقة هوتسبوت',
-                          style: const TextStyle(color: NovaColors.goldLight, fontSize: 17, fontWeight: FontWeight.w900)),
-                        const SizedBox(height: 3),
-                        Text(batch ? 'إنشاء دفعة منظمة بإعدادات موحّدة' : 'بطاقة جديدة بإعداداتك الخاصة',
-                          style: const TextStyle(color: NovaColors.textSub, fontSize: 10.5)),
-                      ])),
-                      IconButton(
-                        onPressed: running ? null : () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close_rounded, color: NovaColors.muted),
-                      ),
-                    ]),
+                  DropdownButtonFormField<String>(
+                    value: selected,
+                    dropdownColor: pal.cardTop,
+                    style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w600),
+                    decoration: const InputDecoration(labelText: 'الباقة الجديدة'),
+                    items: names.map((p) => DropdownMenuItem(value: p, child: LtrText(p))).toList(),
+                    onChanged: (val) {
+                      if (val != null) setS(() => selected = val);
+                    },
                   ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        if (batch) ...[
-                          _Field(controller: count, label: 'عدد البطاقات (1–500)', ltr: true, keyboard: TextInputType.number),
-                        ] else ...[
-                          _Field(controller: name, label: 'اسم المستخدم', ltr: true),
-                          const SizedBox(height: 10),
-                          _Field(controller: password, label: 'كلمة المرور (فارغ = نفس الاسم)', ltr: true),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: running ? null : () {
-                                final used = _users.map((u) => u.name.toLowerCase()).toSet();
-                                final code = makeCode(used, length: 5);
-                                final passCode = List.generate(3, (_) => random.nextInt(10)).join();
-                                setDialog(() { name.text = code; password.text = passCode; });
-                              },
-                              icon: const Icon(Icons.casino_rounded, size: 17),
-                              label: const Text('توليد أرقام جديدة'),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 9),
-                        DropdownButtonFormField<String>(
-                          value: profile,
-                          dropdownColor: NovaColors.surface,
-                          decoration: const InputDecoration(labelText: 'البروفايل / الباقة'),
-                          items: (_profiles.isEmpty ? ['default'] : _profiles.map((p) => p.name).toList())
-                            .map((p) => DropdownMenuItem(value: p, child: Text(p))).toList(),
-                          onChanged: running ? null : (v) => setDialog(() => profile = v ?? 'default'),
-                        ),
-                        const SizedBox(height: 13),
-                        _StudioSectionLabel(icon: Icons.schedule_rounded, title: 'مدة صلاحية البطاقة'),
-                        const SizedBox(height: 7),
-                        Row(children: [
-                          Expanded(child: _Field(controller: duration, label: 'المدة بالأرقام فقط', ltr: true, keyboard: TextInputType.number)),
-                          const SizedBox(width: 9),
-                          Expanded(child: DropdownButtonFormField<String>(
-                            value: durationUnit,
-                            dropdownColor: NovaColors.surface,
-                            decoration: const InputDecoration(labelText: 'وحدة المدة'),
-                            items: const [
-                              DropdownMenuItem(value: 'm', child: Text('دقائق')),
-                              DropdownMenuItem(value: 'h', child: Text('ساعات')),
-                              DropdownMenuItem(value: 'd', child: Text('أيام')),
-                              DropdownMenuItem(value: 'w', child: Text('أسابيع')),
-                            ],
-                            onChanged: running ? null : (v) => setDialog(() => durationUnit = v ?? 'h'),
-                          )),
-                        ]),
-                        const SizedBox(height: 13),
-                        _StudioSectionLabel(icon: Icons.data_usage_rounded, title: 'حجم الاستخدام المسموح'),
-                        const SizedBox(height: 7),
-                        Row(children: [
-                          Expanded(
-                            child: _Field(
-                              controller: quota,
-                              label: unlimited ? 'فارغ = غير محدود' : 'أدخل الحجم',
-                              ltr: true,
-                              keyboard: const TextInputType.numberWithOptions(decimal: true),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SegmentedButton<String>(
-                            segments: const [
-                              ButtonSegment(value: 'MB', label: Text('ميغا')),
-                              ButtonSegment(value: 'GB', label: Text('جيغا')),
-                            ],
-                            selected: {quotaUnit},
-                            onSelectionChanged: running ? null : (v) => setDialog(() => quotaUnit = v.first),
-                            style: ButtonStyle(
-                              foregroundColor: WidgetStateProperty.resolveWith((s) =>
-                                s.contains(WidgetState.selected) ? NovaColors.goldTextDark : NovaColors.textSub),
-                              backgroundColor: WidgetStateProperty.resolveWith((s) =>
-                                s.contains(WidgetState.selected) ? NovaColors.gold : NovaColors.surfaceInput),
-                              visualDensity: VisualDensity.compact,
-                            ),
-                          ),
-                        ]),
-                        CheckboxListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          value: unlimited,
-                          activeColor: NovaColors.gold,
-                          checkColor: NovaColors.goldTextDark,
-                          title: const Text('استهلاك غير محدود', style: TextStyle(color: NovaColors.textSub, fontSize: 11)),
-                          onChanged: running ? null : (v) => setDialog(() {
-                            unlimited = v ?? true;
-                            if (unlimited) quota.clear();
-                          }),
-                        ),
-                        if (running || progress != 'جاهز للإنشاء') ...[
-                          const SizedBox(height: 8),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: LinearProgressIndicator(
-                              minHeight: 6,
-                              value: running ? (created + failed) / (int.tryParse(count.text) ?? 1) : 1,
-                              color: NovaColors.gold,
-                              backgroundColor: NovaColors.border,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(progress, textAlign: TextAlign.center,
-                            style: const TextStyle(color: NovaColors.goldLight, fontSize: 11, fontWeight: FontWeight.w800)),
-                        ],
-                      ]),
-                    ),
+                  const SizedBox(height: 14),
+                  _PlatBtn(
+                    label: 'حفظ الباقة الجديدة',
+                    icon: Icons.check_rounded,
+                    primary: true,
+                    onTap: () async {
+                      Navigator.of(ctx).pop();
+                      final ok = await _runOp(() async {
+                        final r = await MikroTikClient.instance.command('/ip/hotspot/user/set', {'.id': v.id, 'profile': selected});
+                        if (!r.ok) throw Exception(r.error);
+                      });
+                      if (ok && mounted) {
+                        showNovaToast(context, 'تم تغيير باقة ${v.name} إلى $selected ✓');
+                        await _refresh(silent: true);
+                      }
+                    },
                   ),
-                  Container(
-                    padding: EdgeInsets.fromLTRB(16, 12, 16, 14 + MediaQuery.paddingOf(ctx).bottom * .15),
-                    decoration: const BoxDecoration(
-                      border: Border(top: BorderSide(color: NovaColors.border)),
-                    ),
-                    child: Row(children: [
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    });
+  }
+
+  /* ==================== BATCH VOUCHER GENERATOR ==================== */
+
+  void _openBatchGeneratorSheet() {
+    final profNames = _profiles.isNotEmpty ? _profiles.map((e) => e.name).toList() : ['default'];
+    String selectedProfile = (_profileFilter.isNotEmpty && profNames.contains(_profileFilter)) ? _profileFilter : profNames.first;
+    final countCtrl = TextEditingController(text: '10');
+    final prefixCtrl = TextEditingController();
+    final uptimeCtrl = TextEditingController();
+    final gbCtrl = TextEditingController();
+    final commentCtrl = TextEditingController(text: 'Batch-${fmtDateIso(DateTime.now())}');
+    int codeLen = 8;
+    bool samePass = true;
+    bool digitsOnly = true;
+    bool generating = false;
+    int progressDone = 0;
+    int progressTotal = 0;
+
+    String randCode(math.Random rng, int len, bool numeric) {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const nums = '0123456789';
+      final src = numeric ? nums : chars;
+      final buf = StringBuffer();
+      for (int i = 0; i < len; i++) {
+        buf.write(src[rng.nextInt(src.length)]);
+      }
+      return buf.toString();
+    }
+
+    _withPausedSheet(() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setS) {
+            final pal = NovaThemeScope.of(ctx);
+            final accentPrimary = _accentPrimary(pal);
+            final curCount = int.tryParse(countCtrl.text.trim()) ?? 10;
+
+            return _PlatinumSheetShell(
+              title: 'مولّد كروت الهوتسبوت',
+              subtitle: 'توليد دفعة كروت مباشرة على MikroTik مع معاينة ونسخ فوري',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [1, 5, 10, 20, 50].map((c) {
+                      final active = curCount == c;
+                      return _TactileWrap(
+                        onTap: generating ? null : () => setS(() => countCtrl.text = '$c'),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+                          decoration: BoxDecoration(
+                            gradient: active ? _metallicGrad(pal) : null,
+                            color: active ? null : Colors.white.withAlpha(0x0B),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: active ? Colors.white.withAlpha(0x88) : Colors.white.withAlpha(0x18)),
+                          ),
+                          child: Text(
+                            c == 1 ? 'كرت واحد' : '$c كروت',
+                            style: TextStyle(color: active ? pal.gDark : pal.text, fontSize: 11.5, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: countCtrl,
+                            enabled: !generating,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setS(() {}),
+                            style: TextStyle(color: pal.text, fontWeight: FontWeight.w700),
+                            decoration: const InputDecoration(labelText: 'العدد (1-100)'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         flex: 2,
-                        child: FilledButton.icon(
-                          onPressed: running ? null : () async {
-                            final total = batch ? int.tryParse(count.text.trim()) : 1;
-                            final singleName = name.text.trim();
-                            final durationNumber = duration.text.trim().isEmpty ? null : int.tryParse(duration.text.trim());
-                            final timeLimit = durationNumber == null ? '' : '$durationNumber$durationUnit';
-                            final quotaValue = unlimited || quota.text.trim().isEmpty ? null : double.tryParse(quota.text.trim());
-                            if (total == null || total < 1 || total > 500) {
-                              showNovaToast(ctx, 'عدد البطاقات يجب أن يكون بين 1 و500', error: true);
-                              return;
-                            }
-                            if (!batch && singleName.isEmpty) {
-                              showNovaToast(ctx, 'أدخل اسم المستخدم أو ولّد أرقاماً جديدة', error: true);
-                              return;
-                            }
-                            if (duration.text.trim().isNotEmpty && (durationNumber == null || durationNumber < 1 || durationNumber > 99999)) {
-                              showNovaToast(ctx, 'أدخل مدة رقمية صحيحة أكبر من صفر', error: true);
-                              return;
-                            }
-                            if (!unlimited && quotaValue == null) {
-                              showNovaToast(ctx, 'أدخل حجماً صحيحاً أو فعّل غير محدود', error: true);
-                              return;
-                            }
-                            if (quotaValue != null && quotaValue <= 0) {
-                              showNovaToast(ctx, 'الحجم يجب أن يكون أكبر من صفر', error: true);
-                              return;
-                            }
-                            final bytes = quotaValue == null ? null :
-                              (quotaValue * (quotaUnit == 'GB' ? 1073741824 : 1048576)).round();
-                            final used = _users.map((u) => u.name.toLowerCase()).toSet();
-                            if (!batch && used.contains(singleName.toLowerCase())) {
-                              showNovaToast(ctx, 'اسم المستخدم موجود مسبقاً', error: true);
-                              return;
-                            }
-                            setDialog(() { running = true; created = 0; failed = 0; progress = 'جارٍ إنشاء البطاقات…'; });
-                            final output = <String>[];
-                            for (var i = 0; i < total; i++) {
-                              final code = batch ? makeCode(used, length: 6) : singleName;
-                              final pass = batch || password.text.trim().isEmpty ? code : password.text.trim();
+                        child: DropdownButtonFormField<String>(
+                          value: selectedProfile,
+                          dropdownColor: pal.cardTop,
+                          style: TextStyle(color: pal.text, fontSize: 13.5),
+                          decoration: const InputDecoration(labelText: 'الباقة'),
+                          items: profNames.map((p) => DropdownMenuItem(value: p, child: LtrText(p))).toList(),
+                          onChanged: generating
+                              ? null
+                              : (v) {
+                                  if (v != null) setS(() => selectedProfile = v);
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: prefixCtrl,
+                            enabled: !generating,
+                            style: TextStyle(color: pal.text),
+                            decoration: const InputDecoration(labelText: 'بادئة (اختياري)', hintText: 'SF'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<int>(
+                          value: codeLen,
+                          dropdownColor: pal.cardTop,
+                          style: TextStyle(color: pal.text, fontSize: 13.5),
+                          decoration: const InputDecoration(labelText: 'طول الكود'),
+                          items: const [6, 8, 10, 12]
+                              .map((l) => DropdownMenuItem(value: l, child: _NumText('$l خانات')))
+                              .toList(),
+                          onChanged: generating
+                              ? null
+                              : (v) {
+                                  if (v != null) setS(() => codeLen = v);
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: uptimeCtrl,
+                            enabled: !generating,
+                            style: TextStyle(color: pal.text),
+                            decoration: const InputDecoration(labelText: 'سقف الوقت', hintText: '1d أو 12h'),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: gbCtrl,
+                            enabled: !generating,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            style: TextStyle(color: pal.text),
+                            decoration: const InputDecoration(labelText: 'سقف البيانات (GB)', hintText: 'مثال: 5'),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: commentCtrl,
+                    enabled: !generating,
+                    style: TextStyle(color: pal.text),
+                    decoration: const InputDecoration(labelText: 'ملاحظة الدفعة (Batch Tag)'),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _PlatBtn(
+                          label: samePass ? 'كود فقط (User=Pass)' : 'يوزر + باسورد منفصل',
+                          height: 38,
+                          primary: samePass,
+                          onTap: generating ? null : () => setS(() => samePass = !samePass),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: _PlatBtn(
+                          label: digitsOnly ? 'أرقام فقط' : 'أحرف وأرقام',
+                          height: 38,
+                          primary: !digitsOnly,
+                          onTap: generating ? null : () => setS(() => digitsOnly = !digitsOnly),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (generating) ...[
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: progressTotal > 0 ? progressDone / progressTotal : null,
+                        minHeight: 6,
+                        color: accentPrimary,
+                        backgroundColor: Colors.white.withAlpha(0x18),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Center(
+                      child: Text(
+                        'جارٍ التوليد على الراوتر ($progressDone / $progressTotal)...',
+                        style: TextStyle(color: accentPrimary, fontSize: 11.5, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  _PlatBtn(
+                    label: generating ? 'جارٍ الإنشاء...' : 'توليد وحفظ على الراوتر',
+                    icon: Icons.bolt_rounded,
+                    primary: true,
+                    onTap: generating
+                        ? null
+                        : () async {
+                            final total = (int.tryParse(countCtrl.text.trim()) ?? 0).clamp(1, 100);
+                            final pref = prefixCtrl.text.trim();
+                            final limUp = uptimeCtrl.text.trim();
+                            final gb = double.tryParse(gbCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                            final limBytes = gb > 0 ? (gb * 1073741824).round().toString() : '';
+                            final cmt = commentCtrl.text.trim();
+
+                            setS(() {
+                              generating = true;
+                              progressDone = 0;
+                              progressTotal = total;
+                            });
+
+                            final rng = math.Random.secure();
+                            final existingNames = _items.map((e) => e.name.toLowerCase()).toSet();
+                            final created = <(String user, String pass)>[];
+                            final api = MikroTikClient.instance;
+
+                            for (int i = 0; i < total; i++) {
+                              String u = '';
+                              for (int tries = 0; tries < 10; tries++) {
+                                final cand = '$pref${randCode(rng, codeLen, digitsOnly)}';
+                                if (!existingNames.contains(cand.toLowerCase())) {
+                                  u = cand;
+                                  existingNames.add(cand.toLowerCase());
+                                  break;
+                                }
+                              }
+                              if (u.isEmpty) continue;
+                              final p = samePass ? u : randCode(rng, math.max(4, codeLen - 2), digitsOnly);
                               final params = <String, String>{
-                                'name': code,
-                                'password': pass,
-                                'profile': profile,
-                                'comment': batch ? 'NOVA-BATCH' : 'NOVA-CARD',
-                                if (timeLimit.isNotEmpty) 'limit-uptime': timeLimit,
-                                if (bytes != null) 'limit-bytes-total': bytes.toString(),
+                                'name': u,
+                                'password': p,
+                                'profile': selectedProfile,
+                                if (limUp.isNotEmpty) 'limit-uptime': limUp,
+                                if (limBytes.isNotEmpty) 'limit-bytes-total': limBytes,
+                                if (cmt.isNotEmpty) 'comment': cmt,
                               };
-                              final result = await MikroTikClient.instance.command(
-                                '/ip/hotspot/user/add', params, const Duration(seconds: 12));
-                              if (result.ok) {
-                                created++;
-                                output.add('اسم المستخدم: ' + code + '\nكلمة المرور: ' + pass);
-                              } else {
-                                failed++;
+                              final r = await api.command('/ip/hotspot/user/add', params);
+                              if (r.ok) {
+                                created.add((u, p));
                               }
                               if (ctx.mounted) {
-                                setDialog(() => progress = 'تم إنشاء ' + created.toString() + ' من ' +
-                                  total.toString() + ' • فشل ' + failed.toString());
+                                setS(() => progressDone = i + 1);
                               }
-                              if (failed >= 5) break;
                             }
-                            if (!ctx.mounted) return;
-                            setDialog(() {
-                              running = false;
-                              progress = 'اكتمل التنفيذ • نجاح ' + created.toString() + ' • فشل ' + failed.toString();
-                            });
-                            if (mounted) unawaited(_refresh());
-                            if (output.isNotEmpty && ctx.mounted) {
-                              final shareText = 'بطاقات هوتسبوت من NOVA\n' + output.join('\n\n');
-                              Navigator.pop(ctx);
-                              try {
-                                await SharePlus.instance.share(ShareParams(
-                                  text: shareText,
-                                  title: 'مشاركة بطاقات الهوتسبوت',
-                                  subject: 'بيانات بطاقات الهوتسبوت',
-                                ));
-                              } catch (e) {
-                                if (mounted) showNovaToast(context, 'تعذرت المشاركة: $e', error: true);
+
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (mounted) {
+                              _hapticHeavy();
+                              showNovaToast(context, 'تم توليد ${created.length} كرت بنجاح ✓');
+                              await _refresh(silent: true);
+                              if (created.isNotEmpty && mounted) {
+                                _openGeneratedBatchPreview(created, selectedProfile, limUp, gb);
                               }
                             }
                           },
-                          style: FilledButton.styleFrom(
-                            backgroundColor: NovaColors.gold,
-                            foregroundColor: NovaColors.goldTextDark,
-                            minimumSize: const Size(0, 48),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    });
+  }
+
+  void _openGeneratedBatchPreview(List<(String, String)> cards, String profile, String limUp, double gb) {
+    _withPausedSheet(() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) {
+          final pal = NovaThemeScope.of(ctx);
+          final accentPrimary = _accentPrimary(pal);
+          final summary = [
+            'دفعة كروت هوتسبوت ($profile) — العدد: ${cards.length}',
+            if (limUp.isNotEmpty) 'الوقت: $limUp',
+            if (gb > 0) 'الرصيد: ${gb % 1 == 0 ? gb.toInt() : gb} GB',
+            '——————————',
+            ...cards.map((c) => c.$1 == c.$2 ? c.$1 : '${c.$1}  |  ${c.$2}'),
+          ].join('\n');
+
+          return _PlatinumSheetShell(
+            title: 'دفعة الكروت الجاهزة (${cards.length})',
+            subtitle: 'باقة $profile • جاهزة للنسخ أو المشاركة عبر واتساب',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 7,
+                    crossAxisSpacing: 7,
+                    mainAxisExtent: 64,
+                  ),
+                  itemCount: math.min(cards.length, 24),
+                  itemBuilder: (_, i) {
+                    final c = cards[i];
+                    return Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(0x09),
+                        borderRadius: BorderRadius.circular(13),
+                        border: Border.all(color: accentPrimary.withAlpha(0x45)),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _NumText(
+                            c.$1,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w800),
                           ),
-                          icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                          label: Text(running ? 'جارٍ التنفيذ' : batch ? 'إنشاء الدفعة' : 'إنشاء البطاقة',
-                            style: const TextStyle(fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 2),
+                          _NumText(
+                            c.$1 == c.$2 ? profile : 'Pass: ${c.$2}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: accentPrimary, fontSize: 10, fontWeight: FontWeight.w600),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+                if (cards.length > 24)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Center(
+                      child: Text(
+                        '+ ${cards.length - 24} كرت إضافي ستُنسخ جميعها بالكامل',
+                        style: TextStyle(color: pal.muted, fontSize: 11),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _PlatBtn(
+                        label: 'نسخ كل الكروت',
+                        icon: Icons.copy_all_rounded,
+                        primary: true,
+                        onTap: () async {
+                          await copyToClipboard(summary);
+                          if (ctx.mounted) Navigator.of(ctx).pop();
+                          if (mounted) showNovaToast(context, 'تم نسخ ${cards.length} كرت للحافظة ✓');
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _PlatBtn(
+                        label: 'مشاركة واتساب',
+                        icon: Icons.chat_rounded,
+                        gradient: const LinearGradient(colors: [Color(0xFF16A36E), Color(0xFF0E6F4E)]),
+                        textColor: Colors.white,
+                        onTap: () async {
+                          final url = 'https://wa.me/?text=${Uri.encodeComponent(summary)}';
+                          Navigator.of(ctx).pop();
+                          final ok = await openExternalUrl(url);
+                          if (!ok) {
+                            await copyToClipboard(summary);
+                            if (mounted) showNovaToast(context, 'تم نسخ الدفعة للحافظة ✓');
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    });
+  }
+
+  /* ==================== PROFILES MANAGER & ADD PROFILE ==================== */
+
+  void _openProfilesSheet() {
+    final nameCtrl = TextEditingController();
+    final rateCtrl = TextEditingController(text: '2M/4M');
+    final sharedCtrl = TextEditingController(text: '1');
+    final timeoutCtrl = TextEditingController();
+
+    _withPausedSheet(() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) {
+          final pal = NovaThemeScope.of(ctx);
+          final accentPrimary = _accentPrimary(pal);
+          return _PlatinumSheetShell(
+            title: 'باقات الهوتسبوت (${_profiles.length})',
+            subtitle: 'عرض الباقات الحالية أو إنشاء باقة جديدة مباشرة على الراوتر',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_profiles.isNotEmpty) ...[
+                  ..._profiles.take(14).map((p) {
+                    final cnt = _items.where((x) => x.profile == p.name).length;
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withAlpha(0x08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withAlpha(0x14)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _NumText(p.name, style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'أجهزة: ${p.sharedUsers} • كروت: $cnt${p.sessionTimeout.isNotEmpty ? ' • جلسة: ${p.sessionTimeout}' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: pal.muted, fontSize: 10.8),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _MicroPill(
+                            text: p.rateLimit.isNotEmpty ? p.rateLimit : 'مفتوح',
+                            color: accentPrimary,
+                            ltr: p.rateLimit.isNotEmpty,
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: 10),
+                  Container(height: 1, color: Colors.white.withAlpha(0x14)),
+                  const SizedBox(height: 12),
+                ],
+                Text('إضافة باقة جديدة', style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 9),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TextField(
+                          controller: nameCtrl,
+                          style: TextStyle(color: pal.text),
+                          decoration: const InputDecoration(labelText: 'اسم الباقة', hintText: 'VIP-4M'),
                         ),
                       ),
-                      const SizedBox(width: 9),
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: running ? null : () => Navigator.pop(ctx),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: NovaColors.textSub,
-                            side: const BorderSide(color: NovaColors.borderStrong),
-                            minimumSize: const Size(0, 48),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-                          ),
-                          child: const Text('إلغاء'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TextField(
+                          controller: rateCtrl,
+                          style: TextStyle(color: pal.text),
+                          decoration: const InputDecoration(labelText: 'السرعة (rx/tx)', hintText: '2M/4M'),
                         ),
                       ),
-                    ]),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 9),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TextField(
+                          controller: sharedCtrl,
+                          keyboardType: TextInputType.number,
+                          style: TextStyle(color: pal.text),
+                          decoration: const InputDecoration(labelText: 'الأجهزة المسموحة'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: TextField(
+                          controller: timeoutCtrl,
+                          style: TextStyle(color: pal.text),
+                          decoration: const InputDecoration(labelText: 'مهلة الجلسة', hintText: '1d (اختياري)'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 13),
+                _PlatBtn(
+                  label: 'إنشاء الباقة على الراوتر',
+                  icon: Icons.add_rounded,
+                  primary: true,
+                  onTap: () async {
+                    final n = nameCtrl.text.trim();
+                    if (n.isEmpty) {
+                      showNovaToast(ctx, 'أدخل اسم الباقة', error: true);
+                      return;
+                    }
+                    Navigator.of(ctx).pop();
+                    final ok = await _runOp(() async {
+                      final params = <String, String>{
+                        'name': n,
+                        'shared-users': sharedCtrl.text.trim().isEmpty ? '1' : sharedCtrl.text.trim(),
+                        if (rateCtrl.text.trim().isNotEmpty) 'rate-limit': rateCtrl.text.trim(),
+                        if (timeoutCtrl.text.trim().isNotEmpty) 'session-timeout': timeoutCtrl.text.trim(),
+                      };
+                      final r = await MikroTikClient.instance.command('/ip/hotspot/user/profile/add', params);
+                      if (!r.ok) throw Exception(r.error);
+                    });
+                    if (ok && mounted) {
+                      _hapticMedium();
+                      showNovaToast(context, 'تمت إضافة الباقة $n ✓');
+                      await _refresh(silent: true);
+                    }
+                  },
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    });
+  }
+
+  /* ==================== HELPERS ==================== */
+
+  Color _accentPrimary(NovaPalette pal) => pal.id == NovaThemeId.obsidianGold ? pal.g1 : pal.sky;
+  Color _accentDeep(NovaPalette pal) => pal.id == NovaThemeId.obsidianGold ? pal.g3 : pal.blue;
+
+  Color _stateColor(_CardState st, NovaPalette pal) {
+    switch (st) {
+      case _CardState.active:
+        return pal.ok;
+      case _CardState.unused:
+        return _accentPrimary(pal);
+      case _CardState.used:
+        return pal.warn;
+      case _CardState.expired:
+        return pal.err;
+      case _CardState.disabled:
+        return pal.muted;
+    }
+  }
+
+  String _stateLabel(_CardState st) {
+    switch (st) {
+      case _CardState.active:
+        return 'متصل';
+      case _CardState.unused:
+        return 'جديد';
+      case _CardState.used:
+        return 'مستخدم';
+      case _CardState.expired:
+        return 'منتهي';
+      case _CardState.disabled:
+        return 'معطّل';
+    }
+  }
+
+  void _toggleQuickFilter(String key) {
+    _hapticLight();
+    setState(() => _filter = _filter == key ? 'all' : key);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final accentPrimary = _accentPrimary(pal);
+    final accentDeep = _accentDeep(pal);
+    final animDur = widget.enableLivePolling ? const Duration(milliseconds: 620) : Duration.zero;
+
+    final filtered = _filteredItems();
+    final activeCnt = _items.where((x) => x.state == _CardState.active).length;
+    final unusedCnt = _items.where((x) => x.state == _CardState.unused).length;
+    final usedCnt = _items.where((x) => x.state == _CardState.used).length;
+    final expiredCnt = _items.where((x) => x.state == _CardState.expired).length;
+    final disabledCnt = _items.where((x) => x.state == _CardState.disabled).length;
+
+    return Scaffold(
+      backgroundColor: pal.bg,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          NovaBackdrop(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -1.1),
+                  radius: 1.0,
+                  colors: [accentDeep.withAlpha(0x46), Colors.transparent],
+                ),
+              ),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    // =========================================================
+                    // 1. SLIM EXECUTIVE TOP BAR
+                    // =========================================================
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                      child: Row(
+                        children: [
+                          _GlassBtn(
+                            icon: _selectMode ? Icons.close_rounded : Icons.arrow_back_rounded,
+                            onTap: _selectMode ? () => _toggleSelectMode() : () => Navigator.of(context).pop(),
+                          ),
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _selectMode ? 'تم تحديد ${_selectedIds.length}' : 'الهوتسبوت',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: pal.text, fontSize: 18, fontWeight: FontWeight.w800, height: 1.12),
+                                ),
+                                Text(
+                                  _selectMode
+                                      ? 'اختر الكروت للنسخ أو الفصل أو الحذف'
+                                      : 'الإجمالي: ${_items.length} كرت • $activeCnt متصل',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: pal.muted, fontSize: 10.8, fontWeight: FontWeight.w500),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          if (_selectMode)
+                            _GlassBtn(
+                              icon: _selectedIds.length == filtered.length ? Icons.deselect_rounded : Icons.select_all_rounded,
+                              iconColor: accentPrimary,
+                              tooltip: 'تحديد الكل',
+                              onTap: () {
+                                _hapticLight();
+                                setState(() {
+                                  if (_selectedIds.length == filtered.length) {
+                                    _selectedIds.clear();
+                                  } else {
+                                    _selectedIds
+                                      ..clear()
+                                      ..addAll(filtered.map((e) => e.id));
+                                  }
+                                });
+                              },
+                            )
+                          else ...[
+                            _GlassBtn(
+                              icon: Icons.checklist_rounded,
+                              iconColor: pal.sub,
+                              tooltip: 'تحديد متعدد',
+                              onTap: () => _toggleSelectMode(),
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.layers_outlined,
+                              iconColor: pal.g1,
+                              tooltip: 'الباقات',
+                              onTap: _openProfilesSheet,
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.refresh_rounded,
+                              tooltip: 'تحديث',
+                              onTap: _loading ? null : () => _refresh(),
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.add_card_rounded,
+                              metallic: true,
+                              tooltip: 'توليد كروت',
+                              onTap: _openBatchGeneratorSheet,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                    // =========================================================
+                    // 2. SLIM SPECULAR-RIM TELEMETRY STAGE
+                    // =========================================================
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
+                      child: Container(
+                        padding: const EdgeInsets.all(1.1),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          gradient: LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [
+                              Colors.white.withAlpha(0x4A),
+                              Colors.white.withAlpha(0x0B),
+                              accentPrimary.withAlpha(0x78),
+                            ],
+                          ),
+                          boxShadow: [
+                            BoxShadow(color: Colors.black.withAlpha(0x72), blurRadius: 20, offset: const Offset(0, 8)),
+                          ],
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(19),
+                            gradient: LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [
+                                Color.alphaBlend(accentDeep.withAlpha(0x24), pal.cardTop),
+                                pal.cardBot,
+                              ],
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                children: [
+                                  ValueListenableBuilder<double>(
+                                    valueListenable: _totalDlVN,
+                                    builder: (_, bps, __) {
+                                      final mbps = bps / 1000000.0;
+                                      final ceiling = mbps > 200 ? 400.0 : (mbps > 90 ? 200.0 : 100.0);
+                                      final frac = (mbps / ceiling).clamp(0.0, 1.0);
+                                      return Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 44,
+                                            height: 36,
+                                            child: TweenAnimationBuilder<double>(
+                                              tween: Tween<double>(end: frac),
+                                              duration: animDur,
+                                              curve: Curves.easeOutCubic,
+                                              builder: (_, v, __) => CustomPaint(
+                                                painter: _MiniArcPainter(
+                                                  fraction: v,
+                                                  startColor: accentDeep,
+                                                  endColor: accentPrimary,
+                                                ),
+                                                child: Center(
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.only(top: 5),
+                                                    child: Icon(Icons.wifi_rounded, color: accentPrimary, size: 14),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _NumText(
+                                                fmtMbps(bps),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800, height: 1.1),
+                                              ),
+                                              Text('سحب الهوتسبوت الحي', style: TextStyle(color: pal.muted, fontSize: 9.8, fontWeight: FontWeight.w600)),
+                                            ],
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                  const Spacer(),
+                                  ValueListenableBuilder<Map<String, _HsSpeed>>(
+                                    valueListenable: _speedsVN,
+                                    builder: (_, speeds, __) {
+                                      _HsVoucher? top;
+                                      double peak = 0;
+                                      for (final v in _items) {
+                                        final val = speeds[v.name]?.dlBps ?? 0;
+                                        if (v.online && val > peak) {
+                                          peak = val;
+                                          top = v;
+                                        }
+                                      }
+                                      if (top == null) {
+                                        return _TactileWrap(
+                                          onTap: _openBatchGeneratorSheet,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4.5),
+                                            decoration: BoxDecoration(
+                                              color: accentPrimary.withAlpha(0x1E),
+                                              borderRadius: BorderRadius.circular(99),
+                                              border: Border.all(color: accentPrimary.withAlpha(0x4C)),
+                                            ),
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(Icons.add_rounded, color: accentPrimary, size: 13),
+                                                const SizedBox(width: 3),
+                                                Text('توليد دفعة', style: TextStyle(color: accentPrimary, fontSize: 10.2, fontWeight: FontWeight.w700)),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                      final topCard = top;
+                                      return _TactileWrap(
+                                        onTap: () => _openVoucherSheet(topCard),
+                                        child: Container(
+                                          constraints: const BoxConstraints(maxWidth: 162),
+                                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: accentPrimary.withAlpha(0x1E),
+                                            borderRadius: BorderRadius.circular(99),
+                                            border: Border.all(color: accentPrimary.withAlpha(0x4C)),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.trending_up_rounded, color: pal.g1, size: 13),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: _NumText(
+                                                  '${topCard.name} • ${fmtMbps(peak)}',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: accentPrimary, fontSize: 10.2, fontWeight: FontWeight.w700),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+
+                              const SizedBox(height: 8),
+                              Container(height: 1, color: Colors.white.withAlpha(0x12)),
+                              const SizedBox(height: 6),
+
+                              Row(
+                                children: [
+                                  _StageCounter(
+                                    value: '$activeCnt',
+                                    label: 'متصل',
+                                    color: pal.ok,
+                                    active: _filter == 'active',
+                                    onTap: () => _toggleQuickFilter('active'),
+                                  ),
+                                  _stageSep(),
+                                  _StageCounter(
+                                    value: '$unusedCnt',
+                                    label: 'جديد',
+                                    color: accentPrimary,
+                                    active: _filter == 'unused',
+                                    onTap: () => _toggleQuickFilter('unused'),
+                                  ),
+                                  _stageSep(),
+                                  _StageCounter(
+                                    value: '$usedCnt',
+                                    label: 'مستخدم',
+                                    color: pal.warn,
+                                    active: _filter == 'used',
+                                    onTap: () => _toggleQuickFilter('used'),
+                                  ),
+                                  _stageSep(),
+                                  _StageCounter(
+                                    value: '${expiredCnt + disabledCnt}',
+                                    label: 'منتهي',
+                                    color: pal.err,
+                                    active: _filter == 'expired',
+                                    onTap: () => _toggleQuickFilter('expired'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // =========================================================
+                    // 3. COMPACT SEARCH + FILTER PILLS + PROFILES RAIL
+                    // =========================================================
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: SizedBox(
+                        height: 40,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: pal.cardTop.withAlpha(0xE2),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white.withAlpha(0x1A)),
+                          ),
+                          child: TextField(
+                            controller: _searchCtrl,
+                            onChanged: (v) => setState(() => _search = v),
+                            style: TextStyle(color: pal.text, fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: 'ابحث بالكود، الباقة، الـ IP، الماك أو الملاحظة...',
+                              hintStyle: TextStyle(color: pal.muted, fontSize: 12),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              isDense: true,
+                              prefixIcon: Icon(Icons.search_rounded, color: accentPrimary, size: 19),
+                              prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                              suffixIcon: _search.isNotEmpty
+                                  ? IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                      icon: Icon(Icons.close_rounded, color: pal.muted, size: 17),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() => _search = '');
+                                      },
+                                    )
+                                  : null,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+
+                    // Status Filter Pills
+                    SizedBox(
+                      height: 30,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          _FilterPill('الكل (${_items.length})', _filter == 'all', () => setState(() => _filter = 'all')),
+                          _FilterPill('متصل ($activeCnt)', _filter == 'active', () => setState(() => _filter = 'active'), dot: pal.ok),
+                          _FilterPill('جديد ($unusedCnt)', _filter == 'unused', () => setState(() => _filter = 'unused'), dot: accentPrimary),
+                          _FilterPill('مستخدم ($usedCnt)', _filter == 'used', () => setState(() => _filter = 'used'), dot: pal.warn),
+                          _FilterPill('منتهي ($expiredCnt)', _filter == 'expired', () => setState(() => _filter = 'expired'), dot: pal.err),
+                          if (disabledCnt > 0)
+                            _FilterPill('معطّل ($disabledCnt)', _filter == 'disabled', () => setState(() => _filter = 'disabled'), dot: pal.muted),
+                          _FilterPill('أعلى سحب', _filter == 'top', () => setState(() => _filter = 'top'), dot: pal.g1),
+                        ],
+                      ),
+                    ),
+
+                    // Profiles Rail + '+ باقة'
+                    const SizedBox(height: 5),
+                    SizedBox(
+                      height: 27,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(left: 5),
+                            child: _TactileWrap(
+                              onTap: _openProfilesSheet,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                decoration: BoxDecoration(
+                                  gradient: _metallicGrad(pal),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Center(
+                                  child: Text('+ باقة', style: TextStyle(color: pal.gDark, fontSize: 10.8, fontWeight: FontWeight.w800)),
+                                ),
+                              ),
+                            ),
+                          ),
+                          _ProfileChip('كل الباقات', _profileFilter.isEmpty, () => setState(() => _profileFilter = '')),
+                          ..._profiles.map((p) {
+                            final cnt = _items.where((x) => x.profile == p.name).length;
+                            return _ProfileChip('${p.name} ($cnt)', _profileFilter == p.name, () => setState(() => _profileFilter = p.name));
+                          }),
+                        ],
+                      ),
+                    ),
+
+                    // =========================================================
+                    // 4. VOUCHERS LIST
+                    // =========================================================
+                    Expanded(
+                      child: _error.isNotEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: pal.cardTop,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: pal.err.withAlpha(0x77)),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.cloud_off_rounded, color: pal.err, size: 32),
+                                      const SizedBox(height: 8),
+                                      Text(_error, style: TextStyle(color: pal.err, fontSize: 12.8), textAlign: TextAlign.center),
+                                      const SizedBox(height: 12),
+                                      _PlatBtn(label: 'إعادة المحاولة', icon: Icons.refresh_rounded, primary: true, onTap: _refresh),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          : _loading && _items.isEmpty
+                              ? Center(child: CircularProgressIndicator(color: accentPrimary))
+                              : filtered.isEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.confirmation_number_outlined, color: pal.muted.withAlpha(0x90), size: 38),
+                                          const SizedBox(height: 7),
+                                          Text('لا توجد كروت مطابقة للفلتر الحالي', style: TextStyle(color: pal.muted, fontSize: 13)),
+                                        ],
+                                      ),
+                                    )
+                                  : RefreshIndicator(
+                                      color: accentPrimary,
+                                      backgroundColor: pal.cardTop,
+                                      onRefresh: () => _refresh(),
+                                      child: ListView.builder(
+                                        controller: _scrollCtrl,
+                                        padding: EdgeInsets.fromLTRB(12, 8, 12, _selectMode ? 96 : 24),
+                                        itemCount: filtered.length,
+                                        itemBuilder: (_, idx) => _buildVoucherCard(filtered[idx], pal),
+                                      ),
+                                    ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+
+          // ===================================================================
+          // 5. FLOATING MULTI-SELECT BULK BAR
+          // ===================================================================
+          if (_selectMode && _selectedIds.isNotEmpty)
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12 + MediaQuery.of(context).padding.bottom,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: pal.cardBot.withAlpha(0xEC),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: accentPrimary.withAlpha(0x55)),
+                      boxShadow: const [BoxShadow(color: Color(0xAA000000), blurRadius: 24, offset: Offset(0, 10))],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'نسخ الكروت',
+                            icon: Icons.copy_all_rounded,
+                            height: 40,
+                            primary: true,
+                            onTap: _bulkCopySelected,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'قطع الجلسة',
+                            icon: Icons.refresh_rounded,
+                            height: 40,
+                            onTap: _actionBusy ? null : _bulkKickSelected,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'حذف',
+                            icon: Icons.delete_outline_rounded,
+                            height: 40,
+                            danger: true,
+                            onTap: _actionBusy ? null : _bulkDeleteSelected,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stageSep() => Container(width: 1, height: 22, color: Colors.white.withAlpha(0x14));
+
+  Widget _buildVoucherCard(_HsVoucher v, NovaPalette pal) {
+    final accent = _stateColor(v.state, pal);
+    final accentPrimary = _accentPrimary(pal);
+    final selected = _selectedIds.contains(v.id);
+    final hasQuota = v.limitBytesTotal > 0;
+    final quotaRatio = hasQuota ? (v.totalBytes / v.limitBytesTotal).clamp(0.0, 1.0) : 0.0;
+
+    return Opacity(
+      opacity: v.state == _CardState.disabled ? 0.72 : 1.0,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 7.5),
+        child: GestureDetector(
+          onLongPress: () => _toggleSelectMode(v.id),
+          child: _TactileWrap(
+            onTap: _selectMode ? () => _toggleIdSelected(v.id) : () => _openVoucherSheet(v),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [
+                    selected ? Color.alphaBlend(accentPrimary.withAlpha(0x22), pal.cardTop) : pal.cardTop,
+                    pal.cardBot,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: selected ? accentPrimary.withAlpha(0xCC) : Colors.white.withAlpha(0x16),
+                  width: selected ? 1.2 : 1,
+                ),
+                boxShadow: const [BoxShadow(color: Color(0x5A000000), blurRadius: 14, offset: Offset(0, 7))],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Positioned.directional(
+                    textDirection: Directionality.of(context),
+                    top: 10,
+                    bottom: 10,
+                    start: 0,
+                    child: Container(
+                      width: 3,
+                      decoration: BoxDecoration(
+                        color: selected ? accentPrimary : accent,
+                        borderRadius: const BorderRadius.horizontal(left: Radius.circular(6)),
+                        boxShadow: [BoxShadow(color: (selected ? accentPrimary : accent).withAlpha(0xAA), blurRadius: 7)],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 9.5, 12, 9.5),
+                    child: Row(
+                      children: [
+                        if (_selectMode)
+                          Container(
+                            width: 22,
+                            height: 22,
+                            margin: const EdgeInsets.only(left: 9),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: selected ? accentPrimary : Colors.transparent,
+                              border: Border.all(color: selected ? accentPrimary : pal.muted, width: 1.6),
+                            ),
+                            child: selected ? Icon(Icons.check_rounded, size: 14, color: pal.gDark) : null,
+                          ),
+
+                        // Voucher Info
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 7.5,
+                                    height: 7.5,
+                                    decoration: BoxDecoration(
+                                      color: accent,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [BoxShadow(color: accent.withAlpha(0xB8), blurRadius: 7)],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: _NumText(
+                                      v.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+                                    ),
+                                  ),
+                                  if (v.password.isNotEmpty && v.password != v.name) ...[
+                                    const SizedBox(width: 5),
+                                    Flexible(
+                                      child: _NumText(
+                                        '/ ${v.password}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                  ],
+                                  if (v.mac.isNotEmpty) ...[
+                                    const SizedBox(width: 5),
+                                    Icon(Icons.lock_rounded, color: pal.g1, size: 12.5),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 4.5,
+                                runSpacing: 4.5,
+                                children: [
+                                  _MicroPill(text: v.profile, color: accentPrimary, ltr: true),
+                                  _MicroPill(text: _stateLabel(v.state), color: accent),
+                                  if (v.limitUptime.isNotEmpty)
+                                    _MicroPill(text: v.limitUptime, icon: Icons.timer_outlined, color: pal.g1, ltr: true),
+                                  if (v.totalBytes > 0)
+                                    _MicroPill(
+                                      text: hasQuota ? '${fmtBytes(v.totalBytes)} / ${fmtBytes(v.limitBytesTotal)}' : fmtBytes(v.totalBytes),
+                                      icon: Icons.data_usage_rounded,
+                                      color: pal.sub,
+                                      ltr: true,
+                                    ),
+                                  if (v.activeIp.isNotEmpty)
+                                    _MicroPill(text: v.activeIp, color: pal.sky, ltr: true),
+                                  if (v.comment.isNotEmpty)
+                                    _MicroPill(text: v.comment, color: pal.muted),
+                                ],
+                              ),
+                              if (hasQuota && v.totalBytes > 0) ...[
+                                const SizedBox(height: 6),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(99),
+                                  child: Container(
+                                    height: 3,
+                                    color: Colors.white.withAlpha(0x16),
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: FractionallySizedBox(
+                                      widthFactor: quotaRatio.clamp(0.03, 1.0),
+                                      child: Container(color: quotaRatio > 0.85 ? pal.err : accentPrimary),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Right Gauge (Live Speed Ring when online, Quick Copy Pill when offline)
+                        if (v.online)
+                          ValueListenableBuilder<Map<String, _HsSpeed>>(
+                            valueListenable: _speedsVN,
+                            builder: (_, spMap, __) {
+                              final sp = spMap[v.name] ?? const _HsSpeed();
+                              return _SpeedRing(
+                                speed: sp,
+                                assignedLimit: _profileRates[v.profile] ?? '',
+                              );
+                            },
+                          )
+                        else
+                          _TactileWrap(
+                            onTap: _selectMode
+                                ? () => _toggleIdSelected(v.id)
+                                : () async {
+                                    final txt = (v.password.isNotEmpty && v.password != v.name)
+                                        ? '${v.name}\n${v.password}'
+                                        : v.name;
+                                    await copyToClipboard(txt);
+                                    if (mounted) showNovaToast(context, 'تم نسخ ${v.name} ✓');
+                                  },
+                            child: Container(
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: Colors.white.withAlpha(0x09),
+                                borderRadius: BorderRadius.circular(13),
+                                border: Border.all(color: Colors.white.withAlpha(0x18)),
+                              ),
+                              child: Icon(Icons.copy_rounded, color: accentPrimary, size: 17),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -719,509 +2368,260 @@ class _HotspotScreenState extends State<HotspotScreen> with WidgetsBindingObserv
         ),
       ),
     );
-
-    name.dispose();
-    password.dispose();
-    count.dispose();
-    duration.dispose();
-    quota.dispose();
   }
-
-  Future<void> _createProfile([_Profile? old]) async {
-    final name = TextEditingController(text: old?.name ?? '');
-    final rate = TextEditingController(text: old?.rate ?? '4M/4M');
-    final shared = TextEditingController(text: old?.shared ?? '1');
-    final timeout = TextEditingController(text: old?.timeout ?? '');
-    bool saving = false;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        backgroundColor: NovaColors.surface,
-        title: Text(old == null ? 'باقة جديدة' : 'تعديل الباقة', style: const TextStyle(color: NovaColors.goldLight, fontWeight: FontWeight.w800)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          _Field(controller: name, label: 'اسم الباقة'),
-          const SizedBox(height: 9),
-          _Field(controller: rate, label: 'السرعة RX/TX', ltr: true),
-          const SizedBox(height: 9),
-          _Field(controller: shared, label: 'عدد الأجهزة', ltr: true, keyboard: TextInputType.number),
-          const SizedBox(height: 9),
-          _Field(controller: timeout, label: 'مدة الجلسة مثل 1d أو 2h', ltr: true),
-        ]),
-        actions: [
-          TextButton(onPressed: saving ? null : () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: saving ? null : () async {
-              final n = name.text.trim();
-              if (n.isEmpty) { showNovaToast(ctx, 'أدخل اسم الباقة', error: true); return; }
-              setDialog(() => saving = true);
-              final params = <String, String>{
-                'name': n, 'rate-limit': rate.text.trim(),
-                'shared-users': shared.text.trim().isEmpty ? '1' : shared.text.trim(),
-                if (timeout.text.trim().isNotEmpty) 'session-timeout': timeout.text.trim(),
-              };
-              final r = old == null
-                  ? await MikroTikClient.instance.command('/ip/hotspot/user/profile/add', params)
-                  : await MikroTikClient.instance.command('/ip/hotspot/user/profile/set', {'.id': old.id, ...params});
-              if (!ctx.mounted) return;
-              if (r.ok) {
-                Navigator.pop(ctx);
-                showNovaToast(context, 'تم حفظ الباقة');
-                unawaited(_loadProfiles());
-              } else {
-                setDialog(() => saving = false);
-                showNovaToast(ctx, r.error, error: true);
-              }
-            },
-            style: FilledButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark),
-            child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('حفظ'),
-          ),
-        ],
-      )),
-    );
-    name.dispose(); rate.dispose(); shared.dispose(); timeout.dispose();
-  }
-
-  Future<void> _addBinding() async {
-    final mac = TextEditingController(), ip = TextEditingController(), note = TextEditingController();
-    String type = 'bypassed';
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, setDialog) => AlertDialog(
-        backgroundColor: NovaColors.surface,
-        title: const Text('إضافة استثناء أو حظر', style: TextStyle(color: NovaColors.goldLight, fontWeight: FontWeight.w800)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'bypassed', label: Text('VIP'), icon: Icon(Icons.verified_user_rounded)),
-              ButtonSegment(value: 'blocked', label: Text('حظر'), icon: Icon(Icons.block_rounded)),
-            ],
-            selected: {type}, onSelectionChanged: (v) => setDialog(() => type = v.first),
-          ),
-          const SizedBox(height: 10),
-          _Field(controller: mac, label: 'MAC Address', ltr: true),
-          const SizedBox(height: 8),
-          _Field(controller: ip, label: 'IP Address (اختياري)', ltr: true),
-          const SizedBox(height: 8),
-          _Field(controller: note, label: 'ملاحظة'),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('إلغاء')),
-          FilledButton(
-            onPressed: () async {
-              final m = mac.text.trim().toUpperCase(), address = ip.text.trim();
-              if (m.isEmpty && address.isEmpty) { showNovaToast(ctx, 'أدخل MAC أو IP', error: true); return; }
-              final params = <String, String>{
-                'type': type, if (m.isNotEmpty) 'mac-address': m,
-                if (address.isNotEmpty) 'address': address,
-                if (note.text.trim().isNotEmpty) 'comment': note.text.trim(),
-              };
-              final r = await MikroTikClient.instance.command('/ip/hotspot/ip-binding/add', params);
-              if (!ctx.mounted) return;
-              if (r.ok) {
-                Navigator.pop(ctx);
-                showNovaToast(context, 'تم حفظ القاعدة');
-                unawaited(_loadDevices());
-              } else { showNovaToast(ctx, r.error, error: true); }
-            },
-            style: FilledButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark),
-            child: const Text('حفظ على الراوتر'),
-          ),
-        ],
-      )),
-    );
-    mac.dispose(); ip.dispose(); note.dispose();
-  }
-
-  Future<void> _kick(_Session s) async {
-    if (!await _confirm('فصل الجلسة؟', 'سيتم فصل ' + s.user + ' عن الشبكة الآن.')) return;
-    await _command('/ip/hotspot/active/remove', {'.id': s.id}, 'تم فصل الجلسة');
-    if (mounted) unawaited(_pollActive());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final users = _visibleUsers;
-    return Scaffold(
-      backgroundColor: NovaColors.bg,
-      body: SafeArea(child: Column(children: [
-        _header(),
-        _summary(),
-        _tabs(),
-        Expanded(child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 170),
-          child: _tab == _Tab.vouchers ? _voucherPanel(users, key: const ValueKey('vouchers')) :
-            _tab == _Tab.active ? _activePanel(key: const ValueKey('active')) :
-            _tab == _Tab.profiles ? _profilePanel(key: const ValueKey('profiles')) :
-            _devicePanel(key: const ValueKey('devices')),
-        )),
-      ])),
-      floatingActionButton: _tab == _Tab.vouchers
-          ? FloatingActionButton.extended(onPressed: _busy ? null : _createVoucher, backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark, icon: const Icon(Icons.add_rounded), label: const Text('كرت جديد'))
-          : _tab == _Tab.profiles
-              ? FloatingActionButton.extended(onPressed: _createProfile, backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark, icon: const Icon(Icons.add_rounded), label: const Text('باقة جديدة'))
-              : _tab == _Tab.devices
-                  ? FloatingActionButton.extended(onPressed: _addBinding, backgroundColor: NovaColors.gold, foregroundColor: NovaColors.goldTextDark, icon: const Icon(Icons.add_moderator_rounded), label: const Text('قاعدة جهاز'))
-                  : null,
-    );
-  }
-
-  Widget _header() => Padding(
-    padding: const EdgeInsets.fromLTRB(15, 8, 15, 9),
-    child: Row(children: [
-      Container(width: 43, height: 43, decoration: BoxDecoration(gradient: NovaColors.goldGradient, borderRadius: BorderRadius.circular(14)),
-        child: const Icon(Icons.wifi_tethering_rounded, color: NovaColors.goldTextDark, size: 23)),
-      const SizedBox(width: 10),
-      const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('NOVA HOTSPOT', style: TextStyle(color: NovaColors.goldLight, fontSize: 9, letterSpacing: 2, fontWeight: FontWeight.w900)),
-        SizedBox(height: 2),
-        Text('إدارة الهوتسبوت', style: TextStyle(color: NovaColors.text, fontSize: 18, fontWeight: FontWeight.w900)),
-      ])),
-      IconButton(tooltip: 'إنشاء بطاقة سريعة', onPressed: _loading ? null : _createQuickVoucher, icon: const Icon(Icons.bolt_rounded, color: NovaColors.goldLight)),
-      IconButton(tooltip: 'مصنع الكروت الجماعي', onPressed: _loading ? null : _createBatchVouchers, icon: const Icon(Icons.auto_awesome_rounded, color: NovaColors.goldLight)),
-      IconButton(tooltip: 'تحديث', onPressed: _loading ? null : _refresh, icon: Icon(Icons.refresh_rounded, color: _loading ? NovaColors.muted : NovaColors.goldLight)),
-      IconButton(tooltip: 'رجوع', onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_forward_rounded, color: NovaColors.textSub)),
-    ]),
-  );
-
-  Widget _summary() => Container(
-    margin: const EdgeInsets.fromLTRB(14, 0, 14, 11),
-    padding: const EdgeInsets.all(13),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(begin: Alignment.topRight, end: Alignment.bottomLeft, colors: [Color(0xFF211B10), Color(0xFF15161C), Color(0xFF0D0E13)]),
-      borderRadius: BorderRadius.circular(21), border: Border.all(color: NovaColors.borderStrong),
-    ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        const Expanded(child: Text('مركز التحكم', style: TextStyle(color: NovaColors.text, fontWeight: FontWeight.w800, fontSize: 13))),
-        _StatusPill(text: _usersReady ? 'البيانات جاهزة' : 'بانتظار البيانات', color: _usersReady ? NovaColors.online : NovaColors.fresh),
-      ]),
-      const SizedBox(height: 11),
-      Row(children: [
-        _Metric(value: _users.length.toString(), label: 'كل الكروت', color: NovaColors.goldLight),
-        _divider(),
-        _Metric(value: _count('online').toString(), label: 'متصل الآن', color: NovaColors.online),
-        _divider(),
-        _Metric(value: _count('fresh').toString(), label: 'جاهز للبيع', color: NovaColors.sky),
-        _divider(),
-        _Metric(value: _count('expired').toString(), label: 'منتهي', color: NovaColors.offline),
-      ]),
-      if (_loading && !_usersReady) ...[
-        const SizedBox(height: 10),
-        const LinearProgressIndicator(minHeight: 2, color: NovaColors.gold, backgroundColor: Color(0x22FFFFFF)),
-        const SizedBox(height: 5),
-        const Text('تحميل أولي خفيف… ستظهر الواجهة قبل اكتمال بقية البيانات', style: TextStyle(color: NovaColors.muted, fontSize: 10)),
-      ],
-    ]),
-  );
-
-  Widget _divider() => Container(width: 1, height: 31, margin: const EdgeInsets.symmetric(horizontal: 3), color: NovaColors.border);
-
-  Widget _tabs() {
-    const tabs = [
-      (_Tab.vouchers, 'الكروت', Icons.confirmation_number_rounded),
-      (_Tab.active, 'المتصلون', Icons.wifi_rounded),
-      (_Tab.profiles, 'الباقات', Icons.speed_rounded),
-      (_Tab.devices, 'الأجهزة', Icons.devices_rounded),
-    ];
-    return SizedBox(height: 49, child: ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 14), scrollDirection: Axis.horizontal,
-      itemCount: tabs.length, separatorBuilder: (_, __) => const SizedBox(width: 7),
-      itemBuilder: (_, i) {
-        final t = tabs[i], selected = _tab == t.$1;
-        return InkWell(
-          onTap: () => _switchTab(t.$1), borderRadius: BorderRadius.circular(13),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150), padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(gradient: selected ? NovaColors.goldGradient : null, color: selected ? null : NovaColors.surface,
-              borderRadius: BorderRadius.circular(13), border: Border.all(color: selected ? Colors.transparent : NovaColors.border)),
-            child: Row(children: [
-              Icon(t.$3, size: 17, color: selected ? NovaColors.goldTextDark : NovaColors.gold),
-              const SizedBox(width: 6),
-              Text(t.$2, style: TextStyle(color: selected ? NovaColors.goldTextDark : NovaColors.textSub, fontSize: 12, fontWeight: FontWeight.w800)),
-              if (t.$1 == _Tab.active) ...[const SizedBox(width: 6), _StatusPill(text: _sessions.length.toString(), color: selected ? NovaColors.goldTextDark : NovaColors.online)],
-            ]),
-          ),
-        );
-      },
-    ));
-  }
-
-  Widget _voucherPanel(List<_Voucher> users, {Key? key}) => Column(key: key, children: [
-    Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('إدارة البطاقات', style: TextStyle(color: NovaColors.text, fontSize: 15, fontWeight: FontWeight.w900)),
-            SizedBox(height: 2),
-            Text('ابحث، صفِّ، وافتح البطاقة لإدارتها', style: TextStyle(color: NovaColors.muted, fontSize: 10)),
-          ])),
-          _StatusPill(text: users.length.toString() + ' بطاقة', color: NovaColors.gold),
-        ]),
-        const SizedBox(height: 10),
-        TextField(
-        controller: _search, onChanged: _searchChanged,
-        style: const TextStyle(color: NovaColors.text, fontSize: 13),
-        decoration: InputDecoration(
-          hintText: 'ابحث عن كرت أو كلمة مرور أو باقة…',
-          prefixIcon: const Icon(Icons.search_rounded, color: NovaColors.gold),
-          suffixIcon: _search.text.isEmpty ? null : IconButton(icon: const Icon(Icons.close_rounded), onPressed: () { _search.clear(); _searchChanged(''); }),
-          filled: true, fillColor: NovaColors.surface,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: NovaColors.border)),
-          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: const BorderSide(color: NovaColors.border)),
-        ),
-        ),
-      ]),
-    ),
-    SizedBox(height: 38, child: ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 14), scrollDirection: Axis.horizontal,
-      itemCount: _filters.length, separatorBuilder: (_, __) => const SizedBox(width: 6),
-      itemBuilder: (_, i) {
-        final f = _filters[i], selected = _filter == f;
-        return ChoiceChip(
-          label: Text(f), selected: selected, onSelected: (_) => setState(() => _filter = f),
-          selectedColor: NovaColors.gold, backgroundColor: NovaColors.surface,
-          labelStyle: TextStyle(color: selected ? NovaColors.goldTextDark : NovaColors.textSub, fontSize: 10.5, fontWeight: FontWeight.w700),
-          side: BorderSide(color: selected ? Colors.transparent : NovaColors.border),
-          visualDensity: VisualDensity.compact,
-        );
-      },
-    )),
-    const SizedBox(height: 7),
-    Expanded(child: _loading && !_usersReady
-      ? const _Loading(label: 'تحميل حسابات الهوتسبوت')
-      : !_usersReady && _error.isNotEmpty
-        ? _Empty(icon: Icons.cloud_off_rounded, title: 'تعذر تحميل البيانات', subtitle: _error, retry: _refresh)
-        : users.isEmpty
-          ? _Empty(icon: Icons.search_off_rounded, title: _users.isEmpty ? 'لا توجد كروت بعد' : 'لا توجد نتائج مطابقة',
-              subtitle: _users.isEmpty ? 'أنشئ أول كرت من الزر بالأسفل.' : 'غيّر عبارة البحث أو الفلتر.', retry: _refresh)
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(14, 0, 14, 88), itemCount: users.length,
-              itemBuilder: (_, i) => _VoucherTile(user: users[i], onTap: () => _voucherActions(users[i])),
-            )),
-  ]);
-
-  Widget _activePanel({Key? key}) => Column(key: key, children: [
-    Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 7), child: Row(children: [
-      const Expanded(child: Text('الجلسات المتصلة مباشرة', style: TextStyle(color: NovaColors.text, fontSize: 13, fontWeight: FontWeight.w800))),
-      _StatusPill(text: _sessions.length.toString() + ' جلسة', color: NovaColors.online),
-      IconButton(onPressed: _loadingActive ? null : _pollActive, icon: const Icon(Icons.refresh_rounded, color: NovaColors.gold)),
-    ])),
-    Expanded(child: _loadingActive && !_activeReady ? const _Loading(label: 'قراءة الجلسات') :
-      _sessions.isEmpty ? _Empty(icon: Icons.wifi_off_rounded, title: 'لا توجد جلسات نشطة', subtitle: 'ستظهر الاتصالات هنا عند دخول العملاء.', retry: _pollActive) :
-      ListView.builder(padding: const EdgeInsets.fromLTRB(14, 0, 14, 20), itemCount: _sessions.length, itemBuilder: (_, i) {
-        final s = _sessions[i];
-        return _Card(margin: const EdgeInsets.only(bottom: 8), child: Row(children: [
-          const _IconBadge(icon: Icons.wifi_rounded, color: NovaColors.online),
-          const SizedBox(width: 9),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.user, style: const TextStyle(color: NovaColors.text, fontWeight: FontWeight.w800)),
-            Text(s.ip + ' • ' + s.mac, textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.muted, fontSize: 9.5)),
-            Text(fmtUptimeAr(s.uptime) + ' • ' + fmtBytes(s.rx + s.tx), style: const TextStyle(color: NovaColors.textSub, fontSize: 10.5)),
-          ])),
-          IconButton(onPressed: _busy ? null : () => _kick(s), icon: const Icon(Icons.power_settings_new_rounded, color: NovaColors.offline)),
-        ]));
-      })),
-  ]);
-
-  Widget _profilePanel({Key? key}) => Column(key: key, children: [
-    Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 7), child: Row(children: [
-      const Expanded(child: Text('باقات السرعة والصلاحية', style: TextStyle(color: NovaColors.text, fontSize: 13, fontWeight: FontWeight.w800))),
-      _StatusPill(text: _profiles.length.toString() + ' باقة', color: NovaColors.gold),
-      IconButton(onPressed: _loadingProfiles ? null : _loadProfiles, icon: const Icon(Icons.refresh_rounded, color: NovaColors.gold)),
-    ])),
-    Expanded(child: _loadingProfiles && _profiles.isEmpty ? const _Loading(label: 'تحميل الباقات') :
-      _profiles.isEmpty ? _Empty(icon: Icons.layers_outlined, title: 'لم تُقرأ الباقات', subtitle: 'تحقق من صلاحيات API ثم أعد المحاولة.', retry: _loadProfiles) :
-      ListView.builder(padding: const EdgeInsets.fromLTRB(14, 0, 14, 88), itemCount: _profiles.length, itemBuilder: (_, i) {
-        final p = _profiles[i];
-        return _Card(margin: const EdgeInsets.only(bottom: 8), child: Row(children: [
-          const _IconBadge(icon: Icons.speed_rounded, color: NovaColors.gold),
-          const SizedBox(width: 9),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(p.name, style: const TextStyle(color: NovaColors.text, fontWeight: FontWeight.w800)),
-            Text(p.rate + ' • ' + p.shared + ' أجهزة • ' + (p.timeout.isEmpty ? 'مفتوح' : p.timeout), textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.muted, fontSize: 10)),
-          ])),
-          IconButton(onPressed: () => _createProfile(p), icon: const Icon(Icons.edit_rounded, color: NovaColors.gold)),
-          IconButton(onPressed: p.name == 'default' ? null : () async {
-            if (await _confirm('حذف الباقة؟', 'تأكد من عدم وجود حسابات تعتمد عليها.')) {
-              await _command('/ip/hotspot/user/profile/remove', {'.id': p.id}, 'تم حذف الباقة');
-              unawaited(_loadProfiles());
-            }
-          }, icon: const Icon(Icons.delete_outline_rounded, color: NovaColors.offline)),
-        ]));
-      })),
-  ]);
-
-  Widget _devicePanel({Key? key}) => Column(key: key, children: [
-    Padding(padding: const EdgeInsets.fromLTRB(16, 10, 16, 7), child: Row(children: [
-      const Expanded(child: Text('الأجهزة والاستثناءات', style: TextStyle(color: NovaColors.text, fontSize: 13, fontWeight: FontWeight.w800))),
-      _StatusPill(text: _hosts.length.toString() + ' جهاز', color: NovaColors.sky),
-      const SizedBox(width: 5),
-      _StatusPill(text: _bindings.length.toString() + ' قاعدة', color: NovaColors.gold),
-      IconButton(onPressed: _loadingDevices ? null : () => _loadDevices(), icon: const Icon(Icons.refresh_rounded, color: NovaColors.gold)),
-    ])),
-    Expanded(child: _loadingDevices && !_devicesReady ? const _Loading(label: 'قراءة الأجهزة والقواعد') :
-      !_devicesReady ? _Empty(icon: Icons.devices_other_rounded, title: 'البيانات غير جاهزة', subtitle: 'أعد قراءة Hosts و IP-Bindings.', retry: _loadDevices) :
-      ListView(padding: const EdgeInsets.fromLTRB(14, 0, 14, 24), children: [
-        const _Section('الأجهزة المكتشفة'),
-        if (_hosts.isEmpty) const _EmptyLine('لا توجد أجهزة حالياً'),
-        ..._hosts.map((h) => _Card(margin: const EdgeInsets.only(bottom: 7), child: Row(children: [
-          _IconBadge(icon: h.bypassed ? Icons.verified_user_rounded : Icons.devices_rounded, color: h.bypassed ? NovaColors.online : NovaColors.sky),
-          const SizedBox(width: 9),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(h.ip.isEmpty ? 'IP غير متاح' : h.ip, textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.text, fontWeight: FontWeight.w800)),
-            Text(h.mac + ' • ' + (h.authorized ? 'مصرّح' : 'غير مصرّح') + ' • ' + fmtBytes(h.bytes), textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.muted, fontSize: 9.5)),
-          ])),
-          if (h.bypassed) const _StatusPill(text: 'VIP', color: NovaColors.online),
-        ]))),
-        const SizedBox(height: 9),
-        const _Section('قواعد IP-Binding'),
-        if (_bindings.isEmpty) const _EmptyLine('لا توجد قواعد استثناء أو حظر'),
-        ..._bindings.map((b) => _Card(margin: const EdgeInsets.only(bottom: 7), child: Row(children: [
-          _IconBadge(icon: b.type == 'blocked' ? Icons.block_rounded : Icons.verified_user_rounded, color: b.type == 'blocked' ? NovaColors.offline : NovaColors.online),
-          const SizedBox(width: 9),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(b.mac.isEmpty ? b.ip : b.mac, textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.text, fontWeight: FontWeight.w800)),
-            Text(b.type + ' • ' + (b.disabled ? 'معطّل' : 'فعّال') + (b.comment.isEmpty ? '' : ' • ' + b.comment), style: const TextStyle(color: NovaColors.muted, fontSize: 10)),
-          ])),
-          IconButton(onPressed: () async {
-            if (await _confirm('حذف القاعدة؟', 'سيتم حذف IP-Binding من الراوتر.')) {
-              await _command('/ip/hotspot/ip-binding/remove', {'.id': b.id}, 'تم حذف القاعدة');
-              unawaited(_loadDevices());
-            }
-          }, icon: const Icon(Icons.delete_outline_rounded, color: NovaColors.offline)),
-        ]))),
-      ])),
-  ]);
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.child, this.margin = EdgeInsets.zero});
+/* ============================================================================
+ * NOVA PLATINUM FLAGSHIP — HOTSPOT PRIMITIVES
+ * ==========================================================================*/
+
+LinearGradient _metallicGrad(NovaPalette pal) {
+  if (pal.id == NovaThemeId.obsidianGold) {
+    return LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: [pal.g0, pal.g1, pal.g2, pal.g3],
+      stops: const [0.0, 0.35, 0.72, 1.0],
+    );
+  }
+  return const LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFFFFFFFF), Color(0xFFB4C3DC), Color(0xFFEEF4FF), Color(0xFF8A9AB8)],
+    stops: [0.0, 0.45, 0.72, 1.0],
+  );
+}
+
+class _TactileWrap extends StatefulWidget {
   final Widget child;
-  final EdgeInsets margin;
+  final VoidCallback? onTap;
+  const _TactileWrap({required this.child, this.onTap});
+
   @override
-  Widget build(BuildContext context) => Container(
-    margin: margin, padding: const EdgeInsets.all(11),
-    decoration: BoxDecoration(gradient: NovaColors.cardGradient, borderRadius: BorderRadius.circular(17), border: Border.all(color: NovaColors.border)),
-    child: child,
-  );
+  State<_TactileWrap> createState() => _TactileWrapState();
 }
 
-class _VoucherTile extends StatelessWidget {
-  const _VoucherTile({required this.user, required this.onTap});
-  final _Voucher user;
-  final VoidCallback onTap;
+class _TactileWrapState extends State<_TactileWrap> {
+  bool _down = false;
 
   @override
   Widget build(BuildContext context) {
-    final hasDataLimit = user.limitBytes > 0;
-    final timeLimit = parseDurationSeconds(user.limitUptime);
-    final dataRatio = hasDataLimit ? (user.used / user.limitBytes).clamp(0.0, 1.0) : 0.0;
-    final timeRatio = timeLimit > 0
-        ? (parseDurationSeconds(user.uptime) / timeLimit).clamp(0.0, 1.0)
-        : 0.0;
-    final hasLimits = hasDataLimit || timeLimit > 0;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          begin: Alignment.topRight, end: Alignment.bottomLeft,
-          colors: [Color(0xFF292317), Color(0xFF171920), Color(0xFF0B0D13)],
-          stops: [0, .48, 1],
-        ),
-        border: Border.all(color: user.color.withOpacity(.38)),
-        boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 18, offset: Offset(0, 8))],
+    if (widget.onTap == null) return widget.child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: () {
+        _hapticLight();
+        widget.onTap?.call();
+      },
+      child: AnimatedScale(
+        scale: _down ? 0.966 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
       ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(21),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Container(
-                  width: 38, height: 38,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [user.color.withOpacity(.24), user.color.withOpacity(.07)]),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(color: user.color.withOpacity(.42)),
+    );
+  }
+}
+
+class _NumText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  const _NumText(this.text, {this.style, this.maxLines, this.overflow});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        text,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: (style ?? const TextStyle()).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
+    );
+  }
+}
+
+class _GlassBtn extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final bool metallic;
+  final String? tooltip;
+  final VoidCallback? onTap;
+
+  const _GlassBtn({
+    required this.icon,
+    this.iconColor,
+    this.metallic = false,
+    this.tooltip,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final Widget btn = Opacity(
+      opacity: onTap == null ? 0.45 : 1.0,
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          width: 37,
+          height: 37,
+          decoration: metallic
+              ? BoxDecoration(
+                  gradient: _metallicGrad(pal),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withAlpha(0x66), width: 0.8),
+                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 5))],
+                )
+              : BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [pal.cardTop, pal.cardBot],
                   ),
-                  child: Icon(Icons.confirmation_number_rounded, color: user.color, size: 20),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withAlpha(0x1A), width: 1),
+                  boxShadow: const [BoxShadow(color: Color(0x50000000), blurRadius: 12, offset: Offset(0, 5))],
                 ),
-                const SizedBox(width: 10),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('NOVA  •  HOTSPOT PASS',
-                    style: TextStyle(color: NovaColors.gold, fontSize: 9, letterSpacing: 1.35, fontWeight: FontWeight.w900)),
-                  const SizedBox(height: 3),
-                  Text(user.profile, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: NovaColors.textSub, fontSize: 11, fontWeight: FontWeight.w600)),
-                ])),
-                _StatusPill(text: user.status, color: user.color),
-                const SizedBox(width: 5),
-                const Icon(Icons.more_vert_rounded, color: NovaColors.muted, size: 19),
-              ]),
-              const SizedBox(height: 13),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF090A0F).withOpacity(.78),
-                  borderRadius: BorderRadius.circular(15),
-                  border: Border.all(color: NovaColors.border),
-                ),
-                child: Row(children: [
-                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    const Text('اسم البطاقة', style: TextStyle(color: NovaColors.muted, fontSize: 9, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    Directionality(textDirection: TextDirection.ltr, child: Text(user.name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: NovaColors.goldLight, fontSize: 22, fontWeight: FontWeight.w900, letterSpacing: 1.15))),
-                  ])),
-                  Container(width: 1, height: 38, margin: const EdgeInsets.symmetric(horizontal: 12), color: NovaColors.border),
-                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    const Text('الحالة', style: TextStyle(color: NovaColors.muted, fontSize: 9)),
-                    const SizedBox(height: 5),
-                    Row(mainAxisSize: MainAxisSize.min, children: [
-                      Container(width: 6, height: 6, decoration: BoxDecoration(color: user.color, shape: BoxShape.circle)),
-                      const SizedBox(width: 5),
-                      Text(user.status, style: TextStyle(color: user.color, fontSize: 11, fontWeight: FontWeight.w800)),
-                    ]),
-                  ]),
-                ]),
+          child: Icon(icon, size: 18, color: metallic ? pal.gDark : (iconColor ?? pal.text)),
+        ),
+      ),
+    );
+    return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
+  }
+}
+
+class _MiniArcPainter extends CustomPainter {
+  final double fraction;
+  final Color startColor;
+  final Color endColor;
+
+  const _MiniArcPainter({
+    required this.fraction,
+    required this.startColor,
+    required this.endColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height * 0.62;
+    final r = math.min(size.width * 0.44, size.height * 0.56);
+    final rect = Rect.fromCircle(center: Offset(cx, cy), radius: r);
+    const startRad = 140.0 * math.pi / 180.0;
+    const totalRad = 260.0 * math.pi / 180.0;
+
+    canvas.drawArc(
+      rect,
+      startRad,
+      totalRad,
+      false,
+      Paint()
+        ..color = Colors.white.withAlpha(0x1A)
+        ..strokeWidth = 4.2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final active = math.max(0.06, fraction) * totalRad;
+    final shader = SweepGradient(
+      startAngle: startRad,
+      endAngle: startRad + totalRad,
+      colors: [startColor, endColor, Colors.white],
+      stops: const [0.0, 0.72, 1.0],
+    ).createShader(rect);
+
+    canvas.drawArc(
+      rect,
+      startRad,
+      active,
+      false,
+      Paint()
+        ..shader = shader
+        ..strokeWidth = 7.2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawArc(
+      rect,
+      startRad,
+      active,
+      false,
+      Paint()
+        ..shader = shader
+        ..strokeWidth = 4.2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniArcPainter old) =>
+      old.fraction != fraction || old.startColor != startColor || old.endColor != endColor;
+}
+
+class _StageCounter extends StatelessWidget {
+  final String value;
+  final String label;
+  final Color color;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _StageCounter({
+    required this.value,
+    required this.label,
+    required this.color,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Expanded(
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 3.5, horizontal: 2),
+          decoration: BoxDecoration(
+            color: active ? color.withAlpha(0x24) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: active ? Border.all(color: color.withAlpha(0x75)) : null,
+          ),
+          child: Column(
+            children: [
+              _NumText(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: active ? color : pal.text, fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.12),
               ),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(child: _voucherMeta(Icons.layers_rounded, 'الباقة', user.profile)),
-                const SizedBox(width: 8),
-                Expanded(child: _voucherMeta(Icons.router_outlined, 'عنوان IP', user.ip.isEmpty ? 'غير متصل' : user.ip, ltr: true)),
-              ]),
-              if (hasLimits) ...[
-                const SizedBox(height: 12),
-                Container(height: 1, color: NovaColors.border),
-                const SizedBox(height: 10),
-                if (hasDataLimit) _Bar(
-                  label: 'الاستهلاك  •  \${fmtBytes(user.used)} من \${fmtBytes(user.limitBytes)}',
-                  value: dataRatio, color: dataRatio > .9 ? NovaColors.offline : NovaColors.gold),
-                if (hasDataLimit && timeLimit > 0) const SizedBox(height: 9),
-                if (timeLimit > 0) _Bar(
-                  label: 'الوقت  •  \${fmtUptimeAr(user.uptime)} من \${fmtUptimeAr(user.limitUptime)}',
-                  value: timeRatio, color: timeRatio > .9 ? NovaColors.offline : NovaColors.sky),
-              ] else ...[
-                const SizedBox(height: 9),
-                Row(children: [
-                  const Icon(Icons.all_inclusive_rounded, size: 15, color: NovaColors.online),
-                  const SizedBox(width: 5),
-                  const Text('بدون حدود استخدام محددة', style: TextStyle(color: NovaColors.online, fontSize: 10, fontWeight: FontWeight.w700)),
-                  const Spacer(),
-                  const Text('إدارة البطاقة', style: TextStyle(color: NovaColors.gold, fontSize: 10, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 1.5),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 5.5, height: 5.5, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
                   const SizedBox(width: 4),
-                  const Icon(Icons.arrow_back_ios_new_rounded, color: NovaColors.gold, size: 10),
-                ]),
-              ],
-            ]),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: active ? pal.text : pal.muted, fontSize: 10, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
@@ -1229,185 +2629,431 @@ class _VoucherTile extends StatelessWidget {
   }
 }
 
-Widget _voucherMeta(IconData icon, String label, String value, {bool ltr = false}) {
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-    decoration: BoxDecoration(
-      color: Colors.white.withOpacity(.025),
-      borderRadius: BorderRadius.circular(11),
-      border: Border.all(color: NovaColors.border),
-    ),
-    child: Row(children: [
-      Icon(icon, size: 14, color: NovaColors.muted),
-      const SizedBox(width: 6),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: NovaColors.muted, fontSize: 8.5)),
-        const SizedBox(height: 2),
-        Directionality(
-          textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-          child: Text(value, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: NovaColors.textSub, fontSize: 10, fontWeight: FontWeight.w700)),
-        ),
-      ])),
-    ]),
-  );
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar({required this.label, required this.value, required this.color});
-  final String label;
-  final double value;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: NovaColors.muted, fontSize: 9)),
-    const SizedBox(height: 4),
-    ClipRRect(borderRadius: BorderRadius.circular(20), child: LinearProgressIndicator(value: value, minHeight: 5, color: color, backgroundColor: const Color(0x22FFFFFF))),
-  ]);
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric({required this.value, required this.label, required this.color});
-  final String value, label;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Expanded(child: Column(children: [
-    Text(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w900)),
-    const SizedBox(height: 3),
-    Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: NovaColors.muted, fontSize: 9)),
-  ]));
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.text, required this.color});
+class _MicroPill extends StatelessWidget {
   final String text;
+  final IconData? icon;
   final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(color: color.withOpacity(.13), borderRadius: BorderRadius.circular(30), border: Border.all(color: color.withOpacity(.3))),
-    child: Text(text, style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w800)),
-  );
-}
-
-class _IconBadge extends StatelessWidget {
-  const _IconBadge({required this.icon, required this.color});
-  final IconData icon;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 37, height: 37, decoration: BoxDecoration(color: color.withOpacity(.12), borderRadius: BorderRadius.circular(12), border: Border.all(color: color.withOpacity(.25))),
-    child: Icon(icon, color: color, size: 18),
-  );
-}
-
-class _Loading extends StatelessWidget {
-  const _Loading({required this.label});
-  final String label;
-  @override
-  Widget build(BuildContext context) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    const SizedBox(width: 27, height: 27, child: CircularProgressIndicator(strokeWidth: 2.4, color: NovaColors.gold)),
-    const SizedBox(height: 11),
-    Text(label, style: const TextStyle(color: NovaColors.textSub, fontSize: 11)),
-  ]));
-}
-
-class _Empty extends StatelessWidget {
-  const _Empty({required this.icon, required this.title, required this.subtitle, required this.retry});
-  final IconData icon;
-  final String title, subtitle;
-  final VoidCallback retry;
-  @override
-  Widget build(BuildContext context) => Center(child: Padding(
-    padding: const EdgeInsets.all(24),
-    child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, color: NovaColors.gold, size: 36),
-      const SizedBox(height: 10),
-      Text(title, style: const TextStyle(color: NovaColors.text, fontSize: 14, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 5),
-      Text(subtitle, textAlign: TextAlign.center, style: const TextStyle(color: NovaColors.muted, fontSize: 11)),
-      const SizedBox(height: 10),
-      TextButton.icon(onPressed: retry, icon: const Icon(Icons.refresh_rounded), label: const Text('إعادة المحاولة')),
-    ]),
-  ));
-}
-
-class _StudioSectionLabel extends StatelessWidget {
-  const _StudioSectionLabel({required this.icon, required this.title});
-  final IconData icon;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) => Row(children: [
-    Icon(icon, color: NovaColors.gold, size: 17),
-    const SizedBox(width: 7),
-    Text(title, style: const TextStyle(
-      color: NovaColors.goldLight,
-      fontSize: 12,
-      fontWeight: FontWeight.w900,
-    )),
-  ]);
-}
-
-class _Section extends StatelessWidget {
-  const _Section(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.fromLTRB(2, 8, 2, 8), child: Text(text, style: const TextStyle(color: NovaColors.goldLight, fontSize: 12, fontWeight: FontWeight.w800)));
-}
-
-class _EmptyLine extends StatelessWidget {
-  const _EmptyLine(this.text);
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: NovaColors.muted, fontSize: 10.5)));
-}
-
-class _Sheet extends StatelessWidget {
-  const _Sheet({required this.title, required this.subtitle, required this.children});
-  final String title, subtitle;
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: EdgeInsets.fromLTRB(17, 14, 17, 18 + MediaQuery.paddingOf(context).bottom),
-    decoration: const BoxDecoration(color: NovaColors.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(25)), border: Border(top: BorderSide(color: NovaColors.borderStrong))),
-    child: SafeArea(top: false, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: NovaColors.muted, borderRadius: BorderRadius.circular(9)))),
-      const SizedBox(height: 14),
-      Text(title, textDirection: TextDirection.ltr, style: const TextStyle(color: NovaColors.goldLight, fontSize: 18, fontWeight: FontWeight.w900)),
-      const SizedBox(height: 4),
-      Text(subtitle, style: const TextStyle(color: NovaColors.muted, fontSize: 10.5)),
-      const SizedBox(height: 12),
-      ...children,
-    ]))),
-  );
-}
-
-class _Action extends StatelessWidget {
-  const _Action({required this.icon, required this.title, required this.onTap, this.danger = false});
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
-  final bool danger;
-  @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero, leading: Icon(icon, color: danger ? NovaColors.offline : NovaColors.gold),
-    title: Text(title, style: TextStyle(color: danger ? NovaColors.offline : NovaColors.text, fontSize: 12.5, fontWeight: FontWeight.w700)),
-    onTap: onTap,
-  );
-}
-
-class _Field extends StatelessWidget {
-  const _Field({required this.controller, required this.label, this.ltr = false, this.keyboard});
-  final TextEditingController controller;
-  final String label;
   final bool ltr;
-  final TextInputType? keyboard;
+
+  const _MicroPill({required this.text, this.icon, required this.color, this.ltr = false});
+
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller, keyboardType: keyboard,
-    textDirection: ltr ? TextDirection.ltr : TextDirection.rtl,
-    style: const TextStyle(color: NovaColors.text, fontSize: 12.5),
-    decoration: InputDecoration(labelText: label, filled: true, fillColor: NovaColors.surfaceInput, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
-  );
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: color.withAlpha(0x1C),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withAlpha(0x46), width: 0.75),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 10.5, color: color),
+            const SizedBox(width: 3),
+          ],
+          Flexible(
+            child: ltr
+                ? _NumText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700))
+                : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+  final Color? dot;
+
+  const _FilterPill(this.label, this.active, this.onTap, {this.dot});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(left: 5),
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          decoration: BoxDecoration(
+            gradient: active ? _metallicGrad(pal) : null,
+            color: active ? null : pal.cardTop.withAlpha(0xDF),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: active ? Colors.white.withAlpha(0x88) : Colors.white.withAlpha(0x1A), width: 0.9),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (dot != null && !active) ...[
+                Container(width: 6, height: 6, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+                const SizedBox(width: 5),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  color: active ? pal.gDark : pal.text,
+                  fontSize: 11.2,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileChip extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _ProfileChip(this.label, this.active, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final accent = pal.id == NovaThemeId.obsidianGold ? pal.g1 : pal.sky;
+    return Padding(
+      padding: const EdgeInsets.only(left: 5),
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: active ? accent.withAlpha(0x28) : Colors.white.withAlpha(0x09),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: active ? accent.withAlpha(0xAA) : Colors.white.withAlpha(0x16), width: 0.9),
+          ),
+          child: Center(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: active ? accent : pal.sub,
+                fontSize: 10.6,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlatinumSheetShell extends StatelessWidget {
+  final String? title;
+  final String? subtitle;
+  final Widget child;
+
+  const _PlatinumSheetShell({this.title, this.subtitle, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final accent = pal.id == NovaThemeId.obsidianGold ? pal.g2 : pal.sky;
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.90),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.cardTop, pal.cardBot]),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border(top: BorderSide(color: accent.withAlpha(0x88), width: 1.2)),
+      ),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 18 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: Container(width: 40, height: 3.8, decoration: BoxDecoration(color: Colors.white.withAlpha(0x2C), borderRadius: BorderRadius.circular(99)))),
+          if (title != null && title!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800)),
+          ],
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2.5),
+            Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 11.6)),
+          ],
+          const SizedBox(height: 12),
+          Flexible(child: SingleChildScrollView(child: child)),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlatBtn extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool primary;
+  final bool danger;
+  final double height;
+  final Gradient? gradient;
+  final Color? textColor;
+  final VoidCallback? onTap;
+
+  const _PlatBtn({
+    required this.label,
+    this.icon,
+    this.primary = false,
+    this.danger = false,
+    this.height = 46,
+    this.gradient,
+    this.textColor,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final grad = gradient ?? (primary ? _metallicGrad(pal) : null);
+    final fg = textColor ?? (primary ? pal.gDark : (danger ? pal.err : pal.text));
+    return Opacity(
+      opacity: onTap == null ? 0.45 : 1.0,
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(
+            gradient: grad,
+            color: grad == null ? (danger ? pal.errBg : Colors.white.withAlpha(0x0C)) : null,
+            borderRadius: BorderRadius.circular(14),
+            border: grad != null
+                ? Border.all(color: Colors.white.withAlpha(0x45), width: 0.8)
+                : Border.all(color: danger ? pal.err.withAlpha(0x70) : Colors.white.withAlpha(0x1C)),
+            boxShadow: grad == null
+                ? null
+                : [const BoxShadow(color: Color(0x45000000), blurRadius: 14, offset: Offset(0, 5))],
+          ),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[Icon(icon, color: fg, size: 17), const SizedBox(width: 6)],
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: fg, fontSize: 13.2, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetStatMini extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  const _SheetStatMini({required this.label, required this.value, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Column(
+      children: [
+        _NumText(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 1.5),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 9.8)),
+      ],
+    );
+  }
+}
+
+class _SheetTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color color;
+  final Color deep;
+  final VoidCallback? onTap;
+
+  const _SheetTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.color,
+    required this.deep,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Opacity(
+      opacity: onTap == null ? 0.42 : 1.0,
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(0x09),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withAlpha(0x16)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white.withAlpha(0x20)),
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.3, -0.8),
+                    radius: 1.2,
+                    colors: [color.withAlpha(0x45), pal.bg.withAlpha(0xEE)],
+                  ),
+                  boxShadow: [BoxShadow(color: deep.withAlpha(0x35), blurRadius: 8)],
+                ),
+                child: Icon(icon, color: color, size: 18),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(title, style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(subtitle, style: TextStyle(color: pal.muted, fontSize: 9.8), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+double _assignedLimitBps(String raw) {
+  if (raw.trim().isEmpty || raw == '0/0') return 0;
+  final match = RegExp(r'(\d+(?:\.\d+)?)([KMG]?)', caseSensitive: false).allMatches(raw);
+  double maxBps = 0;
+  for (final m in match) {
+    final n = double.tryParse(m.group(1) ?? '') ?? 0;
+    final unit = (m.group(2) ?? '').toUpperCase();
+    final multiplier = unit == 'G' ? 1000000000.0 : unit == 'M' ? 1000000.0 : unit == 'K' ? 1000.0 : 1.0;
+    maxBps = math.max(maxBps, n * multiplier);
+  }
+  return maxBps;
+}
+
+class _SpeedRing extends StatelessWidget {
+  final _HsSpeed speed;
+  final String assignedLimit;
+
+  const _SpeedRing({required this.speed, required this.assignedLimit});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final dl = fmtSpeedParts(speed.dlBps);
+    final ul = fmtSpeedParts(speed.ulBps);
+    final limitBps = _assignedLimitBps(assignedLimit);
+    final pct = limitBps > 0 ? (speed.dlBps / limitBps).clamp(0.05, 1.0) : (speed.dlBps > 0 ? 0.28 : 0.08);
+    final col = speed.dlBps >= 3500000
+        ? pal.err
+        : (speed.dlBps >= 1500000 ? pal.warn : pal.ok);
+
+    return SizedBox(
+      width: 52,
+      child: Column(
+        children: [
+          SizedBox(
+            width: 46,
+            height: 46,
+            child: CustomPaint(
+              painter: _RingPainter(pct: pct, color: col),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _NumText(dl.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 11.4, fontWeight: FontWeight.w800, height: 1.05)),
+                    _NumText(dl.unit, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 7.6, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          _NumText(
+            '↑ ${ul.value}${ul.unit == 'Mbps' ? 'M' : 'K'}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: pal.sub, fontSize: 8.8, fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  final double pct;
+  final Color color;
+  const _RingPainter({required this.pct, required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = (size.width / 2) - 4;
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.white.withAlpha(0x16)
+        ..strokeWidth = 3.6
+        ..style = PaintingStyle.stroke,
+    );
+
+    if (pct > 0) {
+      final sweep = 2 * math.pi * pct;
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        sweep,
+        false,
+        Paint()
+          ..color = color.withAlpha(0x66)
+          ..strokeWidth = 6.5
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
+      );
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..strokeWidth = 3.6
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter oldDelegate) =>
+      oldDelegate.pct != pct || oldDelegate.color != color;
 }
