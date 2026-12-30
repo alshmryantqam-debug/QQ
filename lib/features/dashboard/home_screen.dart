@@ -26,15 +26,14 @@ import '../whatsapp/whatsapp_hub_screen.dart';
 /// ============================================================================
 /// NOVA PLATINUM CHRONO — FLAGSHIP HOME SCREEN (lib/features/dashboard/home_screen.dart)
 /// Deep-Navy & Brushed-Metallic luxury cockpit engineered for RouterOS v7:
-///  • Clean executive top bar (Brushed Metallic N badge, Router Switcher, Search, Alerts, Theme)
-///  • Ultra-crisp Hero Swiss Speed Dial (60-tick precision arc, 60fps smooth tween, live UL pill)
-///  • Discreet WAN selector & 3-second Speed Test tucked in the open bottom mouth of the dial
-///  • 4-Column Hardware Vitals Bar (CPU, RAM, Temp/Volt, Live Ping) with status indicators
-///  • Live Spinning Radar Problem Scanner + Health Score index (4-table Ghost Hunter)
-///  • 3-Column Subscribers Bar (Active, Broadband PPPoE, Hotspot)
-///  • 12-Tile Embossed-Well Network Management Grid + Emerald Sales/ShamCash Banner
-///  • Floating Pill Bottom Navigation Bar with raised Metallic Center Scan FAB
-///  • 100% Real RouterOS v7 API integration + all 4 Nova themes + PIN Vault
+///  • Executive top bar (Metallic N emblem, Router Switcher, Search, Alerts, Theme)
+///  • Hero Swiss 50-tick Speed Dial (clean top row, glowing arc, UL capsule, WAN + SpeedTest)
+///  • 4-Column Hardware Vitals Bar (CPU, RAM, Temp/Volt, Ping) + Uptime & Network Clock
+///  • Spinning Radar Problem Scanner + Health Score + 3-Column Live Subscribers Summary
+///  • Unified 12-Tile Platinum Embossed Service Grid (all essential network tools)
+///  • Emerald ShamCash/Billing Banner + 4 Full-Width Pro Network Cards
+///  • Floating Pill Bottom Nav Bar with raised Metallic Center Scan Orb
+///  • 100% Real RouterOS v7 API integration, 4 Nova themes, PIN Vault & overflow-safe layout
 /// ============================================================================
 
 const String _kPinKey = 'nova_vault_pin_v1';
@@ -989,12 +988,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     final healthCol = healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err);
     final salesSub = _monthIncome > 0
         ? '${_monthIncome % 1 == 0 ? _monthIncome.toInt() : _monthIncome.toStringAsFixed(1)}\$'
-        : '0\$';
+        : '';
     final activeTotal = _pppActive + _hsActive;
     final accentPrimary = pal.id == NovaThemeId.obsidianGold ? pal.g1 : pal.sky;
     final accentDeep = pal.id == NovaThemeId.obsidianGold ? pal.g3 : pal.blue;
     final dialMax = _dialMaxMbps();
     final pingCol = _pingColor(pal);
+    final animDur = widget.enableLivePolling ? const Duration(milliseconds: 700) : Duration.zero;
 
     return PopScope(
       canPop: false,
@@ -1013,7 +1013,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Deep luxury backdrop + calibrated radial top bloom
             NovaBackdrop(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -1034,18 +1033,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       // 1. LUXURY EXECUTIVE TOP BAR (Brushed Metallic Emblem)
                       // =========================================================
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                        padding: const EdgeInsets.fromLTRB(15, 10, 15, 8),
                         child: Row(
                           children: [
-                            // Metallic Brand Badge + Router Identity (Tap -> Router Switcher)
                             Expanded(
                               child: _TactileWrap(
                                 onTap: _openQuickRouterSwitcher,
                                 child: Row(
                                   children: [
                                     Container(
-                                      width: 44,
-                                      height: 44,
+                                      width: 42,
+                                      height: 42,
                                       decoration: BoxDecoration(
                                         gradient: _metallicGrad(pal),
                                         borderRadius: BorderRadius.circular(14),
@@ -1059,14 +1057,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           'N',
                                           style: TextStyle(
                                             color: pal.gDark,
-                                            fontSize: 22,
+                                            fontSize: 21,
                                             fontWeight: FontWeight.w800,
-                                            letterSpacing: -0.5,
                                           ),
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 11),
+                                    const SizedBox(width: 10),
                                     Expanded(
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1081,13 +1078,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                   overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(
                                                     color: pal.text,
-                                                    fontSize: 17,
+                                                    fontSize: 16.5,
                                                     fontWeight: FontWeight.w700,
                                                     height: 1.15,
                                                   ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 4),
+                                              const SizedBox(width: 3),
                                               Icon(Icons.keyboard_arrow_down_rounded, color: accentPrimary, size: 17),
                                             ],
                                           ),
@@ -1117,21 +1114,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                 },
                                               ),
                                               const SizedBox(width: 5),
-                                              Text(
-                                                _error.isNotEmpty ? 'غير متصل' : 'متصل',
-                                                style: TextStyle(
-                                                  color: _error.isNotEmpty ? pal.err : pal.ok,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 6),
                                               Flexible(
-                                                child: _NumText(
-                                                  widget.routerProfile.host,
+                                                child: Text(
+                                                  '${_error.isNotEmpty ? 'غير متصل' : 'متصل'} • ${widget.routerProfile.host}',
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(color: pal.muted, fontSize: 11),
+                                                  style: TextStyle(
+                                                    color: _error.isNotEmpty ? pal.err : pal.muted,
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w500,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -1143,18 +1135,18 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6),
                             _GlassIconBtn(
                               icon: Icons.search_rounded,
                               onTap: () => _openSheet(const _GlobalSearchSheet()),
                             ),
-                            const SizedBox(width: 7),
+                            const SizedBox(width: 6),
                             _GlassIconBtn(
                               icon: Icons.notifications_none_rounded,
                               badgeCount: _alerts.length,
                               onTap: _openAlertsAndLogs,
                             ),
-                            const SizedBox(width: 7),
+                            const SizedBox(width: 6),
                             _GlassIconBtn(
                               icon: Icons.palette_outlined,
                               onTap: _openThemePicker,
@@ -1174,7 +1166,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           child: SingleChildScrollView(
                             controller: _scrollCtrl,
                             physics: const AlwaysScrollableScrollPhysics(),
-                            padding: EdgeInsets.fromLTRB(15, 6, 15, 114 + MediaQuery.of(context).padding.bottom),
+                            padding: EdgeInsets.fromLTRB(15, 6, 15, 118 + MediaQuery.of(context).padding.bottom),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -1242,7 +1234,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       child: Column(
                                         crossAxisAlignment: CrossAxisAlignment.stretch,
                                         children: [
-                                          // Clean Top Row: Board + Version ONLY (Zero clutter above dial)
+                                          // Clean Top Row: Board + Version ONLY
                                           Row(
                                             children: [
                                               Expanded(
@@ -1257,17 +1249,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
-                                              _NumText(
-                                                _version,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                                              Flexible(
+                                                child: _NumText(
+                                                  _version,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                                                ),
                                               ),
                                             ],
                                           ),
                                           const SizedBox(height: 6),
 
-                                          // Swiss Precision Speed Dial (Tap -> Live Dual Wave & Top-5 Hogs)
+                                          // Swiss Precision Speed Dial (Overflow-proof FittedBox)
                                           Center(
                                             child: _TactileWrap(
                                               onTap: () => _openSheet(_TrafficAndHogsSheet(
@@ -1278,75 +1272,80 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                 topIfaces: _topIfaces,
                                                 topHogs: _topHogs,
                                               )),
-                                              child: SizedBox(
-                                                width: 288,
-                                                height: 222,
-                                                child: TweenAnimationBuilder<double>(
-                                                  tween: Tween<double>(end: (_dlMbps / dialMax).clamp(0.0, 1.0)),
-                                                  duration: const Duration(milliseconds: 760),
-                                                  curve: Curves.easeOutCubic,
-                                                  builder: (_, frac, child) => CustomPaint(
-                                                    painter: _SwissDialPainter(
-                                                      fraction: frac,
-                                                      startColor: accentDeep,
-                                                      endColor: accentPrimary,
-                                                      tickLit: pal.text,
+                                              child: FittedBox(
+                                                fit: BoxFit.scaleDown,
+                                                child: SizedBox(
+                                                  width: 284,
+                                                  height: 218,
+                                                  child: TweenAnimationBuilder<double>(
+                                                    tween: Tween<double>(end: (_dlMbps / dialMax).clamp(0.0, 1.0)),
+                                                    duration: animDur,
+                                                    curve: Curves.easeOutCubic,
+                                                    builder: (_, frac, child) => CustomPaint(
+                                                      painter: _SwissDialPainter(
+                                                        fraction: frac,
+                                                        startColor: accentDeep,
+                                                        endColor: accentPrimary,
+                                                        tickLit: pal.text,
+                                                      ),
+                                                      child: child,
                                                     ),
-                                                    child: child,
-                                                  ),
-                                                  child: Padding(
-                                                    padding: const EdgeInsets.only(top: 52),
-                                                    child: Column(
-                                                      mainAxisSize: MainAxisSize.min,
-                                                      children: [
-                                                        Text(
-                                                          'سرعة التنزيل',
-                                                          style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500),
-                                                        ),
-                                                        const SizedBox(height: 1),
-                                                        _NumText(
-                                                          _dlMbps.toStringAsFixed(1),
-                                                          style: TextStyle(
-                                                            color: pal.text,
-                                                            fontSize: 50,
-                                                            fontWeight: FontWeight.w300,
-                                                            height: 1.06,
-                                                            letterSpacing: -1.5,
-                                                          ),
-                                                        ),
-                                                        _NumText(
-                                                          'Mbps',
-                                                          style: TextStyle(
-                                                            color: accentPrimary,
-                                                            fontSize: 13,
-                                                            fontWeight: FontWeight.w700,
-                                                            letterSpacing: 0.4,
-                                                          ),
-                                                        ),
-                                                        const SizedBox(height: 8),
-                                                        // Subtle Upload Capsule
-                                                        Container(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3.5),
-                                                          decoration: BoxDecoration(
-                                                            color: Colors.white.withAlpha(0x0C),
-                                                            borderRadius: BorderRadius.circular(99),
-                                                            border: Border.all(color: Colors.white.withAlpha(0x16)),
-                                                          ),
-                                                          child: Row(
-                                                            mainAxisSize: MainAxisSize.min,
-                                                            children: [
-                                                              Icon(Icons.arrow_upward_rounded, color: accentPrimary, size: 13),
-                                                              const SizedBox(width: 4),
-                                                              _NumText(
-                                                                _ulMbps.toStringAsFixed(2),
-                                                                style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w600),
+                                                    child: Padding(
+                                                      padding: const EdgeInsets.fromLTRB(28, 48, 28, 12),
+                                                      child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Column(
+                                                          mainAxisSize: MainAxisSize.min,
+                                                          children: [
+                                                            Text(
+                                                              'سرعة النت',
+                                                              style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                                                            ),
+                                                            const SizedBox(height: 1),
+                                                            _NumText(
+                                                              _dlMbps.toStringAsFixed(1),
+                                                              style: TextStyle(
+                                                                color: pal.text,
+                                                                fontSize: 48,
+                                                                fontWeight: FontWeight.w300,
+                                                                height: 1.05,
+                                                                letterSpacing: -1.5,
                                                               ),
-                                                              const SizedBox(width: 4),
-                                                              Text('رفع', style: TextStyle(color: pal.muted, fontSize: 10.5)),
-                                                            ],
-                                                          ),
+                                                            ),
+                                                            _NumText(
+                                                              'Mbps',
+                                                              style: TextStyle(
+                                                                color: accentPrimary,
+                                                                fontSize: 13,
+                                                                fontWeight: FontWeight.w700,
+                                                                letterSpacing: 0.4,
+                                                              ),
+                                                            ),
+                                                            const SizedBox(height: 7),
+                                                            Container(
+                                                              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3.5),
+                                                              decoration: BoxDecoration(
+                                                                color: Colors.white.withAlpha(0x0C),
+                                                                borderRadius: BorderRadius.circular(99),
+                                                                border: Border.all(color: Colors.white.withAlpha(0x16)),
+                                                              ),
+                                                              child: Row(
+                                                                mainAxisSize: MainAxisSize.min,
+                                                                children: [
+                                                                  Icon(Icons.arrow_upward_rounded, color: accentPrimary, size: 13),
+                                                                  const SizedBox(width: 4),
+                                                                  _NumText(
+                                                                    _ulMbps.toStringAsFixed(2),
+                                                                    style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w600),
+                                                                  ),
+                                                                  const SizedBox(width: 4),
+                                                                  Text('رفع', style: TextStyle(color: pal.muted, fontSize: 10.5)),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ],
                                                         ),
-                                                      ],
+                                                      ),
                                                     ),
                                                   ),
                                                 ),
@@ -1354,11 +1353,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                             ),
                                           ),
 
-                                          // Discreet WAN Port & Speed Test Pills tucked cleanly in dial bottom mouth
+                                          // Discreet WAN Port & Speed Test Chips (Wrap = 0 overflow)
                                           Padding(
                                             padding: const EdgeInsets.only(bottom: 11),
-                                            child: Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
+                                            child: Wrap(
+                                              alignment: WrapAlignment.center,
+                                              spacing: 8,
+                                              runSpacing: 6,
                                               children: [
                                                 _DialMicroChip(
                                                   icon: Icons.tune_rounded,
@@ -1367,7 +1368,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                   ltr: true,
                                                   onTap: _openWanPicker,
                                                 ),
-                                                const SizedBox(width: 8),
                                                 _DialMicroChip(
                                                   icon: Icons.speed_rounded,
                                                   label: 'قياس السرعة',
@@ -1432,29 +1432,28 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   ),
                                 ),
 
-                                // Subtle Uptime & Device Clock Strip
+                                // Subtle Uptime & Network Clock Strip
                                 Padding(
-                                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+                                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          'يعمل منذ $_uptime',
+                                          'مدة التشغيل: $_uptime',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(color: pal.muted, fontSize: 11),
                                         ),
                                       ),
                                       const SizedBox(width: 8),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text('وقت الجهاز ', style: TextStyle(color: pal.muted, fontSize: 11)),
-                                          _NumText(
-                                            _clockDisplay,
-                                            style: TextStyle(color: pal.sub, fontSize: 11, fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
+                                      Flexible(
+                                        child: Text(
+                                          'وقت الشبكة: $_clockDisplay',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.end,
+                                          style: TextStyle(color: pal.sub, fontSize: 11, fontWeight: FontWeight.w500),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -1478,20 +1477,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           accent: accentPrimary,
                                           scanning: _scanning,
                                         ),
-                                        const SizedBox(width: 13),
+                                        const SizedBox(width: 12),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
                                               Text(
                                                 _scanning ? 'جارٍ فحص الشبكة…' : 'البحث عن المشاكل',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w700),
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
                                                 _scanning
                                                     ? 'المنافذ، DNS، تسريب السرعات ودرع ARP'
-                                                    : 'فحص كامل للشبكة بضغطة واحدة',
+                                                    : 'فحص الشبكة واكتشاف الأعطال بضغطة واحدة',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(color: pal.muted, fontSize: 11.2),
@@ -1504,7 +1505,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                   color: Colors.white.withAlpha(0x16),
                                                   alignment: AlignmentDirectional.centerStart,
                                                   child: AnimatedFractionallySizedBox(
-                                                    duration: const Duration(milliseconds: 700),
+                                                    duration: animDur,
                                                     curve: Curves.easeOutCubic,
                                                     widthFactor: _hasLoadedOnce ? (healthScore / 100.0).clamp(0.1, 1.0) : 0.25,
                                                     child: Container(
@@ -1519,7 +1520,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                           ),
                                         ),
                                         if (_hasLoadedOnce) ...[
-                                          const SizedBox(width: 10),
+                                          const SizedBox(width: 8),
                                           Container(
                                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                                             decoration: BoxDecoration(
@@ -1538,65 +1539,51 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   ),
                                 ),
 
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 18),
 
                                 // -----------------------------------------------
-                                // C. SECTION: المشتركون (3-Column Luxury Counter Bar)
+                                // C. 3-COLUMN LIVE SUBSCRIBERS SUMMARY BAR
                                 // -----------------------------------------------
                                 _stagger(
-                                  0.22,
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      Padding(
-                                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
-                                        child: Row(
-                                          children: [
-                                            Text('المشتركون', style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w700)),
-                                            const Spacer(),
-                                            Text('بث مباشر', style: TextStyle(color: pal.muted, fontSize: 11)),
-                                          ],
+                                  0.20,
+                                  _PlatinumPanel(
+                                    radius: 22,
+                                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                                    child: Row(
+                                      children: [
+                                        _SubscriberCounterCell(
+                                          value: '$activeTotal',
+                                          label: 'متصل الآن',
+                                          accent: pal.ok,
+                                          onTap: () => _openRoute(const ActiveSessionsScreen()),
                                         ),
-                                      ),
-                                      _PlatinumPanel(
-                                        radius: 22,
-                                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                                        child: Row(
-                                          children: [
-                                            _SubscriberCounterCell(
-                                              value: '$activeTotal',
-                                              label: 'الأكتف',
-                                              accent: pal.ok,
-                                              onTap: () => _openRoute(const ActiveSessionsScreen()),
-                                            ),
-                                            _counterSep(),
-                                            _SubscriberCounterCell(
-                                              value: '$_pppActive',
-                                              label: 'برودباند من $_pppTotal',
-                                              accent: accentPrimary,
-                                              onTap: () => _openRoute(const PppoeScreen()),
-                                            ),
-                                            _counterSep(),
-                                            _SubscriberCounterCell(
-                                              value: '$_hsCardsTotal',
-                                              label: _hsActive > 0 ? 'هوتسبوت ($_hsActive)' : 'هوتسبوت',
-                                              accent: pal.g1,
-                                              onTap: () => _openRoute(const HotspotScreen()),
-                                            ),
-                                          ],
+                                        _counterSep(),
+                                        _SubscriberCounterCell(
+                                          value: '$_pppActive/$_pppTotal',
+                                          label: 'مشتركو PPPoE',
+                                          accent: accentPrimary,
+                                          onTap: () => _openRoute(const PppoeScreen()),
                                         ),
-                                      ),
-                                    ],
+                                        _counterSep(),
+                                        _SubscriberCounterCell(
+                                          value: '$_hsCardsTotal',
+                                          label: 'كروت الواي فاي',
+                                          accent: pal.g1,
+                                          onTap: () => _openRoute(const HotspotScreen()),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
 
                                 const SizedBox(height: 20),
 
                                 // -----------------------------------------------
-                                // D. SECTION: إدارة الشبكة (12 Luxury Embossed Tiles)
+                                // D. UNIFIED 12-TILE PLATINUM SERVICE GRID
+                                //    (Preserves all 12 essential network tool titles)
                                 // -----------------------------------------------
                                 _stagger(
-                                  0.32,
+                                  0.30,
                                   Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
@@ -1604,9 +1591,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
                                         child: Row(
                                           children: [
-                                            Text('إدارة الشبكة', style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w700)),
-                                            const Spacer(),
-                                            Text('12 أداة احترافية', style: TextStyle(color: pal.muted, fontSize: 11)),
+                                            Expanded(
+                                              child: Text(
+                                                'الخدمات',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w700),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text('12 أداة', style: TextStyle(color: pal.muted, fontSize: 11, fontWeight: FontWeight.w600)),
                                           ],
                                         ),
                                       ),
@@ -1614,106 +1608,113 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         crossAxisCount: 3,
                                         mainAxisSpacing: 10,
                                         crossAxisSpacing: 10,
-                                        mainAxisExtent: 114,
+                                        mainAxisExtent: 122,
                                         shrinkWrap: true,
                                         physics: const NeverScrollableScrollPhysics(),
                                         children: [
                                           _PlatinumTile(
-                                            icon: Icons.groups_rounded,
+                                            title: 'البرودباند',
+                                            subtitle: 'مشتركو PPPoE',
+                                            count: '$_pppActive/$_pppTotal',
+                                            icon: Icons.router_rounded,
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const PppoeScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'الأكتف',
+                                            subtitle: 'الجلسات المتصلة',
+                                            count: '$activeTotal',
+                                            icon: Icons.people_alt_rounded,
+                                            accent: pal.ok,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const ActiveSessionsScreen()),
+                                          ),
+                                          _PlatinumTile(
                                             title: 'يوزر منجر',
                                             subtitle: 'الباقات والحسابات',
+                                            icon: Icons.groups_rounded,
                                             accent: accentPrimary,
                                             deep: accentDeep,
                                             onTap: () => _openSheet(const _ProfilesAndUmSheet(initialTab: 1)),
                                           ),
                                           _PlatinumTile(
-                                            icon: Icons.cell_tower_rounded,
-                                            title: 'الأبراج',
-                                            subtitle: '$_towersCount أبراج',
+                                            title: 'هوتسبوت',
+                                            subtitle: 'كروت الواي فاي',
+                                            count: '$_hsCardsTotal',
+                                            icon: Icons.wifi_rounded,
                                             accent: accentPrimary,
                                             deep: accentDeep,
-                                            onTap: () => _openRoute(const TowersScreen()),
+                                            onTap: () => _openRoute(const HotspotScreen()),
                                           ),
                                           _PlatinumTile(
-                                            icon: Icons.satellite_alt_rounded,
-                                            title: 'قطع البث',
-                                            subtitle: '$_neighborsCount جهاز',
-                                            accent: accentPrimary,
-                                            deep: accentDeep,
-                                            onTap: () => _openRoute(const BroadcastDevicesScreen()),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.alt_route_rounded,
-                                            title: 'Multi-WAN',
-                                            subtitle: '$_etherUp من $_etherTotal تعمل',
-                                            accent: accentPrimary,
-                                            deep: accentDeep,
-                                            onTap: () => _openSheet(const _MultiWanPccSheet()),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.auto_fix_high_rounded,
-                                            title: 'الدمج الذكي',
-                                            subtitle: 'توجيه التطبيقات',
-                                            accent: pal.g1,
-                                            deep: accentDeep,
-                                            onTap: () => _openRoute(const SmartOpsScreen()),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.warning_amber_rounded,
-                                            title: 'رادار الأعطال',
-                                            subtitle: _alerts.isEmpty ? 'لا تنبيهات' : '${_alerts.length} تنبيه',
-                                            accent: _alerts.isNotEmpty ? pal.err : accentPrimary,
-                                            deep: _alerts.isNotEmpty ? pal.err : accentDeep,
-                                            badgeCount: _alerts.length,
-                                            onTap: _openAlertsAndLogs,
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.health_and_safety_rounded,
-                                            title: 'طبيب الشبكة',
-                                            subtitle: 'فحص وتشخيص',
-                                            accent: pal.ok,
-                                            deep: accentDeep,
-                                            onTap: () => _openRoute(const NetworkDoctorScreen()),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.chat_rounded,
-                                            title: 'واتساب',
-                                            subtitle: 'مركز الرسائل',
-                                            accent: const Color(0xFF3DDC97),
-                                            deep: accentDeep,
-                                            onTap: () => _openRoute(const WhatsappHubScreen()),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.inventory_2_rounded,
-                                            title: 'نسخ ومزامنة',
+                                            title: 'نسخ/استعادة',
                                             subtitle: 'تخزين $_hddPct%',
+                                            icon: Icons.inventory_2_rounded,
                                             accent: accentPrimary,
                                             deep: accentDeep,
                                             onTap: () => _openRoute(const BackupRestoreScreen()),
                                           ),
                                           _PlatinumTile(
-                                            icon: Icons.cloud_sync_rounded,
-                                            title: 'الربط السحابي',
-                                            subtitle: 'Cloud Sync',
-                                            accent: accentPrimary,
-                                            deep: accentDeep,
-                                            onTap: () => _openRoute(RemoteCloudScreen(routerProfile: widget.routerProfile)),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.network_check_rounded,
-                                            title: 'فاحص الخطوط',
-                                            subtitle: 'جودة WAN',
-                                            accent: accentPrimary,
-                                            deep: accentDeep,
-                                            onTap: () => _openSheet(const _WanProbeSheet()),
-                                          ),
-                                          _PlatinumTile(
-                                            icon: Icons.terminal_rounded,
                                             title: 'الإضافات',
-                                            subtitle: 'CLI • Ping',
+                                            subtitle: 'أدوات و CLI',
+                                            icon: Icons.terminal_rounded,
                                             accent: accentPrimary,
                                             deep: accentDeep,
                                             onTap: () => _openSheet(const _ToolsCliSheet()),
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'الإشعارات',
+                                            subtitle: _alerts.isEmpty ? 'السجل والأحداث' : '${_alerts.length} تنبيه',
+                                            count: _alerts.isEmpty ? '' : '${_alerts.length}',
+                                            badgeAlert: _alerts.isNotEmpty,
+                                            icon: Icons.notifications_active_rounded,
+                                            accent: _alerts.isNotEmpty ? pal.err : accentPrimary,
+                                            deep: _alerts.isNotEmpty ? pal.err : accentDeep,
+                                            onTap: _openAlertsAndLogs,
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'المبيعات',
+                                            subtitle: 'الفواتير والإيرادات',
+                                            count: salesSub,
+                                            icon: Icons.query_stats_rounded,
+                                            accent: pal.g1,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const BillingScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'واتساب',
+                                            subtitle: 'مركز الرسائل',
+                                            icon: Icons.chat_rounded,
+                                            accent: const Color(0xFF3DDC97),
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const WhatsappHubScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'الأبراج',
+                                            subtitle: 'أجهزة البث والربط',
+                                            count: '$_towersCount',
+                                            icon: Icons.cell_tower_rounded,
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const TowersScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'الصحون وقطع البث',
+                                            subtitle: 'الأجهزة والروابط',
+                                            count: '$_neighborsCount',
+                                            icon: Icons.satellite_alt_rounded,
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const BroadcastDevicesScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            title: 'طبيب الشبكة',
+                                            subtitle: 'تشخيص الأعطال',
+                                            icon: Icons.health_and_safety_rounded,
+                                            accent: pal.ok,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const NetworkDoctorScreen()),
                                           ),
                                         ],
                                       ),
@@ -1721,13 +1722,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   ),
                                 ),
 
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
 
                                 // -----------------------------------------------
-                                // E. EMERALD LUXURY SALES & SHAMCASH BANNER
+                                // E. EMERALD LUXURY SHAMCASH & BILLING BANNER
                                 // -----------------------------------------------
                                 _stagger(
-                                  0.44,
+                                  0.40,
                                   _TactileWrap(
                                     onTap: () => _openRoute(const BillingScreen()),
                                     child: Container(
@@ -1753,11 +1754,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                               children: [
                                                 Row(
                                                   children: [
-                                                    const Text(
-                                                      'المبيعات وحوالات شام كاش',
-                                                      style: TextStyle(color: Colors.white, fontSize: 14.8, fontWeight: FontWeight.w700),
+                                                    const Flexible(
+                                                      child: Text(
+                                                        'محلّل حوالات شام كاش',
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w700),
+                                                      ),
                                                     ),
-                                                    if (_monthIncome > 0) ...[
+                                                    if (salesSub.isNotEmpty) ...[
                                                       const SizedBox(width: 8),
                                                       Container(
                                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -1775,7 +1780,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                 ),
                                                 const SizedBox(height: 3),
                                                 const Text(
-                                                  'الفواتير، الإيرادات الشهرية، والتجديد الفوري + وصل VIP',
+                                                  'تحصيل الفواتير والتجديد الفوري + وصل VIP',
                                                   maxLines: 1,
                                                   overflow: TextOverflow.ellipsis,
                                                   style: TextStyle(color: Color(0xFFBFE9D8), fontSize: 11.3),
@@ -1800,14 +1805,79 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   ),
                                 ),
 
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 12),
 
-                                // Footer
-                                Center(
-                                  child: _NumText(
-                                    'Nova ISP • متصل مباشرة عبر ${widget.routerProfile.host}',
-                                    style: TextStyle(color: pal.muted.withAlpha(0xBB), fontSize: 11.2),
+                                // -----------------------------------------------
+                                // F. PRO NETWORK ENGINE CARDS (Full-Width Platinum)
+                                // -----------------------------------------------
+                                _stagger(
+                                  0.48,
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      _ProActionCard(
+                                        icon: Icons.auto_fix_high_rounded,
+                                        accent: pal.g1,
+                                        deep: accentDeep,
+                                        title: 'مهندس الدمج الذكي وتوجيه التطبيقات',
+                                        subtitle: 'دمج حسب الميغا (Multi-WAN) • توجيه واتساب، ألعاب، ChatGPT، شام كاش، يوتيوب والتحميل',
+                                        onTap: () => _openRoute(const SmartOpsScreen()),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      _ProActionCard(
+                                        icon: Icons.alt_route_rounded,
+                                        accent: accentPrimary,
+                                        deep: accentDeep,
+                                        title: 'الواجهات و Multi-WAN / Failover / VPN',
+                                        subtitle: '$_etherUp من $_etherTotal منفذ يعمل${_wgPeersCount > 0 ? ' • $_wgPeersCount WireGuard' : ''}',
+                                        onTap: () => _openSheet(const _MultiWanPccSheet()),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      _ProActionCard(
+                                        icon: Icons.network_check_rounded,
+                                        accent: pal.ok,
+                                        deep: accentDeep,
+                                        title: 'فاحص جودة خطوط الإنترنت',
+                                        subtitle: 'اختبر كل منفذ WAN يدوياً • زمن الاستجابة وفقدان الحزم',
+                                        onTap: () => _openSheet(const _WanProbeSheet()),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      _ProActionCard(
+                                        icon: Icons.cloud_sync_rounded,
+                                        accent: accentPrimary,
+                                        deep: accentDeep,
+                                        title: 'الربط الخارجي والسحابي (Cloud)',
+                                        subtitle: 'ربط • إضافة الكلاود للشبكات • تحقق وإصلاح • إصلاح شامل للمزامنة',
+                                        onTap: () => _openRoute(RemoteCloudScreen(routerProfile: widget.routerProfile)),
+                                      ),
+                                    ],
                                   ),
+                                ),
+
+                                const SizedBox(height: 24),
+
+                                // -----------------------------------------------
+                                // G. METALLIC FOOTER
+                                // -----------------------------------------------
+                                Column(
+                                  children: [
+                                    ShaderMask(
+                                      blendMode: BlendMode.srcIn,
+                                      shaderCallback: (b) => _metallicGrad(pal).createShader(b),
+                                      child: const _NumText(
+                                        'Nova',
+                                        style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: 0.6),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'متصل مباشرة بالراوتر عبر API (${widget.routerProfile.host})',
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: pal.muted, fontSize: 11.2),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
@@ -1864,7 +1934,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                   accent: accentPrimary,
                                   onTap: () => _openRoute(const PppoeScreen()),
                                 ),
-                                // Spacer for raised center FAB
                                 Expanded(
                                   child: GestureDetector(
                                     onTap: _runOrbScan,
@@ -1875,7 +1944,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                         padding: const EdgeInsets.only(bottom: 7),
                                         child: Text(
                                           'فحص',
-                                          style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(color: pal.muted, fontSize: 10.2, fontWeight: FontWeight.w600),
                                         ),
                                       ),
                                     ),
@@ -1898,14 +1969,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ),
                         ),
                       ),
-                      // Raised Center Circular Metallic Scan Orb
                       Positioned(
                         top: -24,
                         child: _TactileWrap(
                           onTap: _runOrbScan,
                           child: Container(
-                            width: 60,
-                            height: 60,
+                            width: 58,
+                            height: 58,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               gradient: _metallicGrad(pal),
@@ -1921,7 +1991,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                       height: 22,
                                       child: CircularProgressIndicator(strokeWidth: 2.3, color: pal.gDark),
                                     )
-                                  : Icon(Icons.radar_rounded, color: pal.gDark, size: 26),
+                                  : Icon(Icons.radar_rounded, color: pal.gDark, size: 25),
                             ),
                           ),
                         ),
@@ -1948,9 +2018,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _vitalSep() => Container(width: 1, height: 34, color: Colors.white.withAlpha(0x14), margin: const EdgeInsets.symmetric(horizontal: 5));
+  Widget _vitalSep() => Container(width: 1, height: 34, color: Colors.white.withAlpha(0x14), margin: const EdgeInsets.symmetric(horizontal: 4));
 
-  Widget _counterSep() => Container(width: 1, height: 38, color: Colors.white.withAlpha(0x14));
+  Widget _counterSep() => Container(width: 1, height: 36, color: Colors.white.withAlpha(0x14));
 
   void _openQuickMenu(NovaPalette pal) {
     _openSheet(_SheetShell(
@@ -2140,26 +2210,26 @@ class _GlassIconBtn extends StatelessWidget {
         clipBehavior: Clip.none,
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
                 colors: [pal.cardTop, pal.cardBot],
               ),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(13),
               border: Border.all(color: Colors.white.withAlpha(0x18), width: 1),
               boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 6))],
             ),
-            child: Icon(icon, size: 20, color: pal.text),
+            child: Icon(icon, size: 19, color: pal.text),
           ),
           if (badgeCount > 0)
             Positioned(
               top: -4,
               left: -4,
               child: Container(
-                constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
+                constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 decoration: BoxDecoration(
                   color: pal.err,
@@ -2169,7 +2239,7 @@ class _GlassIconBtn extends StatelessWidget {
                 child: Center(
                   child: _NumText(
                     badgeCount > 99 ? '99+' : '$badgeCount',
-                    style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.1),
+                    style: const TextStyle(color: Colors.white, fontSize: 9.2, fontWeight: FontWeight.w800, height: 1.1),
                   ),
                 ),
               ),
@@ -2212,8 +2282,8 @@ class _DialMicroChip extends StatelessWidget {
             Icon(icon, size: 13.5, color: accent),
             const SizedBox(width: 5),
             ltr
-                ? _NumText(label, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700))
-                : Text(label, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700)),
+                ? _NumText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700))
+                : Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700)),
           ],
         ),
       ),
@@ -2252,7 +2322,7 @@ class _VitalColumn extends StatelessWidget {
           children: [
             Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 10.5)),
             const SizedBox(height: 2),
-            _NumText(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 18, fontWeight: FontWeight.w600, height: 1.15)),
+            _NumText(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 17.5, fontWeight: FontWeight.w600, height: 1.15)),
             const SizedBox(height: 5),
             ClipRRect(
               borderRadius: BorderRadius.circular(99),
@@ -2364,14 +2434,14 @@ class _SubscriberCounterCell extends StatelessWidget {
       child: _TactileWrap(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
           child: Column(
             children: [
               _NumText(
                 value,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: pal.text, fontSize: 25, fontWeight: FontWeight.w300, height: 1.15),
+                style: TextStyle(color: pal.text, fontSize: 22, fontWeight: FontWeight.w300, height: 1.15),
               ),
               const SizedBox(height: 3),
               Text(
@@ -2379,7 +2449,7 @@ class _SubscriberCounterCell extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: pal.muted, fontSize: 11),
+                style: TextStyle(color: pal.muted, fontSize: 10.5),
               ),
               const SizedBox(height: 5),
               Container(
@@ -2402,103 +2472,186 @@ class _PlatinumTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
+  final String count;
+  final bool badgeAlert;
   final Color accent;
   final Color deep;
-  final int badgeCount;
   final VoidCallback onTap;
 
   const _PlatinumTile({
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.count = '',
+    this.badgeAlert = false,
     required this.accent,
     required this.deep,
-    this.badgeCount = 0,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    return _TactileWrap(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(6, 13, 6, 10),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: [pal.cardTop, pal.cardBot],
+    return Semantics(
+      button: true,
+      label: '$title${count.isNotEmpty ? ', $count' : ''}',
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [pal.cardTop, pal.cardBot],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: Colors.white.withAlpha(0x16), width: 1),
+            boxShadow: const [
+              BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 10)),
+            ],
           ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: Colors.white.withAlpha(0x16), width: 1),
-          boxShadow: const [
-            BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 10)),
-          ],
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: Colors.white.withAlpha(0x22), width: 1),
-                    gradient: RadialGradient(
-                      center: const Alignment(-0.35, -0.9),
-                      radius: 1.25,
-                      colors: [accent.withAlpha(0x48), pal.bg.withAlpha(0xEE)],
-                    ),
-                    boxShadow: [
-                      BoxShadow(color: deep.withAlpha(0x44), blurRadius: 14, offset: const Offset(0, 6)),
-                    ],
-                  ),
-                  child: Icon(icon, color: accent, size: 22),
-                ),
-                if (badgeCount > 0)
-                  Positioned(
-                    top: -5,
-                    left: -5,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: Stack(
+            children: [
+              Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
                       decoration: BoxDecoration(
-                        color: pal.err,
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: pal.cardBot, width: 2),
-                      ),
-                      child: Center(
-                        child: _NumText(
-                          badgeCount > 99 ? '99+' : '$badgeCount',
-                          style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.1),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white.withAlpha(0x22), width: 1),
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.35, -0.9),
+                          radius: 1.25,
+                          colors: [accent.withAlpha(0x48), pal.bg.withAlpha(0xEE)],
                         ),
+                        boxShadow: [
+                          BoxShadow(color: deep.withAlpha(0x44), blurRadius: 14, offset: const Offset(0, 6)),
+                        ],
+                      ),
+                      child: Icon(icon, color: accent, size: 21),
+                    ),
+                    const SizedBox(height: 7),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: pal.text, fontSize: 11.6, fontWeight: FontWeight.w700, height: 1.15),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: pal.muted, fontSize: 9.8, height: 1.15),
+                    ),
+                  ],
+                ),
+              ),
+              if (count.isNotEmpty)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  child: Container(
+                    constraints: const BoxConstraints(maxWidth: 56),
+                    padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: badgeAlert ? pal.err : pal.bg.withAlpha(0xCC),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(color: (badgeAlert ? pal.err : accent).withAlpha(0x75), width: 0.8),
+                    ),
+                    child: _NumText(
+                      count,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: badgeAlert ? Colors.white : accent,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
                       ),
                     ),
                   ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProActionCard extends StatelessWidget {
+  final IconData icon;
+  final Color accent;
+  final Color deep;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ProActionCard({
+    required this.icon,
+    required this.accent,
+    required this.deep,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return _PlatinumPanel(
+      radius: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withAlpha(0x22), width: 1),
+              gradient: RadialGradient(
+                center: const Alignment(-0.35, -0.9),
+                radius: 1.25,
+                colors: [accent.withAlpha(0x45), pal.bg.withAlpha(0xEE)],
+              ),
+              boxShadow: [BoxShadow(color: deep.withAlpha(0x3D), blurRadius: 12, offset: const Offset(0, 5))],
+            ),
+            child: Icon(icon, color: accent, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: pal.text, fontSize: 13.8, fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: pal.muted, fontSize: 11.2, height: 1.3),
+                ),
               ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w600, height: 1.15),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: pal.muted, fontSize: 10, height: 1.15),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 6),
+          Icon(Icons.chevron_left_rounded, color: pal.muted, size: 20),
+        ],
       ),
     );
   }
@@ -2529,13 +2682,13 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: col, size: 22),
+            Icon(icon, color: col, size: 21),
             const SizedBox(height: 3),
             Text(
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: col, fontSize: 10.2, fontWeight: active ? FontWeight.w700 : FontWeight.w500),
+              style: TextStyle(color: col, fontSize: 10, fontWeight: active ? FontWeight.w700 : FontWeight.w500),
             ),
           ],
         ),
@@ -2569,7 +2722,6 @@ class _SwissDialPainter extends CustomPainter {
     const startRad = startDeg * math.pi / 180.0;
     const totalRad = sweepDeg * math.pi / 180.0;
 
-    // 1. Background groove arc
     final trackPaint = Paint()
       ..color = Colors.white.withAlpha(0x14)
       ..strokeWidth = 11
@@ -2577,7 +2729,6 @@ class _SwissDialPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawArc(rect, startRad, totalRad, false, trackPaint);
 
-    // 2. 50 Precision Swiss Ticks along inner ring
     const tickCount = 50;
     for (int i = 0; i <= tickCount; i++) {
       final t = i / tickCount;
@@ -2597,7 +2748,6 @@ class _SwissDialPainter extends CustomPainter {
       );
     }
 
-    // 3. Active glowing progress arc
     final activeRad = math.max(0.02, fraction * totalRad);
     final grad = SweepGradient(
       startAngle: startRad,
@@ -2606,7 +2756,6 @@ class _SwissDialPainter extends CustomPainter {
       stops: const [0.0, 0.72, 1.0],
     );
 
-    // Soft bloom pass
     canvas.drawArc(
       rect,
       startRad,
@@ -2620,7 +2769,6 @@ class _SwissDialPainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
     );
 
-    // Crisp foreground arc
     canvas.drawArc(
       rect,
       startRad,
@@ -2633,7 +2781,6 @@ class _SwissDialPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round,
     );
 
-    // 4. Precision Jewel Indicator Knob
     final knobRad = startRad + activeRad;
     final knobCenter = Offset(cx + r * math.cos(knobRad), cy + r * math.sin(knobRad));
     canvas.drawCircle(
