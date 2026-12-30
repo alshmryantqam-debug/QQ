@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
 import '../../core/storage/router_store.dart';
+import '../../core/theme/nova_theme.dart';
 import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 import '../active/active_sessions_screen.dart';
@@ -17,35 +18,23 @@ import '../doctor/network_doctor_screen.dart';
 import '../broadcast/broadcast_devices_screen.dart';
 import '../hotspot/hotspot_screen.dart';
 import '../pppoe/pppoe_screen.dart';
-import '../pppoe/proof_card_sheet.dart';
 import '../remote/remote_cloud_screen.dart';
 import '../smart_ops/smart_ops_screen.dart';
 import '../towers/towers_screen.dart';
 import '../whatsapp/whatsapp_hub_screen.dart';
 
 /// ============================================================================
-/// NOVA CLASSIC LUXURY — TWO LAYERS DEEPER (lib/features/dashboard/home_screen.dart)
-/// Preserves the exact beloved Nova classic arrangement while elevating visual
-/// craftsmanship and real RouterOS v7 operational depth:
-///  • Staggered entrance choreography + smooth cubic Bézier sparklines + haptics
-///  • Every Bento card unlocks deep live tools on tap without adding clutter:
-///      - CPU/Temp/Storage -> System Telemetry Inspector (RAM, HDD, Sensors, Arch)
-///      - Volt/Ping -> Multi-Target Latency Matrix (Google, Cloudflare, Gaming, DNS)
-///      - Model/Board -> Instant Saved-Router Quick Switcher (zero logout)
-///      - Speed Blue -> Live Dual Wave + Multi-WAN Load-Split Bar + Top-5 Hogs + 1-Tap Cap
-///      - WAN Picker -> Persisted across restarts via SharedPreferences
-///  • Spinning Conic-Gold Orb displays subtle live Health Index & launches:
-///      Deep Health Check + 4-Table Ghost Hunter (Speed Leaks, Expired Online + Bulk Purge,
-///      ARP Duplicate MAC + Make Static, Worst Flappers, Copy Report)
-///  • Classic 2x2 Grid upgraded internally:
-///      - Active Sessions Quick-Control (PPPoE/Hotspot tabs, Search, Kick, Open Router)
-///      - Broadcast CPEs with Interface Filter Pills, Search & 1-Tap Browser Open
-///      - Alerts & Filterable Live Router Logs (All/Errors/PPPoE/System + Search)
-///      - WhatsApp Smart Reminder Center with Editable Saved Template
-///      - Black-Box Snapshots (Backup/RSC/Restore/Delete/JSON DB Export)
-///      - Tools & CLI + 1-Tap Cleanup of Temp Throttle Queues
-///      - 4-Tab Multi-WAN / Failover (D:1 <-> D:20) / PCC Mangle / WireGuard VPN
-///      - Frosted 4-Digit Obsidian PIN Vault & Global Omni-Search in Header
+/// NOVA PLATINUM CHRONO — FLAGSHIP HOME SCREEN (lib/features/dashboard/home_screen.dart)
+/// Deep-Navy & Brushed-Metallic luxury cockpit engineered for RouterOS v7:
+///  • Clean executive top bar (Brushed Metallic N badge, Router Switcher, Search, Alerts, Theme)
+///  • Ultra-crisp Hero Swiss Speed Dial (60-tick precision arc, 60fps smooth tween, live UL pill)
+///  • Discreet WAN selector & 3-second Speed Test tucked in the open bottom mouth of the dial
+///  • 4-Column Hardware Vitals Bar (CPU, RAM, Temp/Volt, Live Ping) with status indicators
+///  • Live Spinning Radar Problem Scanner + Health Score index (4-table Ghost Hunter)
+///  • 3-Column Subscribers Bar (Active, Broadband PPPoE, Hotspot)
+///  • 12-Tile Embossed-Well Network Management Grid + Emerald Sales/ShamCash Banner
+///  • Floating Pill Bottom Navigation Bar with raised Metallic Center Scan FAB
+///  • 100% Real RouterOS v7 API integration + all 4 Nova themes + PIN Vault
 /// ============================================================================
 
 const String _kPinKey = 'nova_vault_pin_v1';
@@ -68,43 +57,6 @@ void _hapticHeavy() {
   try {
     HapticFeedback.mediumImpact();
   } catch (_) {}
-}
-
-/// Shared premium feedback used by dashboard cards and every dashboard sheet.
-/// Keeping this at file scope makes it available to the independent sheet states too.
-void showNovaToast(BuildContext context, String message, {bool error = false}) {
-  if (!context.mounted) return;
-  final messenger = ScaffoldMessenger.maybeOf(context);
-  if (messenger == null) return;
-  final colors = Theme.of(context).colorScheme;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(seconds: 3),
-        backgroundColor: error ? colors.error : const Color(0xFF20232D),
-        margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-        content: Row(
-          children: [
-            Icon(
-              error ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
-              color: error ? colors.onError : const Color(0xFFE7C77A),
-              size: 20,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                message,
-                textDirection: TextDirection.rtl,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
 }
 
 class _LiveHog {
@@ -184,7 +136,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
-  late final AnimationController _shimmerCtrl;
+  late final AnimationController _radarCtrl;
+  final ScrollController _scrollCtrl = ScrollController();
   late final AnimationController _pulseCtrl;
   late final AnimationController _introCtrl;
 
@@ -229,8 +182,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   double _dlMbps = 0;
   double _ulMbps = 0;
-  final List<double> _cpuSpark = List<double>.filled(24, 0.0, growable: true);
-  final List<double> _dlSpark = List<double>.filled(24, 0.0, growable: true);
   final List<double> _dlHistory = List<double>.filled(54, 0.0, growable: true);
   final List<double> _ulHistory = List<double>.filled(54, 0.0, growable: true);
   List<(String, double)> _topIfaces = [];
@@ -263,13 +214,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _identity = widget.routerProfile.label.isNotEmpty ? widget.routerProfile.label : 'Nova';
-    _shimmerCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 4600));
+    _radarCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2800));
     _pulseCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
     _introCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 780));
 
     if (widget.enableLivePolling) {
       _introCtrl.forward();
-      _shimmerCtrl.repeat();
+      _radarCtrl.repeat();
       _pulseCtrl.repeat();
       _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tickClock());
       _initPrefsAndRefresh();
@@ -282,7 +233,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void dispose() {
     _stopLive();
     _clockTimer?.cancel();
-    _shimmerCtrl.dispose();
+    _radarCtrl.dispose();
+    _scrollCtrl.dispose();
     _pulseCtrl.dispose();
     _introCtrl.dispose();
     super.dispose();
@@ -563,8 +515,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _alerts
           ..clear()
           ..addAll(newAlerts);
-        _cpuSpark.add(cpuVal.toDouble());
-        if (_cpuSpark.length > 24) _cpuSpark.removeAt(0);
         _hasLoadedOnce = true;
         _loading = false;
       });
@@ -669,8 +619,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           _wanShares = wans.take(4).toList();
           _topHogs = hogs.take(5).toList();
           if (activePpp > 0) _pppActive = activePpp;
-          _dlSpark.add(dlM);
-          if (_dlSpark.length > 24) _dlSpark.removeAt(0);
           _dlHistory.add(dlM);
           if (_dlHistory.length > 54) _dlHistory.removeAt(0);
           _ulHistory.add(ulM);
@@ -678,8 +626,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           if (r != null) {
             final c = parseIntVal(r['cpu-load']).clamp(0, 100);
             _cpu = c;
-            _cpuSpark.add(c.toDouble());
-            if (_cpuSpark.length > 24) _cpuSpark.removeAt(0);
             _uptime = _fmtUptimeAr(r['uptime']);
             final tm = parseNum(r['total-memory']);
             final fm = parseNum(r['free-memory']);
@@ -857,7 +803,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 _hapticLight();
                 setState(() {
                   _selectedIface = name;
-                  _dlSpark.fillRange(0, _dlSpark.length, 0.0);
                 });
                 try {
                   final sp = await SharedPreferences.getInstance();
@@ -992,14 +937,64 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
+  double _dialMaxMbps() {
+    if (_dlMbps > 450) return 1000.0;
+    if (_dlMbps > 260) return 500.0;
+    if (_dlMbps > 135) return 300.0;
+    return 150.0;
+  }
+
+  String _cpuStatusAr() {
+    if (_cpu >= 80) return 'مرتفع';
+    if (_cpu >= 45) return 'متوسط';
+    return 'هادئ';
+  }
+
+  String _tempStatusAr() {
+    if (!_hasTemp) return _voltStr.isNotEmpty ? 'طاقة' : '—';
+    if (_tempC >= 70) return 'مرتفعة';
+    if (_tempC >= 58) return 'دافئة';
+    return 'طبيعية';
+  }
+
+  String _pingStatusAr() {
+    if (!_hasWanPing) return '—';
+    if (_wanLossPct >= 100) return 'فشل';
+    if (_wanPingMs <= 55) return 'ممتاز';
+    if (_wanPingMs <= 105) return 'جيد';
+    return 'مرتفع';
+  }
+
+  Color _pingColor(NovaPalette pal) {
+    if (!_hasWanPing) return pal.muted;
+    if (_wanLossPct >= 100 || _wanPingMs > 110) return pal.err;
+    if (_wanPingMs <= 60) return pal.ok;
+    return pal.warn;
+  }
+
+  void _scrollToTopAndRefresh() {
+    _hapticLight();
+    if (_scrollCtrl.hasClients && _scrollCtrl.offset > 24) {
+      _scrollCtrl.animateTo(0, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
+    } else {
+      _refreshAll();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
     final wanLabel = _selectedIface.isNotEmpty ? _selectedIface : 'WAN';
     final healthScore = _computeHealthScore();
+    final healthCol = healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err);
     final salesSub = _monthIncome > 0
         ? '${_monthIncome % 1 == 0 ? _monthIncome.toInt() : _monthIncome.toStringAsFixed(1)}\$'
-        : '';
+        : '0\$';
+    final activeTotal = _pppActive + _hsActive;
+    final accentPrimary = pal.id == NovaThemeId.obsidianGold ? pal.g1 : pal.sky;
+    final accentDeep = pal.id == NovaThemeId.obsidianGold ? pal.g3 : pal.blue;
+    final dialMax = _dialMaxMbps();
+    final pingCol = _pingColor(pal);
 
     return PopScope(
       canPop: false,
@@ -1018,242 +1013,338 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         body: Stack(
           fit: StackFit.expand,
           children: [
+            // Deep luxury backdrop + calibrated radial top bloom
             NovaBackdrop(
-              child: SafeArea(
-                child: Column(
-                  children: [
-                    // ===========================================================
-                    // 1. FROSTED GLASS TOP BAR (Classic Nova Header + Search + Vault)
-                    // ===========================================================
-                    ClipRect(
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Container(
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                          decoration: BoxDecoration(
-                            color: pal.bg.withAlpha(0xB8),
-                            border: Border(bottom: BorderSide(color: pal.g2.withAlpha(0x2E), width: 1)),
-                          ),
-                          child: Directionality(
-                            textDirection: TextDirection.ltr,
-                            child: Row(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: const Alignment(0, -1.08),
+                    radius: 1.05,
+                    colors: [
+                      accentDeep.withAlpha(0x46),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+                child: SafeArea(
+                  bottom: false,
+                  child: Column(
+                    children: [
+                      // =========================================================
+                      // 1. LUXURY EXECUTIVE TOP BAR (Brushed Metallic Emblem)
+                      // =========================================================
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                        child: Row(
+                          children: [
+                            // Metallic Brand Badge + Router Identity (Tap -> Router Switcher)
+                            Expanded(
+                              child: _TactileWrap(
+                                onTap: _openQuickRouterSwitcher,
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        gradient: _metallicGrad(pal),
+                                        borderRadius: BorderRadius.circular(14),
+                                        border: Border.all(color: Colors.white.withAlpha(0x66), width: 0.8),
+                                        boxShadow: [
+                                          BoxShadow(color: accentPrimary.withAlpha(0x36), blurRadius: 16, offset: const Offset(0, 6)),
+                                        ],
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          'N',
+                                          style: TextStyle(
+                                            color: pal.gDark,
+                                            fontSize: 22,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: -0.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 11),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Flexible(
+                                                child: _NumText(
+                                                  _identity,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: pal.text,
+                                                    fontSize: 17,
+                                                    fontWeight: FontWeight.w700,
+                                                    height: 1.15,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Icon(Icons.keyboard_arrow_down_rounded, color: accentPrimary, size: 17),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            children: [
+                                              AnimatedBuilder(
+                                                animation: _pulseCtrl,
+                                                builder: (_, __) {
+                                                  final p = _pulseCtrl.value;
+                                                  final dotCol = _error.isNotEmpty ? pal.err : pal.ok;
+                                                  return Container(
+                                                    width: 7,
+                                                    height: 7,
+                                                    decoration: BoxDecoration(
+                                                      color: dotCol,
+                                                      shape: BoxShape.circle,
+                                                      boxShadow: [
+                                                        BoxShadow(
+                                                          color: dotCol.withAlpha(((1.0 - p) * 190).round()),
+                                                          blurRadius: 2 + (p * 6),
+                                                          spreadRadius: p * 2.5,
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  );
+                                                },
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                _error.isNotEmpty ? 'غير متصل' : 'متصل',
+                                                style: TextStyle(
+                                                  color: _error.isNotEmpty ? pal.err : pal.ok,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Flexible(
+                                                child: _NumText(
+                                                  widget.routerProfile.host,
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: pal.muted, fontSize: 11),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            _GlassIconBtn(
+                              icon: Icons.search_rounded,
+                              onTap: () => _openSheet(const _GlobalSearchSheet()),
+                            ),
+                            const SizedBox(width: 7),
+                            _GlassIconBtn(
+                              icon: Icons.notifications_none_rounded,
+                              badgeCount: _alerts.length,
+                              onTap: _openAlertsAndLogs,
+                            ),
+                            const SizedBox(width: 7),
+                            _GlassIconBtn(
+                              icon: Icons.palette_outlined,
+                              onTap: _openThemePicker,
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // =========================================================
+                      // 2. SCROLLABLE FLAGSHIP COCKPIT BODY
+                      // =========================================================
+                      Expanded(
+                        child: RefreshIndicator(
+                          color: accentPrimary,
+                          backgroundColor: pal.cardTop,
+                          onRefresh: _refreshAll,
+                          child: SingleChildScrollView(
+                            controller: _scrollCtrl,
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(15, 6, 15, 114 + MediaQuery.of(context).padding.bottom),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                // NOVA Final v2: exit, alerts, lock, search, appearance.
-                                _TopBadgeBtn(icon: Icons.logout_rounded, onTap: _switchRouter),
-                                const SizedBox(width: 5),
-                                _TopBadgeBtn(
-                                  icon: Icons.notifications_none_rounded,
-                                  dot: _alerts.isNotEmpty,
-                                  onTap: _openAlertsAndLogs,
-                                ),
-                                const SizedBox(width: 5),
-                                _TopBadgeBtn(
-                                  icon: _savedPin.length == 4 ? Icons.lock_rounded : Icons.lock_open_rounded,
-                                  onTap: _openPinSettings,
-                                ),
-                                const SizedBox(width: 5),
-                                _TopBadgeBtn(
-                                  icon: Icons.search_rounded,
-                                  onTap: () => _openSheet(const _GlobalSearchSheet()),
-                                ),
-                                const SizedBox(width: 5),
-                                _TopBadgeBtn(icon: Icons.palette_outlined, onTap: _openThemePicker),
-                                const Spacer(),
-                                GestureDetector(
-                                  onTap: _openQuickRouterSwitcher,
-                                  child: Container(
-                                    constraints: const BoxConstraints(maxWidth: 118),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                                if (_error.isNotEmpty) ...[
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 12),
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withAlpha(0x0D),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: Colors.white.withAlpha(0x18)),
+                                      color: pal.errBg,
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(color: pal.err.withAlpha(0x55)),
                                     ),
                                     child: Row(
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.keyboard_arrow_down_rounded, color: pal.g3, size: 14),
-                                        const SizedBox(width: 3),
-                                        Flexible(
-                                          child: _NumText(
-                                            _identity,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(color: pal.text, fontSize: 11.5, fontWeight: FontWeight.w700),
-                                          ),
+                                        Icon(Icons.warning_amber_rounded, color: pal.err, size: 19),
+                                        const SizedBox(width: 8),
+                                        Expanded(child: Text(_error, style: TextStyle(color: pal.err, fontSize: 12))),
+                                        TextButton(
+                                          onPressed: _refreshAll,
+                                          child: Text('إعادة', style: TextStyle(color: pal.g1, fontWeight: FontWeight.w700)),
                                         ),
                                       ],
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 7),
-                                _TopBadgeBtn(
-                                  icon: Icons.grid_view_rounded,
-                                  gold: true,
-                                  onTap: _loading ? null : () {
-                                    _hapticLight();
-                                    _refreshAll();
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+                                ],
 
-                    // ===========================================================
-                    // 2. CLASSIC NOVA ARRANGEMENT WITH TWO-LAYERS-DEEPER INTERACTIVITY
-                    // ===========================================================
-                    Expanded(
-                      child: RefreshIndicator(
-                        color: pal.g1,
-                        backgroundColor: pal.cardTop,
-                        onRefresh: _refreshAll,
-                        child: SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 42),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (_error.isNotEmpty) ...[
-                                Container(
-                                  margin: const EdgeInsets.only(bottom: 12),
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: pal.errBg,
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Icon(Icons.warning_amber_rounded, color: pal.err, size: 19),
-                                      const SizedBox(width: 8),
-                                      Expanded(child: Text(_error, style: TextStyle(color: pal.err, fontSize: 12.5))),
-                                      TextButton(
-                                        onPressed: _refreshAll,
-                                        child: Text('إعادة', style: TextStyle(color: pal.g1, fontWeight: FontWeight.w700)),
+                                // -----------------------------------------------
+                                // A. HERO SWISS SPEED DIAL CARD (Specular Rim)
+                                // -----------------------------------------------
+                                _stagger(
+                                  0.0,
+                                  Container(
+                                    padding: const EdgeInsets.all(1.2),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(30),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topRight,
+                                        end: Alignment.bottomLeft,
+                                        colors: [
+                                          Colors.white.withAlpha(0x55),
+                                          Colors.white.withAlpha(0x0D),
+                                          Colors.white.withAlpha(0x0A),
+                                          accentPrimary.withAlpha(0x8A),
+                                        ],
+                                        stops: const [0.0, 0.34, 0.66, 1.0],
                                       ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-
-                              // -------------------------------------------------
-                              // A. CLASSIC 2-COLUMN BENTO GRID (height 392px)
-                              // -------------------------------------------------
-                              _stagger(
-                                0.0,
-                                SizedBox(
-                                  height: 336,
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [
-                                      // RIGHT COLUMN: CPU (12) + Uptime (6) + Model (6) + Storage (7)
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                                          children: [
-                                            // CPU Gold Card (tap -> System Telemetry Inspector)
-                                            Expanded(
-                                              flex: 10,
-                                              child: _TactileWrap(
-                                                onTap: _openSystemInspector,
-                                                child: _GlassBento(
-                                                  gradient: pal.cpuGrad,
-                                                  borderColor: const Color(0x66FFFFFF),
-                                                  glowColor: pal.g2.withAlpha(0x4A),
-                                                  child: Stack(
-                                                    fit: StackFit.expand,
-                                                    children: [
-                                                      AnimatedBuilder(
-                                                        animation: _shimmerCtrl,
-                                                        builder: (_, __) {
-                                                          final x = 2.4 - (_shimmerCtrl.value * 4.8);
-                                                          return IgnorePointer(
-                                                            child: DecoratedBox(
-                                                              decoration: BoxDecoration(
-                                                                gradient: LinearGradient(
-                                                                  begin: Alignment(x - 0.6, -1),
-                                                                  end: Alignment(x + 0.6, 1),
-                                                                  colors: const [
-                                                                    Color(0x00FFFFFF),
-                                                                    Color(0x58FFFFFF),
-                                                                    Color(0x00FFFFFF),
-                                                                  ],
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          );
-                                                        },
-                                                      ),
-                                                      Positioned(
-                                                        left: 0,
-                                                        right: 0,
-                                                        bottom: 0,
-                                                        height: 46,
-                                                        child: CustomPaint(
-                                                          painter: _SmoothSparkPainter(_cpuSpark, pal.gDark, 10),
-                                                        ),
-                                                      ),
-                                                      Center(
-                                                        child: Padding(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                                                          child: Column(
-                                                            mainAxisSize: MainAxisSize.min,
-                                                            children: [
-                                                              Text(
-                                                                'المعالج',
-                                                                style: TextStyle(color: pal.gDark, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
-                                                              ),
-                                                              _NumText(
-                                                                '$_cpu%',
-                                                                style: TextStyle(
-                                                                  color: pal.gDark,
-                                                                  fontSize: 39,
-                                                                  fontWeight: FontWeight.w200,
-                                                                  height: 1.02,
-                                                                  letterSpacing: -2,
-                                                                ),
-                                                              ),
-                                                              const SizedBox(height: 2),
-                                                              Text(
-                                                                'الرام $_ramPct%',
-                                                                maxLines: 1,
-                                                                overflow: TextOverflow.ellipsis,
-                                                                style: TextStyle(color: pal.gDark.withAlpha(0xCC), fontSize: 10.5, fontWeight: FontWeight.w700, height: 1.2),
-                                                              ),
-                                                            ],
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
+                                      boxShadow: [
+                                        BoxShadow(color: Colors.black.withAlpha(0x88), blurRadius: 34, offset: const Offset(0, 18)),
+                                        BoxShadow(color: accentDeep.withAlpha(0x3C), blurRadius: 36, spreadRadius: -6),
+                                      ],
+                                    ),
+                                    child: Container(
+                                      padding: const EdgeInsets.fromLTRB(16, 15, 16, 14),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(29),
+                                        gradient: LinearGradient(
+                                          begin: Alignment.topRight,
+                                          end: Alignment.bottomLeft,
+                                          colors: [
+                                            Color.alphaBlend(accentDeep.withAlpha(0x26), pal.cardTop),
+                                            pal.cardBot,
+                                          ],
+                                        ),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          // Clean Top Row: Board + Version ONLY (Zero clutter above dial)
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: GestureDetector(
+                                                  onTap: _openSystemInspector,
+                                                  child: _NumText(
+                                                    _board,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: TextStyle(color: pal.text, fontSize: 13.5, fontWeight: FontWeight.w700),
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                            const SizedBox(height: 8),
+                                              const SizedBox(width: 8),
+                                              _NumText(
+                                                _version,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 6),
 
-                                            // Uptime Royal Purple Card (tap -> System Inspector)
-                                            Expanded(
-                                              flex: 5,
-                                              child: _TactileWrap(
-                                                onTap: _openSystemInspector,
-                                                child: _GlassBento(
-                                                  gradient: pal.uptimeGrad,
-                                                  glowColor: const Color(0x455A3AA8),
+                                          // Swiss Precision Speed Dial (Tap -> Live Dual Wave & Top-5 Hogs)
+                                          Center(
+                                            child: _TactileWrap(
+                                              onTap: () => _openSheet(_TrafficAndHogsSheet(
+                                                ifaceName: wanLabel,
+                                                dlSamples: List<double>.from(_dlHistory),
+                                                ulSamples: List<double>.from(_ulHistory),
+                                                wanShares: _wanShares,
+                                                topIfaces: _topIfaces,
+                                                topHogs: _topHogs,
+                                              )),
+                                              child: SizedBox(
+                                                width: 288,
+                                                height: 222,
+                                                child: TweenAnimationBuilder<double>(
+                                                  tween: Tween<double>(end: (_dlMbps / dialMax).clamp(0.0, 1.0)),
+                                                  duration: const Duration(milliseconds: 760),
+                                                  curve: Curves.easeOutCubic,
+                                                  builder: (_, frac, child) => CustomPaint(
+                                                    painter: _SwissDialPainter(
+                                                      fraction: frac,
+                                                      startColor: accentDeep,
+                                                      endColor: accentPrimary,
+                                                      tickLit: pal.text,
+                                                    ),
+                                                    child: child,
+                                                  ),
                                                   child: Padding(
-                                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                                    padding: const EdgeInsets.only(top: 52),
                                                     child: Column(
-                                                      mainAxisAlignment: MainAxisAlignment.center,
+                                                      mainAxisSize: MainAxisSize.min,
                                                       children: [
-                                                        const Text('مدة التشغيل', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFFD9CCFF), fontSize: 11, fontWeight: FontWeight.w500, height: 1.2)),
-                                                        const SizedBox(height: 3),
                                                         Text(
-                                                          _uptime,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow.ellipsis,
-                                                          textAlign: TextAlign.center,
-                                                          style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.2),
+                                                          'سرعة التنزيل',
+                                                          style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500),
+                                                        ),
+                                                        const SizedBox(height: 1),
+                                                        _NumText(
+                                                          _dlMbps.toStringAsFixed(1),
+                                                          style: TextStyle(
+                                                            color: pal.text,
+                                                            fontSize: 50,
+                                                            fontWeight: FontWeight.w300,
+                                                            height: 1.06,
+                                                            letterSpacing: -1.5,
+                                                          ),
+                                                        ),
+                                                        _NumText(
+                                                          'Mbps',
+                                                          style: TextStyle(
+                                                            color: accentPrimary,
+                                                            fontSize: 13,
+                                                            fontWeight: FontWeight.w700,
+                                                            letterSpacing: 0.4,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(height: 8),
+                                                        // Subtle Upload Capsule
+                                                        Container(
+                                                          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3.5),
+                                                          decoration: BoxDecoration(
+                                                            color: Colors.white.withAlpha(0x0C),
+                                                            borderRadius: BorderRadius.circular(99),
+                                                            border: Border.all(color: Colors.white.withAlpha(0x16)),
+                                                          ),
+                                                          child: Row(
+                                                            mainAxisSize: MainAxisSize.min,
+                                                            children: [
+                                                              Icon(Icons.arrow_upward_rounded, color: accentPrimary, size: 13),
+                                                              const SizedBox(width: 4),
+                                                              _NumText(
+                                                                _ulMbps.toStringAsFixed(2),
+                                                                style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w600),
+                                                              ),
+                                                              const SizedBox(width: 4),
+                                                              Text('رفع', style: TextStyle(color: pal.muted, fontSize: 10.5)),
+                                                            ],
+                                                          ),
                                                         ),
                                                       ],
                                                     ),
@@ -1261,630 +1352,582 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                                 ),
                                               ),
                                             ),
-                                            const SizedBox(height: 10),
+                                          ),
 
-                                            // Model & Version Hairline Card (tap -> Instant Saved Router Switcher!)
-                                            Expanded(
-                                              flex: 6,
-                                              child: _HairlineCard(
-                                                radius: 18,
-                                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                                                onTap: _openQuickRouterSwitcher,
-                                                child: Column(
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    _NumText(
-                                                      _board,
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(color: pal.text, fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.2),
-                                                    ),
-                                                    const SizedBox(height: 2),
-                                                    _NumText(
-                                                      _version,
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(color: pal.g2, fontSize: 11, fontWeight: FontWeight.w500, height: 1.2),
-                                                    ),
-                                                  ],
+                                          // Discreet WAN Port & Speed Test Pills tucked cleanly in dial bottom mouth
+                                          Padding(
+                                            padding: const EdgeInsets.only(bottom: 11),
+                                            child: Row(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                _DialMicroChip(
+                                                  icon: Icons.tune_rounded,
+                                                  label: wanLabel,
+                                                  accent: accentPrimary,
+                                                  ltr: true,
+                                                  onTap: _openWanPicker,
                                                 ),
-                                              ),
+                                                const SizedBox(width: 8),
+                                                _DialMicroChip(
+                                                  icon: Icons.speed_rounded,
+                                                  label: 'قياس السرعة',
+                                                  accent: pal.text,
+                                                  onTap: () => _openSheet(_SpeedMeasureSheet(ifaceName: wanLabel)),
+                                                ),
+                                              ],
                                             ),
-                                            const SizedBox(height: 10),
+                                          ),
 
-                                            // Storage Hairline Card (tap -> Black-Box Snapshots)
-                                            Expanded(
-                                              flex: 6,
-                                              child: _HairlineCard(
-                                                radius: 24,
-                                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                                                onTap: () => _openRoute(const BackupRestoreScreen()),
-                                                child: Column(
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                                  children: [
-                                                    Text(
-                                                      _hddTotalMb > 0 ? 'التخزين المستخدم $_hddUsedMb من $_hddTotalMb م' : 'التخزين',
-                                                      maxLines: 1,
-                                                      overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(color: pal.muted, fontSize: 10, fontWeight: FontWeight.w500, height: 1.2),
-                                                    ),
-                                                    const SizedBox(height: 7),
-                                                    Container(
-                                                      height: 20,
+                                          // 4-Column Hardware Vitals Bar (CPU, RAM, Temp/Volt, Ping)
+                                          Container(
+                                            padding: const EdgeInsets.only(top: 12),
+                                            decoration: BoxDecoration(
+                                              border: Border(top: BorderSide(color: Colors.white.withAlpha(0x14))),
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                _VitalColumn(
+                                                  label: 'المعالج',
+                                                  value: '$_cpu%',
+                                                  ratio: (_cpu / 100.0).clamp(0.03, 1.0),
+                                                  barColor: _cpu > 80 ? pal.err : accentPrimary,
+                                                  foot: _cpuStatusAr(),
+                                                  onTap: _openSystemInspector,
+                                                ),
+                                                _vitalSep(),
+                                                _VitalColumn(
+                                                  label: 'الذاكرة',
+                                                  value: '$_ramPct%',
+                                                  ratio: (_ramPct / 100.0).clamp(0.04, 1.0),
+                                                  barColor: accentPrimary,
+                                                  foot: _memUsedBytes > 0 ? fmtBytes(_memUsedBytes) : '—',
+                                                  footLtr: true,
+                                                  onTap: _openSystemInspector,
+                                                ),
+                                                _vitalSep(),
+                                                _VitalColumn(
+                                                  label: _hasTemp ? 'الحرارة' : 'الفولت',
+                                                  value: _hasTemp ? '$_tempC°' : (_voltStr.isNotEmpty ? _voltStr : '—'),
+                                                  ratio: _hasTemp ? (_tempC / 90.0).clamp(0.05, 1.0) : 0.6,
+                                                  barColor: (_hasTemp && _tempC > 68) ? pal.err : accentPrimary,
+                                                  foot: _tempStatusAr(),
+                                                  onTap: _openSystemInspector,
+                                                ),
+                                                _vitalSep(),
+                                                _VitalColumn(
+                                                  label: 'البنج',
+                                                  value: _hasWanPing ? (_wanLossPct >= 100 ? '—' : '$_wanPingMs') : '—',
+                                                  ratio: _hasWanPing ? (1.0 - (_wanPingMs / 200.0)).clamp(0.12, 1.0) : 0.2,
+                                                  barColor: pingCol,
+                                                  foot: _pingStatusAr(),
+                                                  footColor: pingCol,
+                                                  onTap: () => _openSheet(const _PingMatrixSheet()),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+
+                                // Subtle Uptime & Device Clock Strip
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(8, 10, 8, 0),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          'يعمل منذ $_uptime',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(color: pal.muted, fontSize: 11),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text('وقت الجهاز ', style: TextStyle(color: pal.muted, fontSize: 11)),
+                                          _NumText(
+                                            _clockDisplay,
+                                            style: TextStyle(color: pal.sub, fontSize: 11, fontWeight: FontWeight.w600),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+
+                                const SizedBox(height: 12),
+
+                                // -----------------------------------------------
+                                // B. LIVE SPINNING RADAR PROBLEM SCANNER CARD
+                                // -----------------------------------------------
+                                _stagger(
+                                  0.12,
+                                  _PlatinumPanel(
+                                    radius: 22,
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                                    onTap: _runOrbScan,
+                                    child: Row(
+                                      children: [
+                                        _RadarOrb(
+                                          controller: _radarCtrl,
+                                          accent: accentPrimary,
+                                          scanning: _scanning,
+                                        ),
+                                        const SizedBox(width: 13),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                _scanning ? 'جارٍ فحص الشبكة…' : 'البحث عن المشاكل',
+                                                style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w700),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                _scanning
+                                                    ? 'المنافذ، DNS، تسريب السرعات ودرع ARP'
+                                                    : 'فحص كامل للشبكة بضغطة واحدة',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(color: pal.muted, fontSize: 11.2),
+                                              ),
+                                              const SizedBox(height: 6),
+                                              ClipRRect(
+                                                borderRadius: BorderRadius.circular(99),
+                                                child: Container(
+                                                  height: 3,
+                                                  color: Colors.white.withAlpha(0x16),
+                                                  alignment: AlignmentDirectional.centerStart,
+                                                  child: AnimatedFractionallySizedBox(
+                                                    duration: const Duration(milliseconds: 700),
+                                                    curve: Curves.easeOutCubic,
+                                                    widthFactor: _hasLoadedOnce ? (healthScore / 100.0).clamp(0.1, 1.0) : 0.25,
+                                                    child: Container(
                                                       decoration: BoxDecoration(
-                                                        color: const Color(0x12FFFFFF),
-                                                        borderRadius: BorderRadius.circular(10),
-                                                      ),
-                                                      clipBehavior: Clip.antiAlias,
-                                                      child: Stack(
-                                                        alignment: Alignment.center,
-                                                        children: [
-                                                          Align(
-                                                            alignment: AlignmentDirectional.centerStart,
-                                                            child: AnimatedFractionallySizedBox(
-                                                              duration: const Duration(milliseconds: 900),
-                                                              curve: Curves.easeOutCubic,
-                                                              widthFactor: (_hddPct / 100.0).clamp(0.14, 1.0),
-                                                              child: Container(
-                                                                decoration: BoxDecoration(
-                                                                  gradient: LinearGradient(colors: [pal.g3, pal.g1]),
-                                                                  borderRadius: BorderRadius.all(Radius.circular(10)),
-                                                                  boxShadow: [BoxShadow(color: pal.g2.withAlpha(0x88), blurRadius: 12)],
-                                                                ),
-                                                              ),
-                                                            ),
-                                                          ),
-                                                          _NumText(
-                                                            '$_hddPct%',
-                                                            style: TextStyle(color: pal.gDark, fontSize: 10.5, fontWeight: FontWeight.w700),
-                                                          ),
-                                                        ],
+                                                        gradient: LinearGradient(colors: [accentDeep, healthCol]),
                                                       ),
                                                     ),
-                                                  ],
+                                                  ),
                                                 ),
                                               ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (_hasLoadedOnce) ...[
+                                          const SizedBox(width: 10),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                                            decoration: BoxDecoration(
+                                              color: healthCol.withAlpha(0x20),
+                                              borderRadius: BorderRadius.circular(11),
+                                              border: Border.all(color: healthCol.withAlpha(0x55)),
+                                            ),
+                                            child: _NumText(
+                                              '$healthScore%',
+                                              style: TextStyle(color: healthCol, fontSize: 12, fontWeight: FontWeight.w800),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+
+                                const SizedBox(height: 20),
+
+                                // -----------------------------------------------
+                                // C. SECTION: المشتركون (3-Column Luxury Counter Bar)
+                                // -----------------------------------------------
+                                _stagger(
+                                  0.22,
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 9),
+                                        child: Row(
+                                          children: [
+                                            Text('المشتركون', style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w700)),
+                                            const Spacer(),
+                                            Text('بث مباشر', style: TextStyle(color: pal.muted, fontSize: 11)),
+                                          ],
+                                        ),
+                                      ),
+                                      _PlatinumPanel(
+                                        radius: 22,
+                                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                                        child: Row(
+                                          children: [
+                                            _SubscriberCounterCell(
+                                              value: '$activeTotal',
+                                              label: 'الأكتف',
+                                              accent: pal.ok,
+                                              onTap: () => _openRoute(const ActiveSessionsScreen()),
+                                            ),
+                                            _counterSep(),
+                                            _SubscriberCounterCell(
+                                              value: '$_pppActive',
+                                              label: 'برودباند من $_pppTotal',
+                                              accent: accentPrimary,
+                                              onTap: () => _openRoute(const PppoeScreen()),
+                                            ),
+                                            _counterSep(),
+                                            _SubscriberCounterCell(
+                                              value: '$_hsCardsTotal',
+                                              label: _hsActive > 0 ? 'هوتسبوت ($_hsActive)' : 'هوتسبوت',
+                                              accent: pal.g1,
+                                              onTap: () => _openRoute(const HotspotScreen()),
                                             ),
                                           ],
                                         ),
                                       ),
+                                    ],
+                                  ),
+                                ),
 
-                                      const SizedBox(width: 8),
+                                const SizedBox(height: 20),
 
-                                      // LEFT COLUMN: [Volt/Ping + Temp] (6) + Speed (12) + [WAN + SpeedTest] (6)
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                                // -----------------------------------------------
+                                // D. SECTION: إدارة الشبكة (12 Luxury Embossed Tiles)
+                                // -----------------------------------------------
+                                _stagger(
+                                  0.32,
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                                        child: Row(
                                           children: [
-                                            Expanded(
-                                              flex: 6,
-                                              child: Row(
-                                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                                children: [
-                                                  // Emerald Volt/Ping Card (tap -> Multi-Target Latency Matrix!)
-                                                  Expanded(
-                                                    child: _TactileWrap(
-                                                      onTap: () => _openSheet(const _PingMatrixSheet()),
-                                                      child: _GlassBento(
-                                                        gradient: pal.voltGrad,
-                                                        glowColor: const Color(0x4517A574),
-                                                        child: Column(
-                                                          mainAxisAlignment: MainAxisAlignment.center,
-                                                          children: [
-                                                            Text(
-                                                              _voltStr.isNotEmpty ? 'الفولت' : 'بنج',
-                                                              maxLines: 1,
-                                                              overflow: TextOverflow.ellipsis,
-                                                              style: const TextStyle(color: Color(0xFFC6F5E2), fontSize: 11, fontWeight: FontWeight.w500, height: 1.2),
-                                                            ),
-                                                            const SizedBox(height: 2),
-                                                            _NumText(
-                                                              _voltStr.isNotEmpty
-                                                                  ? _voltStr
-                                                                  : (_hasWanPing ? (_wanLossPct == 100 ? 'فشل' : '${_wanPingMs}ms') : '—'),
-                                                              maxLines: 1,
-                                                              overflow: TextOverflow.ellipsis,
-                                                              style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600, height: 1.2),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  // Copper Temp Card (tap -> System Telemetry Inspector)
-                                                  Expanded(
-                                                    child: _TactileWrap(
-                                                      onTap: _openSystemInspector,
-                                                      child: _GlassBento(
-                                                        gradient: pal.tempGrad,
-                                                        glowColor: const Color(0x45D0662A),
-                                                        child: Column(
-                                                          mainAxisAlignment: MainAxisAlignment.center,
-                                                          children: [
-                                                            _NumText(
-                                                              _hasTemp ? '$_tempC' : '—',
-                                                              style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w300, height: 1.05),
-                                                            ),
-                                                            const Text('مئوية', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Color(0xFFFFE0CB), fontSize: 10, fontWeight: FontWeight.w500, height: 1.2)),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(height: 10),
+                                            Text('إدارة الشبكة', style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w700)),
+                                            const Spacer(),
+                                            Text('12 أداة احترافية', style: TextStyle(color: pal.muted, fontSize: 11)),
+                                          ],
+                                        ),
+                                      ),
+                                      GridView.count(
+                                        crossAxisCount: 3,
+                                        mainAxisSpacing: 10,
+                                        crossAxisSpacing: 10,
+                                        mainAxisExtent: 114,
+                                        shrinkWrap: true,
+                                        physics: const NeverScrollableScrollPhysics(),
+                                        children: [
+                                          _PlatinumTile(
+                                            icon: Icons.groups_rounded,
+                                            title: 'يوزر منجر',
+                                            subtitle: 'الباقات والحسابات',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openSheet(const _ProfilesAndUmSheet(initialTab: 1)),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.cell_tower_rounded,
+                                            title: 'الأبراج',
+                                            subtitle: '$_towersCount أبراج',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const TowersScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.satellite_alt_rounded,
+                                            title: 'قطع البث',
+                                            subtitle: '$_neighborsCount جهاز',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const BroadcastDevicesScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.alt_route_rounded,
+                                            title: 'Multi-WAN',
+                                            subtitle: '$_etherUp من $_etherTotal تعمل',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openSheet(const _MultiWanPccSheet()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.auto_fix_high_rounded,
+                                            title: 'الدمج الذكي',
+                                            subtitle: 'توجيه التطبيقات',
+                                            accent: pal.g1,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const SmartOpsScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.warning_amber_rounded,
+                                            title: 'رادار الأعطال',
+                                            subtitle: _alerts.isEmpty ? 'لا تنبيهات' : '${_alerts.length} تنبيه',
+                                            accent: _alerts.isNotEmpty ? pal.err : accentPrimary,
+                                            deep: _alerts.isNotEmpty ? pal.err : accentDeep,
+                                            badgeCount: _alerts.length,
+                                            onTap: _openAlertsAndLogs,
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.health_and_safety_rounded,
+                                            title: 'طبيب الشبكة',
+                                            subtitle: 'فحص وتشخيص',
+                                            accent: pal.ok,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const NetworkDoctorScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.chat_rounded,
+                                            title: 'واتساب',
+                                            subtitle: 'مركز الرسائل',
+                                            accent: const Color(0xFF3DDC97),
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const WhatsappHubScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.inventory_2_rounded,
+                                            title: 'نسخ ومزامنة',
+                                            subtitle: 'تخزين $_hddPct%',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(const BackupRestoreScreen()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.cloud_sync_rounded,
+                                            title: 'الربط السحابي',
+                                            subtitle: 'Cloud Sync',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openRoute(RemoteCloudScreen(routerProfile: widget.routerProfile)),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.network_check_rounded,
+                                            title: 'فاحص الخطوط',
+                                            subtitle: 'جودة WAN',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openSheet(const _WanProbeSheet()),
+                                          ),
+                                          _PlatinumTile(
+                                            icon: Icons.terminal_rounded,
+                                            title: 'الإضافات',
+                                            subtitle: 'CLI • Ping',
+                                            accent: accentPrimary,
+                                            deep: accentDeep,
+                                            onTap: () => _openSheet(const _ToolsCliSheet()),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
 
-                                            // Sapphire Live Speed Card (tap -> Live Dual Wave + Multi-WAN Split + Top-5 Hogs + 1-Tap Throttle!)
-                                            Expanded(
-                                              flex: 12,
-                                              child: _TactileWrap(
-                                                onTap: () => _openSheet(_TrafficAndHogsSheet(
-                                                  ifaceName: wanLabel,
-                                                  dlSamples: List<double>.from(_dlHistory),
-                                                  ulSamples: List<double>.from(_ulHistory),
-                                                  wanShares: _wanShares,
-                                                  topIfaces: _topIfaces,
-                                                  topHogs: _topHogs,
-                                                )),
-                                                child: _GlassBento(
-                                                  gradient: pal.speedGrad,
-                                                  glowColor: const Color(0x522A74FF),
-                                                  child: Stack(
-                                                    fit: StackFit.expand,
-                                                    children: [
-                                                      Positioned(
-                                                        left: 0,
-                                                        right: 0,
-                                                        bottom: 0,
-                                                        height: 68,
-                                                        child: CustomPaint(
-                                                          painter: _SmoothSparkPainter(_dlSpark, const Color(0xFFCFE0FF), 1.0),
+                                const SizedBox(height: 14),
+
+                                // -----------------------------------------------
+                                // E. EMERALD LUXURY SALES & SHAMCASH BANNER
+                                // -----------------------------------------------
+                                _stagger(
+                                  0.44,
+                                  _TactileWrap(
+                                    onTap: () => _openRoute(const BillingScreen()),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(22),
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topRight,
+                                          end: Alignment.bottomLeft,
+                                          colors: [Color(0xFF0F7A55), Color(0xFF0A3D3A), Color(0xFF0A1A2C)],
+                                          stops: [0.0, 0.58, 1.0],
+                                        ),
+                                        border: Border.all(color: const Color(0x456FFFC4), width: 1),
+                                        boxShadow: const [
+                                          BoxShadow(color: Color(0x450F7A55), blurRadius: 24, offset: Offset(0, 10)),
+                                        ],
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    const Text(
+                                                      'المبيعات وحوالات شام كاش',
+                                                      style: TextStyle(color: Colors.white, fontSize: 14.8, fontWeight: FontWeight.w700),
+                                                    ),
+                                                    if (_monthIncome > 0) ...[
+                                                      const SizedBox(width: 8),
+                                                      Container(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0x306FFFC4),
+                                                          borderRadius: BorderRadius.circular(99),
                                                         ),
-                                                      ),
-                                                      Center(
-                                                        child: Padding(
-                                                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                                                          child: Column(
-                                                            mainAxisSize: MainAxisSize.min,
-                                                            children: [
-                                                              const Text('سرعة النت', style: TextStyle(color: Color(0xFFCFE0FF), fontSize: 12, fontWeight: FontWeight.w500, height: 1.2)),
-                                                              const SizedBox(height: 2),
-                                                              Directionality(
-                                                                textDirection: TextDirection.ltr,
-                                                                child: FittedBox(
-                                                                  fit: BoxFit.scaleDown,
-                                                                  child: Row(
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                                                                    textBaseline: TextBaseline.alphabetic,
-                                                                    children: [
-                                                                      _NumText(
-                                                                        _dlMbps.toStringAsFixed(1),
-                                                                        style: const TextStyle(color: Colors.white, fontSize: 29, fontWeight: FontWeight.w200, height: 1.05),
-                                                                      ),
-                                                                      const SizedBox(width: 4),
-                                                                      const Text('م/ثا', style: TextStyle(color: Color(0xFFCFE0FF), fontSize: 12, fontWeight: FontWeight.w500)),
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                              const SizedBox(height: 4),
-                                                              Directionality(
-                                                                textDirection: TextDirection.ltr,
-                                                                child: FittedBox(
-                                                                  fit: BoxFit.scaleDown,
-                                                                  child: Row(
-                                                                    mainAxisSize: MainAxisSize.min,
-                                                                    children: [
-                                                                      Icon(Icons.arrow_upward_rounded, color: pal.g1, size: 14),
-                                                                      const SizedBox(width: 3),
-                                                                      _NumText(
-                                                                        _ulMbps.toStringAsFixed(1),
-                                                                        style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w500),
-                                                                      ),
-                                                                      const SizedBox(width: 3),
-                                                                      const Text('م/ثا', style: TextStyle(color: Color(0xFFCFE0FF), fontSize: 11.5)),
-                                                                    ],
-                                                                  ),
-                                                                ),
-                                                              ),
-                                                            ],
-                                                          ),
+                                                        child: _NumText(
+                                                          salesSub,
+                                                          style: const TextStyle(color: Color(0xFFBFE9D8), fontSize: 11, fontWeight: FontWeight.w800),
                                                         ),
                                                       ),
                                                     ],
-                                                  ),
+                                                  ],
                                                 ),
-                                              ),
+                                                const SizedBox(height: 3),
+                                                const Text(
+                                                  'الفواتير، الإيرادات الشهرية، والتجديد الفوري + وصل VIP',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: Color(0xFFBFE9D8), fontSize: 11.3),
+                                                ),
+                                              ],
                                             ),
-                                            const SizedBox(height: 10),
-
-                                            // WAN Picker (Persisted) + Real 3s Speed Test
-                                            Expanded(
-                                              flex: 6,
-                                              child: Row(
-                                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                                children: [
-                                                  Expanded(
-                                                    child: _HairlineCard(
-                                                      radius: 24,
-                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                                                      onTap: _openWanPicker,
-                                                      child: Column(
-                                                        mainAxisAlignment: MainAxisAlignment.center,
-                                                        children: [
-                                                          const _GoldIcon(Icons.tune_rounded, size: 22),
-                                                          const SizedBox(height: 4),
-                                                          _NumText(
-                                                            wanLabel,
-                                                            maxLines: 1,
-                                                            overflow: TextOverflow.ellipsis,
-                                                            style: TextStyle(color: pal.text, fontSize: 10.5, fontWeight: FontWeight.w600, height: 1.2),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(width: 10),
-                                                  Expanded(
-                                                    child: _HairlineCard(
-                                                      radius: 24,
-                                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-                                                      onTap: () => _openSheet(_SpeedMeasureSheet(ifaceName: wanLabel)),
-                                                      child: Column(
-                                                        mainAxisAlignment: MainAxisAlignment.center,
-                                                        children: [
-                                                          _GoldIcon(Icons.speed_rounded, size: 22),
-                                                          SizedBox(height: 4),
-                                                          Text(
-                                                            'قياس السرعة',
-                                                            maxLines: 1,
-                                                            overflow: TextOverflow.ellipsis,
-                                                            style: TextStyle(color: pal.text, fontSize: 10, fontWeight: FontWeight.w600, height: 1.2),
-                                                          ),
-                                                        ],
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // -------------------------------------------------
-                              // B. NETWORK TIME & LIVE PULSE BAR (Silent Alert Badge if needed)
-                              // -------------------------------------------------
-                              _stagger(
-                                0.14,
-                                _HairlineCard(
-                                  radius: 18,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                                  onTap: _alerts.isNotEmpty ? _openAlertsAndLogs : null,
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      AnimatedBuilder(
-                                        animation: _pulseCtrl,
-                                        builder: (_, __) {
-                                          final p = _pulseCtrl.value;
-                                          final dotCol = _alerts.isNotEmpty ? pal.warn : pal.g2;
-                                          return Container(
-                                            width: 8,
-                                            height: 8,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Container(
+                                            width: 44,
+                                            height: 44,
                                             decoration: BoxDecoration(
-                                              color: dotCol,
-                                              shape: BoxShape.circle,
-                                              boxShadow: [
-                                                BoxShadow(
-                                                  color: dotCol.withAlpha(((1.0 - p) * 190).round()),
-                                                  blurRadius: 2 + (p * 8),
-                                                  spreadRadius: p * 4,
-                                                ),
-                                              ],
+                                              gradient: _metallicGrad(pal),
+                                              borderRadius: BorderRadius.circular(14),
+                                              boxShadow: const [BoxShadow(color: Color(0x50000000), blurRadius: 12, offset: Offset(0, 4))],
                                             ),
-                                          );
-                                        },
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Flexible(
-                                        child: Text(
-                                          'وقت الشبكة: $_clockDisplay',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(color: pal.muted, fontSize: 12, fontWeight: FontWeight.w500, letterSpacing: 0.4),
-                                        ),
-                                      ),
-                                      if (_alerts.isNotEmpty) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                          decoration: BoxDecoration(color: pal.warnBg, borderRadius: BorderRadius.circular(99)),
-                                          child: Text(
-                                            '${_alerts.length} تنبيه',
-                                            style: TextStyle(color: pal.warn, fontSize: 10.5, fontWeight: FontWeight.w700),
+                                            child: Icon(Icons.bolt_rounded, color: pal.gDark, size: 24),
                                           ),
-                                        ),
-                                      ],
-                                    ],
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
 
-                              const SizedBox(height: 12),
+                                const SizedBox(height: 20),
 
-                              // C. COMPACT NETWORK HEALTH ACTION
-                              _stagger(
-                                0.24,
-                                _HairlineCard(
-                                  radius: 18,
-                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                                  onTap: _runOrbScan,
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 44,
-                                        height: 44,
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [pal.g1, pal.g2, pal.g3],
-                                            begin: Alignment.topRight,
-                                            end: Alignment.bottomLeft,
-                                          ),
-                                          borderRadius: BorderRadius.circular(14),
-                                          boxShadow: [BoxShadow(color: pal.g2.withAlpha(0x35), blurRadius: 14, offset: const Offset(0, 5))],
-                                        ),
-                                        child: Center(
-                                          child: _scanning
-                                              ? const SizedBox(width: 19, height: 19, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                              : const Icon(Icons.manage_search_rounded, color: Colors.white, size: 23),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(_scanning ? 'جارٍ تجهيز الفحص…' : 'البحث عن المشاكل', style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w700)),
-                                            const SizedBox(height: 3),
-                                            Text(_scanning ? 'يتم فحص مؤشرات الراوتر' : 'فحص الشبكة واكتشاف الأعطال', style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w500)),
-                                          ],
-                                        ),
-                                      ),
-                                      if (_hasLoadedOnce) ...[
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                                          decoration: BoxDecoration(
-                                            color: (healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err)).withAlpha(22),
-                                            borderRadius: BorderRadius.circular(12),
-                                            border: Border.all(color: (healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err)).withAlpha(45)),
-                                          ),
-                                          child: _NumText('$healthScore%', style: TextStyle(color: healthScore >= 85 ? pal.ok : (healthScore >= 65 ? pal.warn : pal.err), fontSize: 13, fontWeight: FontWeight.w800)),
-                                        ),
-                                      ],
-                                      const SizedBox(width: 5),
-                                      Icon(Icons.chevron_left_rounded, color: pal.muted, size: 20),
-                                    ],
+                                // Footer
+                                Center(
+                                  child: _NumText(
+                                    'Nova ISP • متصل مباشرة عبر ${widget.routerProfile.host}',
+                                    style: TextStyle(color: pal.muted.withAlpha(0xBB), fontSize: 11.2),
                                   ),
                                 ),
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // D. NOVA FINAL V2 — compact five-column service matrix.
-                              _stagger(
-                                0.34,
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    Padding(
-                                      padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
-                                      child: Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text('الخدمات', style: TextStyle(color: pal.text, fontSize: 13, fontWeight: FontWeight.w800)),
-                                          Text('12 أداة', style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600)),
-                                        ],
-                                      ),
-                                    ),
-                                    GridView.count(
-                                      // Two generous RTL columns restore the classic right/left
-                                      // service layout and make every shortcut easy to hit.
-                                      crossAxisCount: 2,
-                                      mainAxisSpacing: 12,
-                                      crossAxisSpacing: 12,
-                                      mainAxisExtent: 122,
-                                      shrinkWrap: true,
-                                      physics: const NeverScrollableScrollPhysics(),
-                                      children: [
-                                        _NovaServiceTile(title: 'البرودباند', subtitle: 'مشتركو PPPoE', count: '$_pppActive/$_pppTotal', icon: Icons.router_rounded, colors: const [Color(0xFFB7791F), Color(0xFFF4C66A)], onTap: () => _openRoute(const PppoeScreen())),
-                                        _NovaServiceTile(title: 'الأكتف', subtitle: 'الجلسات المتصلة الآن', count: '${_pppActive + _hsActive}', icon: Icons.people_alt_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const ActiveSessionsScreen())),
-                                        _NovaServiceTile(title: 'يوزر منجر', subtitle: 'المستخدمون والباقات', icon: Icons.groups_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openSheet(const _ProfilesAndUmSheet(initialTab: 1))),
-                                        _NovaServiceTile(title: 'هوتسبوت', subtitle: 'الكروت وجلسات الواي فاي', count: '$_hsCardsTotal', icon: Icons.wifi_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const HotspotScreen())),
-                                        _NovaServiceTile(title: 'نسخ/استعادة', subtitle: 'نسخ احتياطي وحماية', icon: Icons.inventory_2_rounded, colors: const [Color(0xFFB45309), Color(0xFFFBBF24)], onTap: () => _openRoute(const BackupRestoreScreen())),
-                                        _NovaServiceTile(title: 'الإضافات', subtitle: 'أدوات الشبكة وCLI', icon: Icons.terminal_rounded, colors: const [Color(0xFF4338CA), Color(0xFF818CF8)], onTap: () => _openSheet(const _ToolsCliSheet())),
-                                        _NovaServiceTile(title: 'الإشعارات', subtitle: 'الأحداث والتنبيهات', count: _alerts.isEmpty ? '' : '${_alerts.length}', icon: Icons.notifications_active_rounded, colors: const [Color(0xFFDB2777), Color(0xFFF472B6)], onTap: _openAlertsAndLogs),
-                                        _NovaServiceTile(title: 'المبيعات', subtitle: 'الفواتير والإيرادات', count: salesSub, icon: Icons.query_stats_rounded, colors: const [Color(0xFF7C3AED), Color(0xFFC026D3)], onTap: () => _openRoute(const BillingScreen())),
-                                        _NovaServiceTile(title: 'واتساب', subtitle: 'مركز الرسائل', icon: Icons.chat_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const WhatsappHubScreen())),
-                                        _NovaServiceTile(title: 'الأبراج', subtitle: 'أجهزة البث والربط', count: '$_towersCount', icon: Icons.cell_tower_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const TowersScreen())),
-                                        _NovaServiceTile(title: 'الصحون وقطع البث', subtitle: 'الأجهزة والمنافذ والروابط', count: '$_neighborsCount', icon: Icons.satellite_alt_rounded, colors: const [Color(0xFF0E7490), Color(0xFF22D3EE)], onTap: () => _openRoute(const BroadcastDevicesScreen())),
-                                        _NovaServiceTile(title: 'طبيب الشبكة', subtitle: 'فحص وتشخيص الأعطال', icon: Icons.health_and_safety_rounded, colors: const [Color(0xFF047857), Color(0xFF34D399)], onTap: () => _openRoute(const NetworkDoctorScreen())),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 12),
-
-                              // -------------------------------------------------
-                              // E. FULL-WIDTH TOOLS (WAN quality probe, interfaces and routing)
-                              // -------------------------------------------------
-                              _stagger(
-                                0.48,
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                                  children: [
-                                    _HairlineCard(
-                                      radius: 26,
-                                      goldTint: true,
-                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                                      onTap: () => _openSheet(const _WanProbeSheet()),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text('فاحص جودة خطوط الإنترنت', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w700)),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  'اختبر كل منفذ WAN يدوياً • زمن الاستجابة وفقدان الحزم',
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(color: pal.muted, fontSize: 12),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          const _IconPod(icon: Icons.speed_rounded, size: 58, iconSize: 28),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _HairlineCard(
-                                      radius: 26,
-                                      goldTint: true,
-                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
-                                      onTap: () => _openSheet(const _MultiWanPccSheet()),
-                                      child: Column(
-                                        children: [
-                                          const Row(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              _IconPod(icon: Icons.cable_rounded, size: 54, iconSize: 26),
-                                              SizedBox(width: 12),
-                                              _IconPod(icon: Icons.alt_route_rounded, size: 54, iconSize: 25),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 12),
-                                          Text(
-                                            'الواجهات و Multi-WAN / Failover / VPN',
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '$_etherUp من $_etherTotal منفذ يعمل${_wgPeersCount > 0 ? ' • $_wgPeersCount WireGuard' : ''}',
-                                            style: TextStyle(color: pal.g2, fontSize: 14, fontWeight: FontWeight.w500),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _HairlineCard(
-                                      radius: 26,
-                                      goldTint: true,
-                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                                      onTap: () => _openRoute(const SmartOpsScreen()),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text('مهندس الدمج الذكي وتوجيه التطبيقات', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  'دمج حسب الميغا (Multi-WAN) • توجيه واتساب، ألعاب، ChatGPT، شام كاش، يوتيوب والتحميل',
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(color: pal.muted, fontSize: 12),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          const _IconPod(icon: Icons.auto_fix_high_rounded, size: 58, iconSize: 27),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 12),
-                                    _HairlineCard(
-                                      radius: 26,
-                                      goldTint: true,
-                                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-                                      onTap: () => _openRoute(RemoteCloudScreen(routerProfile: widget.routerProfile)),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment: CrossAxisAlignment.start,
-                                              children: [
-                                                Text('الربط الخارجي والسحابي (Cloud)', style: TextStyle(color: pal.text, fontSize: 15.5, fontWeight: FontWeight.w600)),
-                                                const SizedBox(height: 4),
-                                                Text(
-                                                  'ربط • إضافة الكلاود للشبكات • تحقق وإصلاح • إصلاح شامل للمزامنة',
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  style: TextStyle(color: pal.muted, fontSize: 12),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(width: 12),
-                                          const _IconPod(icon: Icons.cloud_sync_rounded, size: 58, iconSize: 27),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 30),
-
-                              // -------------------------------------------------
-                              // F. METALLIC GOLD FOOTER
-                              // -------------------------------------------------
-                              Column(
-                                children: [
-                                  ShaderMask(
-                                    blendMode: BlendMode.srcIn,
-                                    shaderCallback: (b) => LinearGradient(colors: [pal.g3, pal.g0, pal.g3]).createShader(b),
-                                    child: const _NumText(
-                                      'Nova',
-                                      style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: 0.6),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 5),
-                                  Text(
-                                    'متصل مباشرة بالراوتر عبر API (${widget.routerProfile.host})',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(color: pal.muted, fontSize: 12),
-                                  ),
-                                ],
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // =================================================================
+            // 3. FLOATING PILL BOTTOM NAV BAR + METALLIC CENTER SCAN ORB
+            // =================================================================
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 10 + MediaQuery.of(context).padding.bottom,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(26),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                          child: Container(
+                            height: 64,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            decoration: BoxDecoration(
+                              color: pal.cardBot.withAlpha(0xE8),
+                              borderRadius: BorderRadius.circular(26),
+                              border: Border.all(color: Colors.white.withAlpha(0x1C)),
+                              boxShadow: const [
+                                BoxShadow(color: Color(0xAA000000), blurRadius: 28, offset: Offset(0, 12)),
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                _NavItem(
+                                  icon: Icons.home_rounded,
+                                  label: 'الرئيسية',
+                                  active: true,
+                                  accent: accentPrimary,
+                                  onTap: _scrollToTopAndRefresh,
+                                ),
+                                _NavItem(
+                                  icon: Icons.people_alt_outlined,
+                                  label: 'المشتركون',
+                                  accent: accentPrimary,
+                                  onTap: () => _openRoute(const PppoeScreen()),
+                                ),
+                                // Spacer for raised center FAB
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: _runOrbScan,
+                                    behavior: HitTestBehavior.opaque,
+                                    child: Align(
+                                      alignment: Alignment.bottomCenter,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(bottom: 7),
+                                        child: Text(
+                                          'فحص',
+                                          style: TextStyle(color: pal.muted, fontSize: 10.5, fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                _NavItem(
+                                  icon: Icons.hub_outlined,
+                                  label: 'الدمج',
+                                  accent: accentPrimary,
+                                  onTap: () => _openRoute(const SmartOpsScreen()),
+                                ),
+                                _NavItem(
+                                  icon: Icons.menu_rounded,
+                                  label: 'المزيد',
+                                  accent: accentPrimary,
+                                  onTap: () => _openQuickMenu(pal),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Raised Center Circular Metallic Scan Orb
+                      Positioned(
+                        top: -24,
+                        child: _TactileWrap(
+                          onTap: _runOrbScan,
+                          child: Container(
+                            width: 60,
+                            height: 60,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: _metallicGrad(pal),
+                              border: Border.all(color: pal.bg, width: 4),
+                              boxShadow: [
+                                BoxShadow(color: accentPrimary.withAlpha(0x55), blurRadius: 22, offset: const Offset(0, 6)),
+                              ],
+                            ),
+                            child: Center(
+                              child: _scanning
+                                  ? SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(strokeWidth: 2.3, color: pal.gDark),
+                                    )
+                                  : Icon(Icons.radar_rounded, color: pal.gDark, size: 26),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1905,24 +1948,89 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _gridPair(Widget right, Widget left) {
-    return SizedBox(
-      height: 164,
-      child: Row(
+  Widget _vitalSep() => Container(width: 1, height: 34, color: Colors.white.withAlpha(0x14), margin: const EdgeInsets.symmetric(horizontal: 5));
+
+  Widget _counterSep() => Container(width: 1, height: 38, color: Colors.white.withAlpha(0x14));
+
+  void _openQuickMenu(NovaPalette pal) {
+    _openSheet(_SheetShell(
+      title: 'خيارات التحكم السريع',
+      subtitle: 'إدارة الجلسة، قفل الخزنة، خط السحب، وتبديل الراوتر',
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: right),
-          const SizedBox(width: 12),
-          Expanded(child: left),
+          _LuxBtn(
+            label: 'تحديث كل البيانات الآن',
+            icon: Icons.refresh_rounded,
+            primary: true,
+            onTap: () {
+              Navigator.of(context).pop();
+              _refreshAll();
+            },
+          ),
+          const SizedBox(height: 9),
+          _LuxBtn(
+            label: 'تغيير خط السحب (WAN: ${_selectedIface.isNotEmpty ? _selectedIface : 'تلقائي'})',
+            icon: Icons.tune_rounded,
+            onTap: () {
+              Navigator.of(context).pop();
+              _openWanPicker();
+            },
+          ),
+          const SizedBox(height: 9),
+          _LuxBtn(
+            label: _savedPin.length == 4 ? 'إعدادات قفل الخزنة PIN (مفعّل 🔒)' : 'تفعيل قفل الخزنة برمز PIN',
+            icon: _savedPin.length == 4 ? Icons.lock_rounded : Icons.lock_open_rounded,
+            onTap: () {
+              Navigator.of(context).pop();
+              _openPinSettings();
+            },
+          ),
+          const SizedBox(height: 9),
+          _LuxBtn(
+            label: 'تبديل الراوتر المحفوظ',
+            icon: Icons.swap_horiz_rounded,
+            onTap: () {
+              Navigator.of(context).pop();
+              _openQuickRouterSwitcher();
+            },
+          ),
+          const SizedBox(height: 9),
+          _LuxBtn(
+            label: 'تسجيل الخروج من الراوتر',
+            icon: Icons.logout_rounded,
+            danger: true,
+            onTap: () {
+              Navigator.of(context).pop();
+              _switchRouter();
+            },
+          ),
         ],
       ),
-    );
+    ));
   }
 }
 
 /* ============================================================================
- * TACTILE LUXURY PRIMITIVES & SMOOTH BÉZIER PAINTERS
+ * PLATINUM CHRONO PRIMITIVES & SWISS DIAL PAINTER
  * ==========================================================================*/
+
+LinearGradient _metallicGrad(NovaPalette pal) {
+  if (pal.id == NovaThemeId.obsidianGold) {
+    return LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: [pal.g0, pal.g1, pal.g2, pal.g3],
+      stops: const [0.0, 0.35, 0.72, 1.0],
+    );
+  }
+  return const LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFFFFFFFF), Color(0xFFB4C3DC), Color(0xFFEEF4FF), Color(0xFF8A9AB8)],
+    stops: [0.0, 0.45, 0.72, 1.0],
+  );
+}
 
 class _TactileWrap extends StatefulWidget {
   final Widget child;
@@ -1949,8 +2057,8 @@ class _TactileWrapState extends State<_TactileWrap> {
         widget.onTap?.call();
       },
       child: AnimatedScale(
-        scale: _down ? 0.972 : 1.0,
-        duration: const Duration(milliseconds: 160),
+        scale: _down ? 0.962 : 1.0,
+        duration: const Duration(milliseconds: 110),
         curve: Curves.easeOutCubic,
         child: widget.child,
       ),
@@ -1980,24 +2088,575 @@ class _NumText extends StatelessWidget {
   }
 }
 
-class _GoldIcon extends StatelessWidget {
-  final IconData icon;
-  final double size;
-  const _GoldIcon(this.icon, {this.size = 24});
+class _PlatinumPanel extends StatelessWidget {
+  final Widget child;
+  final double radius;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+
+  const _PlatinumPanel({
+    required this.child,
+    this.radius = 20,
+    this.padding = const EdgeInsets.all(14),
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    return ShaderMask(
-      blendMode: BlendMode.srcIn,
-      shaderCallback: (b) => LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-        colors: [pal.g1, pal.g3],
-      ).createShader(b),
-      child: Icon(icon, size: size, color: Colors.white),
+    final box = Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [pal.cardTop, pal.cardBot],
+        ),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withAlpha(0x16), width: 1),
+        boxShadow: const [
+          BoxShadow(color: Color(0x6E000000), blurRadius: 22, offset: Offset(0, 12)),
+        ],
+      ),
+      child: child,
+    );
+    return onTap != null ? _TactileWrap(onTap: onTap, child: box) : box;
+  }
+}
+
+class _GlassIconBtn extends StatelessWidget {
+  final IconData icon;
+  final int badgeCount;
+  final VoidCallback? onTap;
+
+  const _GlassIconBtn({required this.icon, this.badgeCount = 0, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return _TactileWrap(
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [pal.cardTop, pal.cardBot],
+              ),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withAlpha(0x18), width: 1),
+              boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 14, offset: Offset(0, 6))],
+            ),
+            child: Icon(icon, size: 20, color: pal.text),
+          ),
+          if (badgeCount > 0)
+            Positioned(
+              top: -4,
+              left: -4,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: pal.err,
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: pal.bg, width: 2),
+                ),
+                child: Center(
+                  child: _NumText(
+                    badgeCount > 99 ? '99+' : '$badgeCount',
+                    style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.1),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
+}
+
+class _DialMicroChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color accent;
+  final bool ltr;
+  final VoidCallback onTap;
+
+  const _DialMicroChip({
+    required this.icon,
+    required this.label,
+    required this.accent,
+    this.ltr = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _TactileWrap(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+        decoration: BoxDecoration(
+          color: Colors.white.withAlpha(0x0B),
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: Colors.white.withAlpha(0x18)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13.5, color: accent),
+            const SizedBox(width: 5),
+            ltr
+                ? _NumText(label, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700))
+                : Text(label, style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VitalColumn extends StatelessWidget {
+  final String label;
+  final String value;
+  final double ratio;
+  final Color barColor;
+  final String foot;
+  final Color? footColor;
+  final bool footLtr;
+  final VoidCallback onTap;
+
+  const _VitalColumn({
+    required this.label,
+    required this.value,
+    required this.ratio,
+    required this.barColor,
+    required this.foot,
+    this.footColor,
+    this.footLtr = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Expanded(
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Column(
+          children: [
+            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 10.5)),
+            const SizedBox(height: 2),
+            _NumText(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 18, fontWeight: FontWeight.w600, height: 1.15)),
+            const SizedBox(height: 5),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: Container(
+                height: 3.2,
+                color: Colors.white.withAlpha(0x16),
+                alignment: AlignmentDirectional.centerStart,
+                child: FractionallySizedBox(
+                  widthFactor: ratio.clamp(0.04, 1.0),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: barColor,
+                      boxShadow: [BoxShadow(color: barColor.withAlpha(0x88), blurRadius: 6)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            footLtr
+                ? _NumText(foot, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: footColor ?? pal.muted, fontSize: 10))
+                : Text(foot, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: footColor ?? pal.muted, fontSize: 10, fontWeight: footColor != null ? FontWeight.w600 : FontWeight.w400)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RadarOrb extends StatelessWidget {
+  final AnimationController controller;
+  final Color accent;
+  final bool scanning;
+
+  const _RadarOrb({required this.controller, required this.accent, required this.scanning});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: accent.withAlpha(0x12),
+        border: Border.all(color: accent.withAlpha(0xBB), width: 1.2),
+        boxShadow: [BoxShadow(color: accent.withAlpha(0x38), blurRadius: 14)],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 24,
+            height: 24,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: accent.withAlpha(0x45), width: 0.8),
+            ),
+          ),
+          RotationTransition(
+            turns: controller,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: SweepGradient(
+                  colors: [
+                    accent.withAlpha(0xC8),
+                    accent.withAlpha(0x28),
+                    Colors.transparent,
+                    Colors.transparent,
+                  ],
+                  stops: const [0.0, 0.22, 0.34, 1.0],
+                ),
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: scanning ? Colors.white : accent,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubscriberCounterCell extends StatelessWidget {
+  final String value;
+  final String label;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _SubscriberCounterCell({
+    required this.value,
+    required this.label,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Expanded(
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Column(
+            children: [
+              _NumText(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: pal.text, fontSize: 25, fontWeight: FontWeight.w300, height: 1.15),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: pal.muted, fontSize: 11),
+              ),
+              const SizedBox(height: 5),
+              Container(
+                width: 18,
+                height: 2.5,
+                decoration: BoxDecoration(
+                  color: accent.withAlpha(0xA5),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlatinumTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final Color deep;
+  final int badgeCount;
+  final VoidCallback onTap;
+
+  const _PlatinumTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    required this.deep,
+    this.badgeCount = 0,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return _TactileWrap(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(6, 13, 6, 10),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topRight,
+            end: Alignment.bottomLeft,
+            colors: [pal.cardTop, pal.cardBot],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white.withAlpha(0x16), width: 1),
+          boxShadow: const [
+            BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 10)),
+          ],
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: Colors.white.withAlpha(0x22), width: 1),
+                    gradient: RadialGradient(
+                      center: const Alignment(-0.35, -0.9),
+                      radius: 1.25,
+                      colors: [accent.withAlpha(0x48), pal.bg.withAlpha(0xEE)],
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: deep.withAlpha(0x44), blurRadius: 14, offset: const Offset(0, 6)),
+                    ],
+                  ),
+                  child: Icon(icon, color: accent, size: 22),
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -5,
+                    left: -5,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      decoration: BoxDecoration(
+                        color: pal.err,
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: pal.cardBot, width: 2),
+                      ),
+                      child: Center(
+                        child: _NumText(
+                          badgeCount > 99 ? '99+' : '$badgeCount',
+                          style: const TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.1),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w600, height: 1.15),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: pal.muted, fontSize: 10, height: 1.15),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final Color accent;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    this.active = false,
+    required this.accent,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final col = active ? accent : pal.muted;
+    return Expanded(
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: col, size: 22),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: col, fontSize: 10.2, fontWeight: active ? FontWeight.w700 : FontWeight.w500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SwissDialPainter extends CustomPainter {
+  final double fraction;
+  final Color startColor;
+  final Color endColor;
+  final Color tickLit;
+
+  const _SwissDialPainter({
+    required this.fraction,
+    required this.startColor,
+    required this.endColor,
+    required this.tickLit,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height * 0.59;
+    final r = math.min(size.width * 0.42, size.height * 0.52);
+    final rect = Rect.fromCircle(center: Offset(cx, cy), radius: r);
+
+    const startDeg = 135.0;
+    const sweepDeg = 270.0;
+    const startRad = startDeg * math.pi / 180.0;
+    const totalRad = sweepDeg * math.pi / 180.0;
+
+    // 1. Background groove arc
+    final trackPaint = Paint()
+      ..color = Colors.white.withAlpha(0x14)
+      ..strokeWidth = 11
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect, startRad, totalRad, false, trackPaint);
+
+    // 2. 50 Precision Swiss Ticks along inner ring
+    const tickCount = 50;
+    for (int i = 0; i <= tickCount; i++) {
+      final t = i / tickCount;
+      final a = (startDeg + t * sweepDeg) * math.pi / 180.0;
+      final major = i % 5 == 0;
+      final rIn = r - (major ? 22.0 : 17.5);
+      final rOut = r - 12.0;
+      final p1 = Offset(cx + rIn * math.cos(a), cy + rIn * math.sin(a));
+      final p2 = Offset(cx + rOut * math.cos(a), cy + rOut * math.sin(a));
+      canvas.drawLine(
+        p1,
+        p2,
+        Paint()
+          ..color = t <= fraction ? tickLit.withAlpha(major ? 0xDD : 0x88) : Colors.white.withAlpha(major ? 0x35 : 0x1D)
+          ..strokeWidth = major ? 1.8 : 1.0
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+
+    // 3. Active glowing progress arc
+    final activeRad = math.max(0.02, fraction * totalRad);
+    final grad = SweepGradient(
+      startAngle: startRad,
+      endAngle: startRad + totalRad,
+      colors: [startColor, endColor, Colors.white],
+      stops: const [0.0, 0.72, 1.0],
+    );
+
+    // Soft bloom pass
+    canvas.drawArc(
+      rect,
+      startRad,
+      activeRad,
+      false,
+      Paint()
+        ..shader = grad.createShader(rect)
+        ..strokeWidth = 16
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+    );
+
+    // Crisp foreground arc
+    canvas.drawArc(
+      rect,
+      startRad,
+      activeRad,
+      false,
+      Paint()
+        ..shader = grad.createShader(rect)
+        ..strokeWidth = 11
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // 4. Precision Jewel Indicator Knob
+    final knobRad = startRad + activeRad;
+    final knobCenter = Offset(cx + r * math.cos(knobRad), cy + r * math.sin(knobRad));
+    canvas.drawCircle(
+      knobCenter,
+      11,
+      Paint()
+        ..color = endColor.withAlpha(0x75)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
+    );
+    canvas.drawCircle(knobCenter, 7.5, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      knobCenter,
+      7.5,
+      Paint()
+        ..color = startColor
+        ..strokeWidth = 2.6
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SwissDialPainter old) =>
+      old.fraction != fraction || old.startColor != startColor || old.endColor != endColor;
 }
 
 class _HairlineCard extends StatelessWidget {
@@ -2019,7 +2678,7 @@ class _HairlineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return NovaCard(
+    return NovaProCard(
       radius: radius,
       padding: padding,
       goldTint: goldTint,
@@ -2030,415 +2689,31 @@ class _HairlineCard extends StatelessWidget {
   }
 }
 
-class _GlassBento extends StatelessWidget {
-  final Gradient gradient;
-  final Color borderColor;
-  final Color glowColor;
-  final Widget child;
-
-  const _GlassBento({
-    required this.gradient,
-    this.borderColor = const Color(0x22FFFFFF),
-    this.glowColor = const Color(0x45000000),
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: gradient,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: borderColor, width: 1),
-        boxShadow: [BoxShadow(color: glowColor, blurRadius: 24, spreadRadius: -10, offset: const Offset(0, 14))],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                  colors: [Color(0x2EFFFFFF), Color(0x00FFFFFF)],
-                  stops: [0.0, 0.42],
-                ),
-              ),
-            ),
-          ),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _TopBadgeBtn extends StatelessWidget {
-  final IconData icon;
-  final bool gold;
-  final bool dot;
-  final VoidCallback? onTap;
-
-  const _TopBadgeBtn({required this.icon, this.gold = false, this.dot = false, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    final Widget box = gold
-        ? Container(
-            width: 39,
-            height: 39,
-            decoration: BoxDecoration(
-              gradient: pal.gold,
-              borderRadius: BorderRadius.circular(13),
-              boxShadow: novaDepth(pal, lift: 0.45),
-            ),
-            child: Icon(icon, size: 20, color: pal.gDark),
-          )
-        : Container(
-            width: 35,
-            height: 35,
-            padding: const EdgeInsets.all(1),
-            decoration: BoxDecoration(gradient: pal.hairline, borderRadius: BorderRadius.circular(12)),
-            child: Container(
-              decoration: BoxDecoration(gradient: pal.cardBg, borderRadius: BorderRadius.circular(11)),
-              child: Icon(icon, size: 17.5, color: pal.g2),
-            ),
-          );
-
-    return _TactileWrap(
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          box,
-          if (dot)
-            Positioned(
-              top: 5,
-              left: 6,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(
-                  color: pal.err,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: pal.bg, width: 1.5),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _IconPod extends StatelessWidget {
   final IconData icon;
-  final bool outlineBox;
-  final bool waStyle;
   final double size;
   final double iconSize;
 
   const _IconPod({
     required this.icon,
-    this.outlineBox = false,
-    this.waStyle = false,
-    this.size = 60,
-    this.iconSize = 28,
+    this.size = 42,
+    this.iconSize = 21,
   });
 
   @override
   Widget build(BuildContext context) {
     final pal = NovaThemeScope.of(context);
-    // Service tiles already have one complete NovaCard surface. Keep the
-    // icon visually integrated into that surface instead of drawing a second
-    // rounded rectangle (the old icon pod looked like a card inside a card).
-    return SizedBox(
+    return Container(
       width: size,
       height: size,
-      child: Center(
-        child: waStyle
-            ? Icon(icon, color: Colors.white, size: iconSize)
-            : Icon(
-                icon,
-                size: iconSize,
-                color: outlineBox ? pal.g2 : pal.g1,
-                shadows: const [
-                  Shadow(color: Color(0x66D4AF6A), blurRadius: 12, offset: Offset(0, 2)),
-                ],
-              ),
+      decoration: BoxDecoration(
+        color: pal.g1.withAlpha(0x1E),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: pal.g1.withAlpha(0x36)),
       ),
+      child: Icon(icon, size: iconSize, color: pal.g1),
     );
   }
-}
-
-class _ServiceCard extends StatelessWidget {
-  final String title;
-  final String sub;
-  final IconData icon;
-  final bool goldTint;
-  final bool outlineBox;
-  final bool waStyle;
-  final VoidCallback onTap;
-
-  const _ServiceCard({
-    required this.title,
-    this.sub = '',
-    required this.icon,
-    this.goldTint = false,
-    this.outlineBox = false,
-    this.waStyle = false,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    return _HairlineCard(
-      radius: 26,
-      goldTint: goldTint,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 13),
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          _IconPod(icon: icon, outlineBox: outlineBox, waStyle: waStyle),
-          const SizedBox(height: 10),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w600, height: 1.25),
-          ),
-          const SizedBox(height: 3),
-          SizedBox(
-            height: 20,
-            child: sub.isNotEmpty
-                ? Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: pal.g2, fontSize: 13.5, fontWeight: FontWeight.w500, height: 1.2),
-                  )
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NovaServiceTile extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String count;
-  final IconData icon;
-  final List<Color> colors;
-  final VoidCallback onTap;
-
-  const _NovaServiceTile({
-    required this.title,
-    this.subtitle = '',
-    this.count = '',
-    required this.icon,
-    required this.colors,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final pal = NovaThemeScope.of(context);
-    final primaryAccent = pal.id == NovaThemeId.obsidianGold ? pal.g2 : colors.first;
-    final deepAccent = pal.id == NovaThemeId.obsidianGold ? pal.g3 : colors.last;
-    final iconColor = pal.id == NovaThemeId.obsidianGold ? const Color(0xFF21180B) : Colors.white;
-    return Semantics(
-      button: true,
-      label: '$title${count.isNotEmpty ? ', $count' : ''}',
-      child: _TactileWrap(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: [
-                Color.alphaBlend(primaryAccent.withAlpha(0x12), pal.cardTop),
-                pal.cardBot.withAlpha(0xF5),
-              ],
-            ),
-            borderRadius: BorderRadius.circular(21),
-            border: Border.all(color: primaryAccent.withAlpha(0x85), width: 1.05),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withAlpha(0x42), blurRadius: 16, offset: const Offset(0, 8)),
-              BoxShadow(color: primaryAccent.withAlpha(0x1E), blurRadius: 15, spreadRadius: -4),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: Stack(
-              children: [
-                // A fine champagne highlight across the card's upper edge.
-                Positioned(
-                  top: 0,
-                  left: 12,
-                  right: 12,
-                  child: Container(
-                    height: 1.2,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.transparent, pal.g1.withAlpha(0xA8), deepAccent.withAlpha(0x95), Colors.transparent],
-                      ),
-                    ),
-                  ),
-                ),
-                // A quiet accent bloom adds depth without expensive blur effects.
-                Positioned(
-                  left: -34,
-                  bottom: -42,
-                  child: Container(
-                    width: 104,
-                    height: 104,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: deepAccent.withAlpha(0x0C),
-                    ),
-                  ),
-                ),
-                Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 9),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 49,
-                          height: 49,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                              colors: [deepAccent, primaryAccent],
-                            ),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withAlpha(0x42), width: 0.9),
-                            boxShadow: [
-                              BoxShadow(color: deepAccent.withAlpha(0x42), blurRadius: 13, offset: const Offset(0, 5)),
-                              BoxShadow(color: pal.g1.withAlpha(0x12), blurRadius: 8, spreadRadius: -3),
-                            ],
-                          ),
-                          child: Icon(icon, color: iconColor, size: 25),
-                        ),
-                        const SizedBox(height: 7),
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: pal.text, fontSize: 13.6, fontWeight: FontWeight.w800, height: 1.1),
-                        ),
-                        if (subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 3),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: pal.muted, fontSize: 10.2, fontWeight: FontWeight.w500, height: 1.1),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                if (count.isNotEmpty)
-                  Positioned(
-                    top: 7,
-                    left: 8,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 25, minHeight: 20),
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(colors: [pal.cardTop, pal.cardBot]),
-                        borderRadius: BorderRadius.circular(99),
-                        border: Border.all(color: primaryAccent.withAlpha(0x85), width: 0.7),
-                        boxShadow: [BoxShadow(color: primaryAccent.withAlpha(0x30), blurRadius: 8, offset: const Offset(0, 3))],
-                      ),
-                      child: Text(
-                        count,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: pal.id == NovaThemeId.obsidianGold ? pal.g1 : Colors.white, fontSize: 9.5, fontWeight: FontWeight.w800, height: 1.1),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SmoothSparkPainter extends CustomPainter {
-  final List<double> data;
-  final Color color;
-  final double minMax;
-  _SmoothSparkPainter(this.data, this.color, this.minMax);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (data.length < 2) return;
-    double mx = minMax;
-    for (final v in data) {
-      if (v > mx) mx = v;
-    }
-    final line = Path();
-    final dx = size.width / (data.length - 1);
-    for (int i = 0; i < data.length; i++) {
-      final x = i * dx;
-      final y = size.height - 3 - (data[i] / mx).clamp(0.0, 1.0) * (size.height - 8);
-      if (i == 0) {
-        line.moveTo(x, y);
-      } else {
-        final px = (i - 1) * dx;
-        final py = size.height - 3 - (data[i - 1] / mx).clamp(0.0, 1.0) * (size.height - 8);
-        final cx = (px + x) * 0.5;
-        line.cubicTo(cx, py, cx, y, x, y);
-      }
-    }
-    final fill = Path.from(line)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color.withAlpha(64), color.withAlpha(0)],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height)),
-    );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = color
-        ..strokeWidth = 1.7
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _SmoothSparkPainter oldDelegate) => true;
 }
 
 /* ============================================================================
