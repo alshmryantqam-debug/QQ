@@ -1,16 +1,49 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature, ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../core/mikrotik/mikrotik_client.dart';
 import '../../core/storage/nova_db.dart';
 import '../../core/theme/nova_theme.dart';
+import '../../core/theme/nova_theme_pro.dart';
 import '../../core/utils/router_parsers.dart';
 import '../billing/billing_screen.dart';
 import '../towers/towers_screen.dart';
 import 'pppoe_models.dart';
 import 'proof_card_sheet.dart';
 
+/// ============================================================================
+/// NOVA PLATINUM FLAGSHIP — SLIM PPPoE COCKPIT (lib/features/pppoe/pppoe_screen.dart)
+/// High-contrast Deep-Navy & Brushed-Platinum edition matching HomeScreen:
+///  • Adapts seamlessly to all 4 Nova luxury themes via NovaThemeScope
+///  • Slim Specular-Rim Telemetry Hero (Mini Swiss Arc + Total DL + Peak Jump + 4 Tap Counters)
+///  • Compact Search + Metallic Status Pills + Slim Towers Rail (more subscribers on screen)
+///  • Real Multi-Select Bulk Mode (long-press or header button: Renew 30d / Kick / Disable)
+///  • Tower Blackout Radar banner with 1-tap isolate & WhatsApp outage copy
+///  • Crisp Platinum Subscriber Cards with 1s live Swiss Speed Ring (zero list rebuilds)
+///  • Unified Luxury Platinum Bottom Sheets (Control, Payment, Turbo, Profile, Ping Lab, Add/Edit)
+/// ============================================================================
+
 const String _kTurboTag = 'NOVA_PPP_TURBO:';
+
+void _hapticLight() {
+  try {
+    HapticFeedback.selectionClick();
+  } catch (_) {}
+}
+
+void _hapticMedium() {
+  try {
+    HapticFeedback.lightImpact();
+  } catch (_) {}
+}
+
+void _hapticHeavy() {
+  try {
+    HapticFeedback.mediumImpact();
+  } catch (_) {}
+}
 
 class PppoeScreen extends StatefulWidget {
   final String initialTowerFilter;
@@ -28,6 +61,9 @@ class PppoeScreen extends StatefulWidget {
 
 class _PppoeScreenState extends State<PppoeScreen> {
   final _searchCtrl = TextEditingController();
+  final _scrollCtrl = ScrollController();
+  bool _selectMode = false;
+  final Set<String> _selectedUsers = {};
   final ValueNotifier<Map<String, LiveSpeed>> _speedsVN = ValueNotifier({});
   final ValueNotifier<double> _totalDlVN = ValueNotifier(0);
 
@@ -65,6 +101,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
   void dispose() {
     _stopLive();
     _searchCtrl.dispose();
+    _scrollCtrl.dispose();
     _speedsVN.dispose();
     _totalDlVN.dispose();
     super.dispose();
@@ -490,9 +527,145 @@ class _PppoeScreenState extends State<PppoeScreen> {
     }
   }
 
-  /* ==================== ACTIONS & SHEETS ==================== */
+  /* ==================== BULK MULTI-SELECT OPERATIONS ==================== */
+
+  void _toggleSelectMode([String? initialUser]) {
+    _hapticMedium();
+    setState(() {
+      if (_selectMode && initialUser == null) {
+        _selectMode = false;
+        _selectedUsers.clear();
+      } else {
+        _selectMode = true;
+        if (initialUser != null) {
+          if (_selectedUsers.contains(initialUser)) {
+            _selectedUsers.remove(initialUser);
+          } else {
+            _selectedUsers.add(initialUser);
+          }
+        }
+      }
+    });
+  }
+
+  void _toggleUserSelected(String username) {
+    _hapticLight();
+    setState(() {
+      if (_selectedUsers.contains(username)) {
+        _selectedUsers.remove(username);
+        if (_selectedUsers.isEmpty) _selectMode = false;
+      } else {
+        _selectedUsers.add(username);
+      }
+    });
+  }
+
+  Future<void> _bulkKickSelected() async {
+    final targets = _items.where((x) => _selectedUsers.contains(x.username) && x.online && x.activeId.isNotEmpty).toList();
+    if (targets.isEmpty) {
+      showNovaToast(context, 'لا توجد جلسات متصلة ضمن المحددين', error: true);
+      return;
+    }
+    int done = 0;
+    final ok = await _runOp(() async {
+      for (final sub in targets) {
+        final r = await MikroTikClient.instance.command('/ppp/active/remove', {'.id': sub.activeId});
+        if (r.ok) done++;
+      }
+    });
+    if (ok && mounted) {
+      _hapticHeavy();
+      setState(() {
+        _selectMode = false;
+        _selectedUsers.clear();
+      });
+      showNovaToast(context, 'تم قطع $done جلسة بنجاح ✓');
+      await _refresh(silent: true);
+    }
+  }
+
+  Future<void> _bulkDisableSelected() async {
+    final targets = _items.where((x) => _selectedUsers.contains(x.username) && !x.disabled && x.secretId.isNotEmpty).toList();
+    if (targets.isEmpty) {
+      showNovaToast(context, 'كل المحددين معطّلون مسبقاً', error: true);
+      return;
+    }
+    int done = 0;
+    final ok = await _runOp(() async {
+      final api = MikroTikClient.instance;
+      for (final sub in targets) {
+        final r = await api.command('/ppp/secret/set', {'.id': sub.secretId, 'disabled': 'yes'});
+        if (sub.activeId.isNotEmpty) {
+          await api.command('/ppp/active/remove', {'.id': sub.activeId});
+        }
+        if (r.ok) done++;
+      }
+    });
+    if (ok && mounted) {
+      _hapticHeavy();
+      setState(() {
+        _selectMode = false;
+        _selectedUsers.clear();
+      });
+      showNovaToast(context, 'تم تعطيل $done حساب بنجاح ✓');
+      await _refresh(silent: true);
+    }
+  }
+
+  Future<void> _bulkRenewSelected(int days) async {
+    final targets = _items.where((x) => _selectedUsers.contains(x.username) && x.secretId.isNotEmpty).toList();
+    if (targets.isEmpty) return;
+    int done = 0;
+    final ok = await _runOp(() async {
+      final api = MikroTikClient.instance;
+      final now = DateTime.now();
+      final stamp = '${fmtDateIso(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+      for (final sub in targets) {
+        final newExp = addDaysIso(sub.expiry, days, fromToday: false);
+        final amt = double.tryParse(sub.price.replaceAll(',', '.')) ?? 0;
+        final cmt = composeRouterComment(
+          fullName: sub.fullName,
+          price: sub.price,
+          tower: sub.tower,
+          expiry: newExp,
+          scriptTail: sub.scriptTail,
+          gps: sub.gps,
+        );
+        final params = <String, String>{'.id': sub.secretId, 'comment': cmt};
+        if (sub.disabled) params['disabled'] = 'no';
+        final r = await api.command('/ppp/secret/set', params);
+        if (r.ok) {
+          done++;
+          await NovaDb.instance.upsertMeta(sub.username, {'expiry': newExp});
+          if (amt > 0) {
+            await NovaDb.instance.addPayment(PaymentRecord(
+              username: sub.username,
+              fullName: sub.displayTitle,
+              amount: amt,
+              days: days,
+              newExpiry: newExp,
+              kind: 'renew',
+              createdAt: stamp,
+            ));
+          }
+        }
+      }
+    });
+    if (ok && mounted) {
+      _hapticHeavy();
+      setState(() {
+        _selectMode = false;
+        _selectedUsers.clear();
+      });
+      showNovaToast(context, 'تم تجديد $done مشترك لمدة $days يوماً ✓');
+      await _refresh(silent: true);
+    }
+  }
+
+  /* ==================== ACTIONS & LUXURY PLATINUM SHEETS ==================== */
 
   void _openSubscriberSheet(PppoeSubscriber sub) {
+    _hapticLight();
     _withPausedSheet(() {
       return showModalBottomSheet<void>(
         context: context,
@@ -504,238 +677,302 @@ class _PppoeScreenState extends State<PppoeScreen> {
   }
 
   Widget _buildControlSheet(BuildContext ctx, PppoeSubscriber sub) {
-    final color = _stateColor(sub.connState);
+    final pal = NovaThemeScope.of(ctx);
+    final accentPrimary = _accentPrimary(pal);
+    final accentDeep = _accentDeep(pal);
+    final color = _stateColor(sub.connState, pal);
     final label = _stateLabel(sub);
     final sp = _speedsVN.value[sub.username] ?? const LiveSpeed();
 
-    return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF15102A), Color(0xFF09061A)],
-        ),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-      ),
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 22 + MediaQuery.of(ctx).padding.bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
+    return _PlatinumSheetShell(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Identity Header
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
                 width: 44,
-                height: 4,
-                decoration: BoxDecoration(color: NovaColors.borderGold, borderRadius: BorderRadius.circular(99)),
+                height: 44,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: color.withAlpha(0x88), width: 1),
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.35, -0.85),
+                    radius: 1.25,
+                    colors: [color.withAlpha(0x45), pal.bg.withAlpha(0xEE)],
+                  ),
+                  boxShadow: [BoxShadow(color: color.withAlpha(0x38), blurRadius: 14, offset: const Offset(0, 5))],
+                ),
+                child: Icon(
+                  sub.online
+                      ? Icons.router_rounded
+                      : (sub.disabled ? Icons.block_rounded : Icons.wifi_off_rounded),
+                  color: color,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sub.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 5,
+                      runSpacing: 4,
+                      children: [
+                        _MicroPill(text: sub.username, color: accentPrimary, ltr: true),
+                        _MicroPill(text: sub.profile, color: pal.g1, ltr: true),
+                        if (sub.ip.isNotEmpty) _MicroPill(text: sub.ip, color: pal.sub, ltr: true),
+                        if (sub.tower.isNotEmpty) _MicroPill(text: sub.tower, icon: Icons.cell_tower_rounded, color: pal.sky),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+                decoration: BoxDecoration(
+                  color: color.withAlpha(0x22),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: color.withAlpha(0x66)),
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 10.8, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+
+          if (sub.online) ...[
+            const SizedBox(height: 11),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: Colors.white.withAlpha(0x08),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: Colors.white.withAlpha(0x14)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: _SheetStatMini(label: 'التنزيل الحي', value: fmtMbps(sp.dlBps), color: accentPrimary)),
+                  Container(width: 1, height: 24, color: Colors.white.withAlpha(0x14)),
+                  Expanded(child: _SheetStatMini(label: 'الرفع الحي', value: fmtMbps(sp.ulBps), color: pal.ok)),
+                  Container(width: 1, height: 24, color: Colors.white.withAlpha(0x14)),
+                  Expanded(child: _SheetStatMini(label: 'الاستهلاك', value: fmtBytes(sp.dlTotal), color: pal.g1)),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(sub.displayTitle, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
-                      const SizedBox(height: 4),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        children: [
-                          NovaTag(text: sub.username, color: NovaColors.goldLight, bgColor: NovaColors.goldBg, ltr: true),
-                          NovaTag(text: sub.profile, color: NovaColors.sky, bgColor: NovaColors.skyBg, ltr: true),
-                          if (sub.ip.isNotEmpty) NovaTag(text: sub.ip, ltr: true),
-                          if (sub.tower.isNotEmpty) NovaTag(text: '📡 ${sub.tower}', color: NovaColors.sky, bgColor: NovaColors.skyBg),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                NovaTag(text: label, color: color, bgColor: color.withAlpha(36)),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            // Primary Action 1: Payment / Free-Days Extension
-            NovaGoldButton(
-              label: 'تسجيل الدفع / التمديد',
-              icon: Icons.payments_rounded,
-              gradient: NovaColors.okGradient,
-              textColor: const Color(0xFF031B0D),
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                _openPaymentDialog(sub);
-              },
-            ),
-            const SizedBox(height: 9),
-
-            // Primary Action 2: Proof of Innocence Card + Neighbor Alibi
-            NovaGoldButton(
-              label: 'بطاقة إثبات البراءة + مقارنة الجيران',
-              icon: Icons.verified_user_rounded,
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                _withPausedSheet(() {
-                  return showModalBottomSheet<void>(
-                    context: context,
-                    isScrollControlled: true,
-                    backgroundColor: Colors.transparent,
-                    builder: (_) => ProofCardSheet(
-                      subscriber: sub,
-                      liveSpeed: sp,
-                      allSubscribers: _items,
-                    ),
-                  );
-                });
-              },
-            ),
-            const SizedBox(height: 14),
-
-            const Text('التحكم السريع', style: TextStyle(color: NovaColors.goldLight, fontSize: 12.5, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              childAspectRatio: 2.35,
-              children: [
-                _SheetTile(
-                  icon: Icons.flash_on_rounded,
-                  title: 'Turbo Boost',
-                  subtitle: sub.turbo != null ? 'نشط: ${sub.turbo!.maxLimit}' : 'رفع سرعة مؤقت',
-                  color: sub.turbo != null ? NovaColors.sky : NovaColors.goldLight,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _openTurboDialog(sub);
-                  },
-                ),
-                _SheetTile(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'تغيير الباقة',
-                  subtitle: sub.profile,
-                  color: NovaColors.goldLight,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _openChangeProfileDialog(sub);
-                  },
-                ),
-                _SheetTile(
-                  icon: Icons.network_ping_rounded,
-                  title: 'مختبر البنج',
-                  subtitle: sub.online ? 'Ping + Jitter' : 'غير متصل',
-                  color: NovaColors.sky,
-                  onTap: !sub.online
-                      ? null
-                      : () {
-                          Navigator.of(ctx).pop();
-                          _openPingLab(sub);
-                        },
-                ),
-                _SheetTile(
-                  icon: sub.disabled ? Icons.check_circle_outline_rounded : Icons.power_settings_new_rounded,
-                  title: sub.disabled ? 'تفعيل الحساب' : 'قطع / تعطيل',
-                  subtitle: sub.disabled ? 'إعادة التشغيل' : 'فصل أو إيقاف',
-                  color: sub.disabled ? NovaColors.online : NovaColors.offline,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _openCutDisableDialog(sub);
-                  },
-                ),
-                _SheetTile(
-                  icon: sub.boundMac.isNotEmpty ? Icons.lock_open_rounded : Icons.lock_rounded,
-                  title: sub.boundMac.isNotEmpty ? 'فك قفل الماك' : 'قفل على الماك',
-                  subtitle: sub.boundMac.isNotEmpty ? sub.boundMac : (sub.mac.isNotEmpty ? sub.mac : 'لا يوجد MAC'),
-                  color: NovaColors.goldLight,
-                  onTap: (sub.boundMac.isEmpty && sub.mac.isEmpty)
-                      ? null
-                      : () {
-                          Navigator.of(ctx).pop();
-                          _toggleMacLock(sub);
-                        },
-                ),
-                _SheetTile(
-                  icon: sub.frozenDays > 0 ? Icons.local_fire_department_rounded : Icons.ac_unit_rounded,
-                  title: sub.frozenDays > 0 ? 'فك التجميد' : 'تجميد الاشتراك',
-                  subtitle: sub.frozenDays > 0 ? 'إرجاع ${sub.frozenDays} يوم' : 'حفظ الأيام المتبقية',
-                  color: NovaColors.sky,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    _toggleFreeze(sub);
-                  },
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 14),
-            const Text('أدوات الفني', style: TextStyle(color: NovaColors.goldLight, fontSize: 12.5, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: _UtilBtn(
-                    icon: Icons.public_rounded,
-                    label: 'الراوتر',
-                    enabled: sub.ip.isNotEmpty,
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      _openRouterBrowserDialog(sub);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _UtilBtn(
-                    icon: Icons.location_on_rounded,
-                    label: 'GPS',
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      _openGpsDialog(sub);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _UtilBtn(
-                    icon: Icons.edit_rounded,
-                    label: 'تعديل',
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      _openAddEditDialog(existing: sub);
-                    },
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _UtilBtn(
-                    icon: Icons.chat_rounded,
-                    label: 'واتساب',
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      _sendWhatsAppReminder(sub);
-                    },
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-            NovaGhostButton(
-              label: 'حذف الحساب نهائياً',
-              icon: Icons.delete_forever_rounded,
-              color: const Color(0xFFFCA5A5),
-              borderColor: const Color(0x66EF4444),
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                _confirmDeleteAccount(sub);
-              },
-            ),
           ],
-        ),
+
+          const SizedBox(height: 12),
+
+          // Primary CTA 1: Emerald Payment / Renewal
+          _PlatBtn(
+            label: 'تسجيل الدفع / التمديد',
+            icon: Icons.payments_rounded,
+            height: 46,
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [Color(0xFF16A36E), Color(0xFF0E6F4E)],
+            ),
+            textColor: Colors.white,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _openPaymentDialog(sub);
+            },
+          ),
+          const SizedBox(height: 8),
+
+          // Primary CTA 2: Metallic Proof of Innocence Card
+          _PlatBtn(
+            label: 'بطاقة إثبات البراءة + مقارنة الجيران',
+            icon: Icons.verified_user_rounded,
+            height: 46,
+            primary: true,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _withPausedSheet(() {
+                return showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => ProofCardSheet(
+                    subscriber: sub,
+                    liveSpeed: sp,
+                    allSubscribers: _items,
+                  ),
+                );
+              });
+            },
+          ),
+          const SizedBox(height: 13),
+
+          Text('التحكم السريع', style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 7,
+            crossAxisSpacing: 7,
+            mainAxisExtent: 58,
+            children: [
+              _SheetTile(
+                icon: Icons.bolt_rounded,
+                title: 'Turbo Boost',
+                subtitle: sub.turbo != null ? 'نشط: ${sub.turbo!.maxLimit}' : 'رفع سرعة مؤقت',
+                color: sub.turbo != null ? pal.sky : pal.g1,
+                deep: accentDeep,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openTurboDialog(sub);
+                },
+              ),
+              _SheetTile(
+                icon: Icons.inventory_2_outlined,
+                title: 'تغيير الباقة',
+                subtitle: sub.profile,
+                color: accentPrimary,
+                deep: accentDeep,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openChangeProfileDialog(sub);
+                },
+              ),
+              _SheetTile(
+                icon: Icons.network_ping_rounded,
+                title: 'مختبر البنج',
+                subtitle: sub.online ? 'Ping + Jitter' : 'غير متصل',
+                color: pal.sky,
+                deep: accentDeep,
+                onTap: !sub.online
+                    ? null
+                    : () {
+                        Navigator.of(ctx).pop();
+                        _openPingLab(sub);
+                      },
+              ),
+              _SheetTile(
+                icon: sub.disabled ? Icons.check_circle_outline_rounded : Icons.power_settings_new_rounded,
+                title: sub.disabled ? 'تفعيل الحساب' : 'قطع / تعطيل',
+                subtitle: sub.disabled ? 'إعادة التشغيل' : 'فصل أو إيقاف',
+                color: sub.disabled ? pal.ok : pal.err,
+                deep: sub.disabled ? pal.ok : pal.err,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _openCutDisableDialog(sub);
+                },
+              ),
+              _SheetTile(
+                icon: sub.boundMac.isNotEmpty ? Icons.lock_open_rounded : Icons.lock_rounded,
+                title: sub.boundMac.isNotEmpty ? 'فك قفل الماك' : 'قفل على الماك',
+                subtitle: sub.boundMac.isNotEmpty ? sub.boundMac : (sub.mac.isNotEmpty ? sub.mac : 'لا يوجد MAC'),
+                color: pal.g1,
+                deep: accentDeep,
+                onTap: (sub.boundMac.isEmpty && sub.mac.isEmpty)
+                    ? null
+                    : () {
+                        Navigator.of(ctx).pop();
+                        _toggleMacLock(sub);
+                      },
+              ),
+              _SheetTile(
+                icon: sub.frozenDays > 0 ? Icons.local_fire_department_rounded : Icons.ac_unit_rounded,
+                title: sub.frozenDays > 0 ? 'فك التجميد' : 'تجميد الاشتراك',
+                subtitle: sub.frozenDays > 0 ? 'إرجاع ${sub.frozenDays} يوم' : 'حفظ الأيام المتبقية',
+                color: pal.sky,
+                deep: accentDeep,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  _toggleFreeze(sub);
+                },
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+          Text('أدوات الفني', style: TextStyle(color: pal.muted, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: _UtilBtn(
+                  icon: Icons.public_rounded,
+                  label: 'الراوتر',
+                  accent: accentPrimary,
+                  enabled: sub.ip.isNotEmpty,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _openRouterBrowserDialog(sub);
+                  },
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _UtilBtn(
+                  icon: Icons.location_on_rounded,
+                  label: 'GPS',
+                  accent: pal.sky,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _openGpsDialog(sub);
+                  },
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _UtilBtn(
+                  icon: Icons.edit_rounded,
+                  label: 'تعديل',
+                  accent: pal.g1,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _openAddEditDialog(existing: sub);
+                  },
+                ),
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: _UtilBtn(
+                  icon: Icons.chat_rounded,
+                  label: 'واتساب',
+                  accent: const Color(0xFF3DDC97),
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    _sendWhatsAppReminder(sub);
+                  },
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 10),
+          _PlatBtn(
+            label: 'حذف الحساب نهائياً',
+            icon: Icons.delete_forever_rounded,
+            height: 44,
+            danger: true,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _confirmDeleteAccount(sub);
+            },
+          ),
+        ],
       ),
     );
   }
@@ -754,210 +991,190 @@ class _PppoeScreenState extends State<PppoeScreen> {
         backgroundColor: Colors.transparent,
         builder: (ctx) => StatefulBuilder(
           builder: (ctx, setS) {
+            final pal = NovaThemeScope.of(ctx);
+            final accentPrimary = _accentPrimary(pal);
             final days = int.tryParse(daysCtrl.text.trim()) ?? 0;
             final previewExpiry = days > 0 ? addDaysIso(sub.expiry, days, fromToday: fromToday) : sub.expiry;
 
-            return Container(
-              decoration: const BoxDecoration(
-                color: Color(0xFF0C101B),
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-                border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-              ),
-              padding: EdgeInsets.fromLTRB(16, 14, 16, 22 + MediaQuery.of(ctx).viewInsets.bottom),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+            return _PlatinumSheetShell(
+              title: 'تسجيل الدفع — ${sub.displayTitle}',
+              subtitle: 'الحساب: ${sub.username} • الباقة: ${sub.profile}',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: amtCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w700),
+                    decoration: InputDecoration(
+                      labelText: 'المبلغ المستلم (\$)',
+                      prefixIcon: Icon(Icons.attach_money_rounded, color: pal.ok),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: daysCtrl,
+                    keyboardType: TextInputType.number,
+                    onChanged: (_) => setS(() {}),
+                    style: TextStyle(color: pal.text, fontSize: 15, fontWeight: FontWeight.w700),
+                    decoration: InputDecoration(
+                      labelText: 'عدد أيام التمديد (0 = تسجيل دفع فقط)',
+                      prefixIcon: Icon(Icons.calendar_today_rounded, color: accentPrimary),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [0, 7, 15, 30, 60].map((d) {
+                      final active = days == d;
+                      return _TactileWrap(
+                        onTap: () => setS(() => daysCtrl.text = d.toString()),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6.5),
+                          decoration: BoxDecoration(
+                            gradient: active ? _metallicGrad(pal) : null,
+                            color: active ? null : Colors.white.withAlpha(0x0B),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: active ? Colors.white.withAlpha(0x88) : Colors.white.withAlpha(0x18)),
+                          ),
+                          child: Text(
+                            d == 0 ? '0 (دفع فقط)' : '$d يوم',
+                            style: TextStyle(
+                              color: active ? pal.gDark : pal.text,
+                              fontSize: 11.8,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  if (days > 0) ...[
+                    const SizedBox(height: 10),
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            'تسجيل الدفع — ${sub.displayTitle}',
-                            style: const TextStyle(color: NovaColors.goldLight, fontSize: 16, fontWeight: FontWeight.w900),
+                          child: _PlatBtn(
+                            label: 'فوق الانتهاء الحالي',
+                            height: 38,
+                            primary: !fromToday,
+                            onTap: () => setS(() => fromToday = false),
                           ),
                         ),
-                        NovaIconButton(icon: Icons.close_rounded, onTap: () => Navigator.of(ctx).pop()),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'من اليوم',
+                            height: 38,
+                            primary: fromToday,
+                            onTap: () => setS(() => fromToday = true),
+                          ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: amtCtrl,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'المبلغ المستلم (\$)',
-                        prefixIcon: Icon(Icons.attach_money_rounded, color: NovaColors.online),
-                      ),
+                  ],
+                  const SizedBox(height: 10),
+                  Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: accentPrimary.withAlpha(0x18),
+                      borderRadius: BorderRadius.circular(13),
+                      border: Border.all(color: accentPrimary.withAlpha(0x45)),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: daysCtrl,
-                      keyboardType: TextInputType.number,
-                      onChanged: (_) => setS(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'عدد أيام التمديد (0 = تسجيل دفع فقط)',
-                        prefixIcon: Icon(Icons.calendar_today_rounded, color: NovaColors.gold),
-                      ),
+                    child: Text(
+                      days <= 0
+                          ? 'سيُحفظ الدفع في الصندوق فقط — لن يتغير تاريخ الانتهاء أو تعليق الراوتر.'
+                          : 'تاريخ الانتهاء الجديد: $previewExpiry (+$days يوم)',
+                      style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w700),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [0, 7, 15, 30, 60].map((d) {
-                        final active = days == d;
-                        return InkWell(
-                          onTap: () => setS(() => daysCtrl.text = d.toString()),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                            decoration: BoxDecoration(
-                              gradient: active ? NovaColors.goldGradient : null,
-                              color: active ? null : const Color(0xFF15102A),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: active ? NovaColors.goldLight : NovaColors.borderStrong),
-                            ),
-                            child: Text(
-                              d == 0 ? '0 (دفع فقط)' : '$d يوم',
-                              style: TextStyle(
-                                color: active ? const Color(0xFF32105C) : NovaColors.text,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-
-                    if (days > 0) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: NovaGhostButton(
-                              label: 'فوق الانتهاء الحالي',
-                              height: 38,
-                              color: !fromToday ? NovaColors.goldLight : NovaColors.muted,
-                              borderColor: !fromToday ? NovaColors.gold : NovaColors.border,
-                              onPressed: () => setS(() => fromToday = false),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: NovaGhostButton(
-                              label: 'من اليوم',
-                              height: 38,
-                              color: fromToday ? NovaColors.goldLight : NovaColors.muted,
-                              borderColor: fromToday ? NovaColors.gold : NovaColors.border,
-                              onPressed: () => setS(() => fromToday = true),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.all(11),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1B1438),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: NovaColors.borderGold),
-                      ),
-                      child: Text(
-                        days <= 0
-                            ? 'سيُحفظ الدفع في الصندوق فقط — لن يتغير تاريخ الانتهاء أو تعليق الراوتر.'
-                            : 'تاريخ الانتهاء الجديد: $previewExpiry (+$days يوم)',
-                        style: const TextStyle(color: NovaColors.goldLight, fontSize: 12.5, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-
-                    if (sub.disabled) ...[
-                      const SizedBox(height: 6),
-                      CheckboxListTile(
-                        value: enableIfDisabled,
-                        onChanged: (v) => setS(() => enableIfDisabled = v ?? false),
-                        activeColor: NovaColors.gold,
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('تفعيل الحساب المعطّل تلقائياً', style: TextStyle(color: NovaColors.text, fontSize: 13)),
-                      ),
-                    ],
-
-                    const SizedBox(height: 14),
-                    NovaGoldButton(
-                      label: days <= 0 ? 'تأكيد تسجيل الدفع' : 'تأكيد الدفع والتمديد',
-                      icon: Icons.check_circle_rounded,
-                      gradient: NovaColors.okGradient,
-                      textColor: const Color(0xFF031B0D),
-                      onPressed: () async {
-                        final amt = double.tryParse(amtCtrl.text.trim().replaceAll(',', '.')) ?? 0;
-                        if (amt <= 0) {
-                          showNovaToast(ctx, 'أدخل مبلغاً صحيحاً', error: true);
-                          return;
-                        }
-                        Navigator.of(ctx).pop();
-                        final newExp = days > 0 ? addDaysIso(sub.expiry, days, fromToday: fromToday) : sub.expiry;
-                        final ok = await _runOp(() async {
-                          final api = MikroTikClient.instance;
-                          if (days > 0) {
-                            if (sub.secretId.isEmpty) throw Exception('لا يوجد معرّف للحساب على الراوتر');
-                            final comment = composeRouterComment(
-                              fullName: sub.fullName,
-                              price: amt % 1 == 0 ? amt.toInt().toString() : amt.toString(),
-                              tower: sub.tower,
-                              expiry: newExp,
-                              scriptTail: sub.scriptTail,
-                              gps: sub.gps,
-                            );
-                            final params = <String, String>{'.id': sub.secretId, 'comment': comment};
-                            if (enableIfDisabled && sub.disabled) params['disabled'] = 'no';
-                            final res = await api.command('/ppp/secret/set', params);
-                            if (!res.ok) throw Exception(res.error);
-                            await NovaDb.instance.upsertMeta(sub.username, {
-                              'expiry': newExp,
-                              'price': amt % 1 == 0 ? amt.toInt().toString() : amt.toString(),
-                            });
-                          } else if (enableIfDisabled && sub.disabled && sub.secretId.isNotEmpty) {
-                            final res = await api.command('/ppp/secret/set', {'.id': sub.secretId, 'disabled': 'no'});
-                            if (!res.ok) throw Exception(res.error);
-                          }
-
-                          final now = DateTime.now();
-                          final stamp = '${fmtDateIso(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
-                          await NovaDb.instance.addPayment(PaymentRecord(
-                            username: sub.username,
-                            fullName: sub.displayTitle,
-                            amount: amt,
-                            days: days,
-                            newExpiry: newExp,
-                            kind: days > 0 ? 'renew' : 'pay_only',
-                            createdAt: stamp,
-                          ));
-                        });
-
-                        if (ok && mounted) {
-                          showNovaToast(context, days > 0 ? 'تم الدفع والتمديد حتى $newExp ✓' : 'تم تسجيل الدفع في الصندوق ✓');
-                          await _refresh(silent: true);
-                          if (mounted) {
-                            _withPausedSheet(() => showModalBottomSheet<void>(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  backgroundColor: Colors.transparent,
-                                  builder: (_) => VipReceiptSheet(
-                                    username: sub.username,
-                                    fullName: sub.fullName,
-                                    profile: sub.profile,
-                                    amount: amt,
-                                    days: days,
-                                    newExpiry: newExp,
-                                  ),
-                                ));
-                          }
-                        }
-                      },
+                  ),
+                  if (sub.disabled) ...[
+                    const SizedBox(height: 4),
+                    CheckboxListTile(
+                      value: enableIfDisabled,
+                      onChanged: (v) => setS(() => enableIfDisabled = v ?? false),
+                      activeColor: accentPrimary,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('تفعيل الحساب المعطّل تلقائياً', style: TextStyle(color: pal.text, fontSize: 12.8)),
                     ),
                   ],
-                ),
+                  const SizedBox(height: 12),
+                  _PlatBtn(
+                    label: days <= 0 ? 'تأكيد تسجيل الدفع' : 'تأكيد الدفع والتمديد',
+                    icon: Icons.check_circle_rounded,
+                    gradient: const LinearGradient(colors: [Color(0xFF16A36E), Color(0xFF0E6F4E)]),
+                    textColor: Colors.white,
+                    onTap: () async {
+                      final amt = double.tryParse(amtCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                      if (amt <= 0) {
+                        showNovaToast(ctx, 'أدخل مبلغاً صحيحاً', error: true);
+                        return;
+                      }
+                      Navigator.of(ctx).pop();
+                      final newExp = days > 0 ? addDaysIso(sub.expiry, days, fromToday: fromToday) : sub.expiry;
+                      final ok = await _runOp(() async {
+                        final api = MikroTikClient.instance;
+                        if (days > 0) {
+                          if (sub.secretId.isEmpty) throw Exception('لا يوجد معرّف للحساب على الراوتر');
+                          final comment = composeRouterComment(
+                            fullName: sub.fullName,
+                            price: amt % 1 == 0 ? amt.toInt().toString() : amt.toString(),
+                            tower: sub.tower,
+                            expiry: newExp,
+                            scriptTail: sub.scriptTail,
+                            gps: sub.gps,
+                          );
+                          final params = <String, String>{'.id': sub.secretId, 'comment': comment};
+                          if (enableIfDisabled && sub.disabled) params['disabled'] = 'no';
+                          final res = await api.command('/ppp/secret/set', params);
+                          if (!res.ok) throw Exception(res.error);
+                          await NovaDb.instance.upsertMeta(sub.username, {
+                            'expiry': newExp,
+                            'price': amt % 1 == 0 ? amt.toInt().toString() : amt.toString(),
+                          });
+                        } else if (enableIfDisabled && sub.disabled && sub.secretId.isNotEmpty) {
+                          final res = await api.command('/ppp/secret/set', {'.id': sub.secretId, 'disabled': 'no'});
+                          if (!res.ok) throw Exception(res.error);
+                        }
+
+                        final now = DateTime.now();
+                        final stamp = '${fmtDateIso(now)} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+                        await NovaDb.instance.addPayment(PaymentRecord(
+                          username: sub.username,
+                          fullName: sub.displayTitle,
+                          amount: amt,
+                          days: days,
+                          newExpiry: newExp,
+                          kind: days > 0 ? 'renew' : 'pay_only',
+                          createdAt: stamp,
+                        ));
+                      });
+
+                      if (ok && mounted) {
+                        _hapticHeavy();
+                        showNovaToast(context, days > 0 ? 'تم الدفع والتمديد حتى $newExp ✓' : 'تم تسجيل الدفع في الصندوق ✓');
+                        await _refresh(silent: true);
+                        if (mounted) {
+                          _withPausedSheet(() => showModalBottomSheet<void>(
+                                context: context,
+                                isScrollControlled: true,
+                                backgroundColor: Colors.transparent,
+                                builder: (_) => VipReceiptSheet(
+                                  username: sub.username,
+                                  fullName: sub.fullName,
+                                  profile: sub.profile,
+                                  amount: amt,
+                                  days: days,
+                                  newExpiry: newExp,
+                                ),
+                              ));
+                        }
+                      }
+                    },
+                  ),
+                ],
               ),
             );
           },
@@ -968,6 +1185,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
 
   /* ---- 2. Ping Lab (with TP-Link ICMP awareness) ---- */
   void _openPingLab(PppoeSubscriber sub) {
+    _hapticLight();
     _withPausedSheet(() {
       return showModalBottomSheet<void>(
         context: context,
@@ -987,33 +1205,28 @@ class _PppoeScreenState extends State<PppoeScreen> {
     _withPausedSheet(() {
       return showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (ctx) => Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0C101B),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(ctx).padding.bottom),
+        builder: (ctx) => _PlatinumSheetShell(
+          title: 'Turbo Boost — ${sub.username}',
+          subtitle: 'Target: ${sub.ip}/32 • رفع سرعة فوري مؤقت عبر Simple Queue',
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('⚡ Turbo Boost — ${sub.username}', style: const TextStyle(color: NovaColors.goldLight, fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 4),
-              LtrText('Target: ${sub.ip}/32', style: const TextStyle(color: NovaColors.muted, fontSize: 12)),
-              const SizedBox(height: 14),
               GridView.count(
                 crossAxisCount: 2,
                 shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
-                childAspectRatio: 2.8,
+                mainAxisExtent: 46,
                 children: ['4M/4M', '8M/8M', '15M/15M', '30M/30M'].map((lim) {
-                  return NovaGoldButton(
+                  return _PlatBtn(
                     label: lim,
-                    height: 44,
-                    onPressed: () {
+                    primary: true,
+                    ltr: true,
+                    onTap: () {
                       Navigator.of(ctx).pop();
                       _applyTurbo(sub, lim);
                     },
@@ -1022,11 +1235,11 @@ class _PppoeScreenState extends State<PppoeScreen> {
               ),
               if (sub.turbo != null) ...[
                 const SizedBox(height: 10),
-                NovaGoldButton(
-                  label: 'إيقاف Turbo Boost',
-                  gradient: NovaColors.dangerGradient,
-                  textColor: Colors.white,
-                  onPressed: () {
+                _PlatBtn(
+                  label: 'إيقاف Turbo Boost (${sub.turbo!.maxLimit})',
+                  icon: Icons.stop_circle_outlined,
+                  danger: true,
+                  onTap: () {
                     Navigator.of(ctx).pop();
                     _applyTurbo(sub, '');
                   },
@@ -1072,7 +1285,8 @@ class _PppoeScreenState extends State<PppoeScreen> {
       }
     });
     if (ok && mounted) {
-      showNovaToast(context, maxLimit.isNotEmpty ? 'تم تفعيل Turbo Boost ($maxLimit) ⚡' : 'تم إيقاف Turbo Boost ✓');
+      _hapticHeavy();
+      showNovaToast(context, maxLimit.isNotEmpty ? 'تم تفعيل Turbo Boost ($maxLimit) ✓' : 'تم إيقاف Turbo Boost ✓');
       await _refresh(silent: true);
     }
   }
@@ -1084,66 +1298,69 @@ class _PppoeScreenState extends State<PppoeScreen> {
     _withPausedSheet(() {
       return showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setS) => Container(
-            decoration: const BoxDecoration(
-              color: Color(0xFF0C101B),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-            ),
-            padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(ctx).padding.bottom),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('تغيير باقة ${sub.username}', style: const TextStyle(color: NovaColors.goldLight, fontSize: 16, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: selected,
-                  dropdownColor: NovaColors.surface2,
-                  decoration: const InputDecoration(labelText: 'الباقة الجديدة'),
-                  items: allProfs.map((p) => DropdownMenuItem(value: p, child: LtrText(p))).toList(),
-                  onChanged: (v) {
-                    if (v != null) setS(() => selected = v);
-                  },
-                ),
-                const SizedBox(height: 14),
-                NovaGoldButton(
-                  label: 'حفظ وإعادة ربط الجلسة فوراً',
-                  onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    final ok = await _runOp(() async {
-                      final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': sub.secretId, 'profile': selected});
-                      if (!r.ok) throw Exception(r.error);
-                      if (sub.activeId.isNotEmpty) {
-                        await MikroTikClient.instance.command('/ppp/active/remove', {'.id': sub.activeId});
+          builder: (ctx, setS) {
+            final pal = NovaThemeScope.of(ctx);
+            return _PlatinumSheetShell(
+              title: 'تغيير باقة ${sub.username}',
+              subtitle: 'الباقة الحالية: ${sub.profile}',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  DropdownButtonFormField<String>(
+                    value: selected,
+                    dropdownColor: pal.cardTop,
+                    style: TextStyle(color: pal.text, fontSize: 14, fontWeight: FontWeight.w600),
+                    decoration: const InputDecoration(labelText: 'الباقة الجديدة'),
+                    items: allProfs.map((p) => DropdownMenuItem(value: p, child: LtrText(p))).toList(),
+                    onChanged: (v) {
+                      if (v != null) setS(() => selected = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _PlatBtn(
+                    label: 'حفظ وإعادة ربط الجلسة فوراً',
+                    icon: Icons.bolt_rounded,
+                    primary: true,
+                    onTap: () async {
+                      Navigator.of(ctx).pop();
+                      final ok = await _runOp(() async {
+                        final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': sub.secretId, 'profile': selected});
+                        if (!r.ok) throw Exception(r.error);
+                        if (sub.activeId.isNotEmpty) {
+                          await MikroTikClient.instance.command('/ppp/active/remove', {'.id': sub.activeId});
+                        }
+                      });
+                      if (ok && mounted) {
+                        _hapticMedium();
+                        showNovaToast(context, 'تم تغيير الباقة إلى $selected ✓');
+                        await _refresh(silent: true);
                       }
-                    });
-                    if (ok && mounted) {
-                      showNovaToast(context, 'تم تغيير الباقة إلى $selected ✓');
-                      await _refresh(silent: true);
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                NovaGhostButton(
-                  label: 'حفظ بدون قطع الجلسة',
-                  onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    final ok = await _runOp(() async {
-                      final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': sub.secretId, 'profile': selected});
-                      if (!r.ok) throw Exception(r.error);
-                    });
-                    if (ok && mounted) {
-                      showNovaToast(context, 'تم تغيير الباقة إلى $selected ✓');
-                      await _refresh(silent: true);
-                    }
-                  },
-                ),
-              ],
-            ),
-          ),
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _PlatBtn(
+                    label: 'حفظ بدون قطع الجلسة',
+                    icon: Icons.save_outlined,
+                    onTap: () async {
+                      Navigator.of(ctx).pop();
+                      final ok = await _runOp(() async {
+                        final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': sub.secretId, 'profile': selected});
+                        if (!r.ok) throw Exception(r.error);
+                      });
+                      if (ok && mounted) {
+                        showNovaToast(context, 'تم تغيير الباقة إلى $selected ✓');
+                        await _refresh(silent: true);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       );
     });
@@ -1154,31 +1371,28 @@ class _PppoeScreenState extends State<PppoeScreen> {
     _withPausedSheet(() {
       return showModalBottomSheet<void>(
         context: context,
+        isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (ctx) => Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0C101B),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(ctx).padding.bottom),
+        builder: (ctx) => _PlatinumSheetShell(
+          title: 'إدارة اتصال ${sub.username}',
+          subtitle: sub.online ? 'متصل حالياً • IP: ${sub.ip}' : (sub.disabled ? 'الحساب معطّل حالياً' : 'غير متصل حالياً'),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('إدارة اتصال ${sub.username}', style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 14),
               if (sub.online) ...[
-                NovaGoldButton(
+                _PlatBtn(
                   label: 'قطع الجلسة الحالية فقط',
                   icon: Icons.refresh_rounded,
-                  onPressed: () async {
+                  primary: true,
+                  onTap: () async {
                     Navigator.of(ctx).pop();
                     final ok = await _runOp(() async {
                       final r = await MikroTikClient.instance.command('/ppp/active/remove', {'.id': sub.activeId});
                       if (!r.ok) throw Exception(r.error);
                     });
                     if (ok && mounted) {
+                      _hapticMedium();
                       showNovaToast(context, 'تم قطع جلسة ${sub.username} ✓');
                       await _refresh(silent: true);
                     }
@@ -1187,30 +1401,30 @@ class _PppoeScreenState extends State<PppoeScreen> {
                 const SizedBox(height: 8),
               ],
               if (sub.disabled)
-                NovaGoldButton(
+                _PlatBtn(
                   label: 'تفعيل الحساب الآن',
                   icon: Icons.check_circle_rounded,
-                  gradient: NovaColors.okGradient,
-                  textColor: const Color(0xFF031B0D),
-                  onPressed: () async {
+                  gradient: const LinearGradient(colors: [Color(0xFF16A36E), Color(0xFF0E6F4E)]),
+                  textColor: Colors.white,
+                  onTap: () async {
                     Navigator.of(ctx).pop();
                     final ok = await _runOp(() async {
                       final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': sub.secretId, 'disabled': 'no'});
                       if (!r.ok) throw Exception(r.error);
                     });
                     if (ok && mounted) {
+                      _hapticMedium();
                       showNovaToast(context, 'تم تفعيل حساب ${sub.username} ✓');
                       await _refresh(silent: true);
                     }
                   },
                 )
               else
-                NovaGoldButton(
+                _PlatBtn(
                   label: 'تعطيل الحساب وقطع الاتصال',
                   icon: Icons.block_rounded,
-                  gradient: NovaColors.dangerGradient,
-                  textColor: Colors.white,
-                  onPressed: () async {
+                  danger: true,
+                  onTap: () async {
                     Navigator.of(ctx).pop();
                     final ok = await _runOp(() async {
                       final r = await MikroTikClient.instance.command('/ppp/secret/set', {'.id': sub.secretId, 'disabled': 'yes'});
@@ -1220,6 +1434,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       }
                     });
                     if (ok && mounted) {
+                      _hapticHeavy();
                       showNovaToast(context, 'تم تعطيل حساب ${sub.username} ✓');
                       await _refresh(silent: true);
                     }
@@ -1241,7 +1456,8 @@ class _PppoeScreenState extends State<PppoeScreen> {
       if (!r.ok) throw Exception(r.error);
     });
     if (ok && mounted) {
-      showNovaToast(context, locking ? 'تم قفل الحساب على الماك $targetMac 🔒' : 'تم فك قفل الماك 🔓');
+      _hapticMedium();
+      showNovaToast(context, locking ? 'تم قفل الحساب على الماك $targetMac ✓' : 'تم فك قفل الماك ✓');
       await _refresh(silent: true);
     }
   }
@@ -1249,7 +1465,6 @@ class _PppoeScreenState extends State<PppoeScreen> {
   /* ---- 7. Smart Freeze / Unfreeze ---- */
   Future<void> _toggleFreeze(PppoeSubscriber sub) async {
     if (sub.frozenDays > 0) {
-      // Unfreeze and restore saved days from today
       final newExp = addDaysIso('', sub.frozenDays, fromToday: true);
       final ok = await _runOp(() async {
         final cmt = composeRouterComment(
@@ -1265,7 +1480,8 @@ class _PppoeScreenState extends State<PppoeScreen> {
         await NovaDb.instance.upsertMeta(sub.username, {'frozen_days': 0, 'expiry': newExp});
       });
       if (ok && mounted) {
-        showNovaToast(context, 'تم فك التجميد وتمديد ${sub.frozenDays} يوماً حتى $newExp 🔥');
+        _hapticMedium();
+        showNovaToast(context, 'تم فك التجميد وتمديد ${sub.frozenDays} يوماً حتى $newExp ✓');
         await _refresh(silent: true);
       }
     } else {
@@ -1283,7 +1499,8 @@ class _PppoeScreenState extends State<PppoeScreen> {
         await NovaDb.instance.upsertMeta(sub.username, {'frozen_days': rem});
       });
       if (ok && mounted) {
-        showNovaToast(context, 'تم تجميد الاشتراك وحفظ $rem يوماً ❄️');
+        _hapticMedium();
+        showNovaToast(context, 'تم تجميد الاشتراك وحفظ $rem يوماً ✓');
         await _refresh(silent: true);
       }
     }
@@ -1291,27 +1508,28 @@ class _PppoeScreenState extends State<PppoeScreen> {
 
   /* ---- 8. Safe Delete Account ---- */
   void _confirmDeleteAccount(PppoeSubscriber sub) {
+    final pal = NovaThemeScope.of(context);
     _withPausedSheet(() {
       return showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF1B1438),
+          backgroundColor: pal.cardTop,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: NovaColors.offline, width: 1.4),
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: pal.err.withAlpha(0xAA), width: 1.2),
           ),
-          title: const Text('حذف الحساب نهائياً', style: TextStyle(color: Color(0xFFFCA5A5), fontWeight: FontWeight.w900)),
+          title: Text('حذف الحساب نهائياً', style: TextStyle(color: pal.err, fontWeight: FontWeight.w800)),
           content: Text(
             'سيتم طرد الجلسة وحذف الحساب "${sub.username}" (${sub.displayTitle}) من الراوتر نهائياً.\nملاحظة: دفعاته السابقة ستبقى محفوظة في صندوق التحصيل.',
-            style: const TextStyle(color: NovaColors.textSub, fontSize: 13.5, height: 1.5),
+            style: TextStyle(color: pal.sub, fontSize: 13.5, height: 1.5),
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('إلغاء', style: TextStyle(color: NovaColors.muted, fontWeight: FontWeight.w800)),
+              child: Text('إلغاء', style: TextStyle(color: pal.muted, fontWeight: FontWeight.w700)),
             ),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: NovaColors.offline, foregroundColor: Colors.white),
+              style: ElevatedButton.styleFrom(backgroundColor: pal.err, foregroundColor: Colors.white),
               onPressed: () async {
                 Navigator.of(ctx).pop();
                 final ok = await _runOp(() async {
@@ -1338,11 +1556,12 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   await NovaDb.instance.deleteMeta(sub.username);
                 });
                 if (ok && mounted) {
+                  _hapticHeavy();
                   showNovaToast(context, 'تم حذف حساب ${sub.username} نهائياً ✓');
                   await _refresh(silent: true);
                 }
               },
-              child: const Text('حذف نهائي', style: TextStyle(fontWeight: FontWeight.w900)),
+              child: const Text('حذف نهائي', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),
@@ -1358,74 +1577,67 @@ class _PppoeScreenState extends State<PppoeScreen> {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (ctx) => Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0C101B),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('راوتر المشترك', style: TextStyle(color: NovaColors.goldLight, fontSize: 16.5, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 12),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextField(
-                    readOnly: true,
-                    controller: TextEditingController(text: sub.ip),
-                    decoration: const InputDecoration(labelText: 'عنوان IP'),
-                  ),
+        builder: (ctx) => _PlatinumSheetShell(
+          title: 'راوتر المشترك',
+          subtitle: 'افتح لوحة راوتر ${sub.username} مباشرة بالمتصفح',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  readOnly: true,
+                  controller: TextEditingController(text: sub.ip),
+                  decoration: const InputDecoration(labelText: 'عنوان IP'),
                 ),
-                const SizedBox(height: 10),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextField(
-                    controller: portCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'المنفذ (Port)', hintText: '80 أو 8080'),
-                  ),
+              ),
+              const SizedBox(height: 10),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  controller: portCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'المنفذ (Port)', hintText: '80 أو 8080'),
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: NovaGoldButton(
-                        label: 'فتح بالمتصفح',
-                        icon: Icons.open_in_browser_rounded,
-                        onPressed: () async {
-                          final rawP = portCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
-                          final pNum = int.tryParse(rawP);
-                          final port = (pNum != null && pNum >= 1 && pNum <= 65535) ? pNum.toString() : '80';
-                          await NovaDb.instance.upsertMeta(sub.username, {'router_port': port});
-                          final url = 'http://${sub.ip}${port == '80' ? '' : ':$port'}';
-                          Navigator.of(ctx).pop();
-                          final ok = await openExternalUrl(url);
-                          if (!ok && mounted) {
-                            await copyToClipboard(url);
-                            showNovaToast(context, 'تم نسخ الرابط: $url');
-                          }
-                        },
-                      ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _PlatBtn(
+                      label: 'فتح بالمتصفح',
+                      icon: Icons.open_in_browser_rounded,
+                      primary: true,
+                      onTap: () async {
+                        final rawP = portCtrl.text.replaceAll(RegExp(r'[^0-9]'), '');
+                        final pNum = int.tryParse(rawP);
+                        final port = (pNum != null && pNum >= 1 && pNum <= 65535) ? pNum.toString() : '80';
+                        await NovaDb.instance.upsertMeta(sub.username, {'router_port': port});
+                        final url = 'http://${sub.ip}${port == '80' ? '' : ':$port'}';
+                        if (ctx.mounted) Navigator.of(ctx).pop();
+                        final ok = await openExternalUrl(url);
+                        if (!ok && mounted) {
+                          await copyToClipboard(url);
+                          showNovaToast(context, 'تم نسخ الرابط: $url');
+                        }
+                      },
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: NovaGhostButton(
-                        label: 'نسخ IP',
-                        icon: Icons.copy_rounded,
-                        onPressed: () async {
-                          await copyToClipboard(sub.ip);
-                          if (ctx.mounted) showNovaToast(ctx, 'تم نسخ ${sub.ip} ✓');
-                        },
-                      ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _PlatBtn(
+                      label: 'نسخ IP',
+                      icon: Icons.copy_rounded,
+                      onTap: () async {
+                        await copyToClipboard(sub.ip);
+                        if (ctx.mounted) showNovaToast(ctx, 'تم نسخ ${sub.ip} ✓');
+                      },
                     ),
-                  ],
-                ),
-              ],
-            ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       );
@@ -1440,56 +1652,48 @@ class _PppoeScreenState extends State<PppoeScreen> {
         context: context,
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
-        builder: (ctx) => Container(
-          decoration: const BoxDecoration(
-            color: Color(0xFF0C101B),
-            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(ctx).viewInsets.bottom),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('موقع GPS — ${sub.username}', style: const TextStyle(color: NovaColors.goldLight, fontSize: 16, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 12),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: TextField(
-                    controller: gpsCtrl,
-                    decoration: const InputDecoration(labelText: 'الإحداثيات (Lat,Lng)', hintText: '35.3358,40.1408'),
-                  ),
+        builder: (ctx) => _PlatinumSheetShell(
+          title: 'موقع GPS — ${sub.username}',
+          subtitle: 'احفظ إحداثيات منزل المشترك للوصول الفوري عبر خرائط جوجل',
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: TextField(
+                  controller: gpsCtrl,
+                  decoration: const InputDecoration(labelText: 'الإحداثيات (Lat,Lng)', hintText: '35.3358,40.1408'),
                 ),
-                const SizedBox(height: 12),
-                NovaGoldButton(
-                  label: 'حفظ الموقع',
-                  icon: Icons.save_rounded,
-                  onPressed: () async {
-                    final coords = gpsCtrl.text.trim();
+              ),
+              const SizedBox(height: 12),
+              _PlatBtn(
+                label: 'حفظ الموقع',
+                icon: Icons.save_rounded,
+                primary: true,
+                onTap: () async {
+                  final coords = gpsCtrl.text.trim();
+                  Navigator.of(ctx).pop();
+                  await NovaDb.instance.upsertMeta(sub.username, {'gps': coords});
+                  if (mounted) {
+                    showNovaToast(context, 'تم حفظ موقع GPS ✓');
+                    await _refresh(silent: true);
+                  }
+                },
+              ),
+              if (sub.gps.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _PlatBtn(
+                  label: 'فتح في خرائط جوجل',
+                  icon: Icons.map_rounded,
+                  onTap: () async {
+                    final url = 'https://maps.google.com/?q=${Uri.encodeComponent(sub.gps)}';
                     Navigator.of(ctx).pop();
-                    await NovaDb.instance.upsertMeta(sub.username, {'gps': coords});
-                    if (mounted) {
-                      showNovaToast(context, 'تم حفظ موقع GPS ✓');
-                      await _refresh(silent: true);
-                    }
+                    await openExternalUrl(url);
                   },
                 ),
-                if (sub.gps.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  NovaGhostButton(
-                    label: 'فتح في خرائط جوجل',
-                    icon: Icons.map_rounded,
-                    color: NovaColors.sky,
-                    onPressed: () async {
-                      final url = 'https://maps.google.com/?q=${Uri.encodeComponent(sub.gps)}';
-                      Navigator.of(ctx).pop();
-                      await openExternalUrl(url);
-                    },
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
         ),
       );
@@ -1499,7 +1703,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
   /* ---- 11. WhatsApp Reminder ---- */
   Future<void> _sendWhatsAppReminder(PppoeSubscriber sub) async {
     final msg = [
-      '👋 مرحباً ${sub.displayTitle}',
+      'مرحباً ${sub.displayTitle}',
       'تذكير باشتراك الإنترنت للحساب (${sub.username}) — باقة ${sub.profile}.',
       if (sub.expiry.isNotEmpty) 'تاريخ الاستحقاق: ${sub.expiry}',
       if (sub.price.isNotEmpty) 'قيمة الاشتراك: ${sub.price}\$',
@@ -1536,62 +1740,28 @@ class _PppoeScreenState extends State<PppoeScreen> {
         isScrollControlled: true,
         backgroundColor: Colors.transparent,
         builder: (ctx) => StatefulBuilder(
-          builder: (ctx, setS) => Container(
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF21183D), Color(0xFF15102A), Color(0xFF09061A)],
-              ),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-              border: Border.all(color: const Color(0x665E6F86), width: 1),
-              boxShadow: const [
-                BoxShadow(color: Color(0x55000000), blurRadius: 24, offset: Offset(0, -6)),
-                BoxShadow(color: Color(0x18D4AF6A), blurRadius: 18, spreadRadius: -8),
-              ],
-            ),
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 22 + MediaQuery.of(ctx).viewInsets.bottom),
-            child: Theme(
-              data: Theme.of(ctx).copyWith(
-                inputDecorationTheme: InputDecorationTheme(
-                  filled: true,
-                  fillColor: const Color(0xFF21183D),
-                  labelStyle: const TextStyle(color: Color(0xFFE6D3A5), fontWeight: FontWeight.w700),
-                  hintStyle: const TextStyle(color: Color(0xFF8995A8), fontSize: 12),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF354257))),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFF354257))),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: NovaColors.gold, width: 1.6)),
-                ),
-              ),
-              child: SingleChildScrollView(
+          builder: (ctx, setS) {
+            final pal = NovaThemeScope.of(ctx);
+            final accentPrimary = _accentPrimary(pal);
+            return _PlatinumSheetShell(
+              title: isAdd ? 'إضافة مشترك جديد' : 'تعديل الحساب (${existing.username})',
+              subtitle: isAdd ? 'إنشاء حساب PPPoE مباشر على الراوتر' : 'تحديث بيانات الحساب والباقة والتاريخ',
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          isAdd ? 'إضافة مشترك جديد' : 'تعديل الحساب (${existing.username})',
-                          style: const TextStyle(color: NovaColors.goldLight, fontSize: 16, fontWeight: FontWeight.w900),
-                        ),
-                      ),
-                      NovaIconButton(icon: Icons.close_rounded, onTap: () => Navigator.of(ctx).pop()),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
                   Directionality(
                     textDirection: TextDirection.ltr,
                     child: TextField(
                       controller: userCtrl,
                       autocorrect: false,
                       enableSuggestions: false,
+                      style: TextStyle(color: pal.text),
                       decoration: InputDecoration(
                         labelText: 'اسم المستخدم (PPPoE)',
                         hintText: 'مثال: AHMAD_01',
                         helperText: isAdd ? 'اسم الدخول الذي سيستخدمه المشترك' : 'يمكنك تغيير اسم الدخول الحالي',
-                        prefixIcon: const Icon(Icons.person_outline_rounded, color: NovaColors.gold),
+                        prefixIcon: Icon(Icons.person_outline_rounded, color: accentPrimary),
                       ),
                     ),
                   ),
@@ -1603,6 +1773,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           textDirection: TextDirection.ltr,
                           child: TextField(
                             controller: passCtrl,
+                            style: TextStyle(color: pal.text),
                             decoration: const InputDecoration(labelText: 'كلمة المرور'),
                           ),
                         ),
@@ -1611,7 +1782,8 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           value: selectedProf,
-                          dropdownColor: NovaColors.surface2,
+                          dropdownColor: pal.cardTop,
+                          style: TextStyle(color: pal.text, fontSize: 13.5),
                           decoration: const InputDecoration(labelText: 'الباقة'),
                           items: profList.map((p) => DropdownMenuItem(value: p, child: LtrText(p))).toList(),
                           onChanged: (v) {
@@ -1624,6 +1796,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: fullCtrl,
+                    style: TextStyle(color: pal.text),
                     decoration: const InputDecoration(labelText: 'الاسم الكامل للمشترك', hintText: 'مثال: أحمد محمد'),
                   ),
                   const SizedBox(height: 10),
@@ -1632,6 +1805,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       Expanded(
                         child: TextField(
                           controller: towerCtrl,
+                          style: TextStyle(color: pal.text),
                           decoration: const InputDecoration(labelText: 'البرج / القطاع', hintText: 'موحسن'),
                         ),
                       ),
@@ -1639,6 +1813,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       Expanded(
                         child: TextField(
                           controller: priceCtrl,
+                          style: TextStyle(color: pal.text),
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
                           decoration: const InputDecoration(labelText: 'السعر (\$)'),
                         ),
@@ -1646,16 +1821,16 @@ class _PppoeScreenState extends State<PppoeScreen> {
                     ],
                   ),
                   if (_towers.isNotEmpty) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 7),
                     SizedBox(
-                      height: 32,
+                      height: 28,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         itemCount: _towers.length,
                         separatorBuilder: (_, __) => const SizedBox(width: 6),
-                        itemBuilder: (_, i) => InkWell(
+                        itemBuilder: (_, i) => _TactileWrap(
                           onTap: () => setS(() => towerCtrl.text = _towers[i]),
-                          child: NovaTag(text: '📡 ${_towers[i]}', color: NovaColors.sky, bgColor: NovaColors.skyBg),
+                          child: _MicroPill(text: _towers[i], icon: Icons.cell_tower_rounded, color: pal.sky),
                         ),
                       ),
                     ),
@@ -1668,6 +1843,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           textDirection: TextDirection.ltr,
                           child: TextField(
                             controller: expCtrl,
+                            style: TextStyle(color: pal.text),
                             decoration: const InputDecoration(labelText: 'تاريخ الانتهاء', hintText: '2026-12-30'),
                           ),
                         ),
@@ -1678,6 +1854,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           textDirection: TextDirection.ltr,
                           child: TextField(
                             controller: phoneCtrl,
+                            style: TextStyle(color: pal.text),
                             keyboardType: TextInputType.phone,
                             decoration: const InputDecoration(labelText: 'واتساب', hintText: '9639...'),
                           ),
@@ -1685,11 +1862,12 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  NovaGoldButton(
+                  const SizedBox(height: 14),
+                  _PlatBtn(
                     label: 'حفظ على الراوتر',
                     icon: Icons.check_rounded,
-                    onPressed: () async {
+                    primary: true,
+                    onTap: () async {
                       final uname = userCtrl.text.trim();
                       final oldUsername = existing?.username ?? '';
                       final pwd = passCtrl.text.trim();
@@ -1747,7 +1925,6 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           'phone': phoneCtrl.text.trim(),
                         };
                         if (!isAdd && uname != oldUsername) {
-                          // Preserve all locally stored subscriber details when the PPPoE username changes.
                           final previousMeta = (await NovaDb.instance.getAllMeta())[oldUsername] ?? <String, dynamic>{};
                           await NovaDb.instance.upsertMeta(uname, {...previousMeta, ...metaPatch});
                           await NovaDb.instance.deleteMeta(oldUsername);
@@ -1757,6 +1934,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                       });
 
                       if (ok && mounted) {
+                        _hapticHeavy();
                         showNovaToast(context, isAdd ? 'تم إنشاء حساب $uname ✓' : 'تم حفظ تعديلات $uname ✓');
                         await _refresh(silent: true);
                       }
@@ -1764,9 +1942,8 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   ),
                 ],
               ),
-              ),
-            ),
-          ),
+            );
+          },
         ),
       );
     });
@@ -1774,26 +1951,28 @@ class _PppoeScreenState extends State<PppoeScreen> {
 
   /* ---- 13. Quick Add Tower ---- */
   void _openAddTowerDialog() {
+    final pal = NovaThemeScope.of(context);
     final ctrl = TextEditingController();
     _withPausedSheet(() {
       return showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: const Color(0xFF1B1438),
+          backgroundColor: pal.cardTop,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: NovaColors.borderGold),
+            borderRadius: BorderRadius.circular(22),
+            side: BorderSide(color: _accentPrimary(pal).withAlpha(0x66)),
           ),
-          title: const Text('إضافة برج جديد', style: TextStyle(color: NovaColors.goldLight, fontWeight: FontWeight.w900)),
+          title: Text('إضافة برج جديد', style: TextStyle(color: pal.text, fontWeight: FontWeight.w800)),
           content: TextField(
             controller: ctrl,
             autofocus: true,
+            style: TextStyle(color: pal.text),
             decoration: const InputDecoration(labelText: 'اسم البرج / القطاع', hintText: 'مثال: موحسن الشرقي'),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('إلغاء', style: TextStyle(color: NovaColors.muted))),
+            TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('إلغاء', style: TextStyle(color: pal.muted))),
             ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: NovaColors.gold, foregroundColor: const Color(0xFF32105C)),
+              style: ElevatedButton.styleFrom(backgroundColor: _accentPrimary(pal), foregroundColor: pal.gDark),
               onPressed: () async {
                 final name = ctrl.text.trim();
                 if (name.isEmpty) return;
@@ -1804,7 +1983,7 @@ class _PppoeScreenState extends State<PppoeScreen> {
                   await _refresh(silent: true);
                 }
               },
-              child: const Text('إضافة', style: TextStyle(fontWeight: FontWeight.w900)),
+              child: const Text('إضافة', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
         ),
@@ -1814,16 +1993,19 @@ class _PppoeScreenState extends State<PppoeScreen> {
 
   /* ==================== HELPERS FOR 4-COLOR UI ==================== */
 
-  Color _stateColor(ConnState s) {
+  Color _accentPrimary(NovaPalette pal) => pal.id == NovaThemeId.obsidianGold ? pal.g1 : pal.sky;
+  Color _accentDeep(NovaPalette pal) => pal.id == NovaThemeId.obsidianGold ? pal.g3 : pal.blue;
+
+  Color _stateColor(ConnState s, NovaPalette pal) {
     switch (s) {
       case ConnState.online:
-        return NovaColors.online;
+        return pal.ok;
       case ConnState.offline:
-        return NovaColors.offline;
+        return pal.err;
       case ConnState.fresh:
-        return NovaColors.fresh;
+        return pal.warn;
       case ConnState.disabled:
-        return NovaColors.disabled;
+        return pal.muted;
     }
   }
 
@@ -1840,8 +2022,21 @@ class _PppoeScreenState extends State<PppoeScreen> {
     }
   }
 
+  void _toggleQuickFilter(String key) {
+    _hapticLight();
+    setState(() {
+      _outageUsersFilter = null;
+      _filter = _filter == key ? 'all' : key;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final accentPrimary = _accentPrimary(pal);
+    final accentDeep = _accentDeep(pal);
+    final animDur = widget.enableLivePolling ? const Duration(milliseconds: 620) : Duration.zero;
+
     final filtered = _filteredItems();
     final onlineCnt = _items.where((x) => x.connState == ConnState.online).length;
     final offlineCnt = _items.where((x) => x.connState == ConnState.offline).length;
@@ -1852,193 +2047,399 @@ class _PppoeScreenState extends State<PppoeScreen> {
     final turboCnt = _items.where((x) => x.turbo != null).length;
 
     return Scaffold(
-      backgroundColor: NovaColors.bg,
-      body: NovaScaffoldBg(
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Sticky Luxury Top Header
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF15102A), Color(0xFF09061A), Color(0xFF060412)],
-                    stops: [0, 0.42, 1],
-                  ),
-                  border: Border(
-                    bottom: BorderSide(color: Color(0x99D4AF6A), width: 1.2),
-                    top: BorderSide(color: Color(0x1FFFFFFF), width: 1),
-                  ),
-                  boxShadow: [
-                    BoxShadow(color: Color(0x66000000), blurRadius: 22, offset: Offset(0, 9)),
-                    BoxShadow(color: Color(0x18D4AF6A), blurRadius: 18, spreadRadius: -8),
-                  ],
+      backgroundColor: pal.bg,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          NovaBackdrop(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: const Alignment(0, -1.1),
+                  radius: 1.0,
+                  colors: [accentDeep.withAlpha(0x46), Colors.transparent],
                 ),
+              ),
+              child: SafeArea(
                 child: Column(
                   children: [
-                    // Row 1: Title & Action Buttons
-                    Row(
-                      children: [
-                        NovaIconButton(icon: Icons.arrow_back_rounded, onTap: () => Navigator.of(context).pop()),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text('البرودباند', style: TextStyle(color: Color(0xFFFFE9B5), fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: 0.25, shadows: [Shadow(color: Color(0x88D4AF6A), blurRadius: 13)])),
-                              Text(
-                                'الإجمالي: ${_items.length}${_towerFilter.isNotEmpty ? ' • برج $_towerFilter' : ''}',
-                                style: const TextStyle(color: NovaColors.muted, fontSize: 11.5, fontWeight: FontWeight.w700),
-                              ),
-                            ],
+                    // =========================================================
+                    // 1. SLIM EXECUTIVE TOP BAR (Crisp, Balanced, Zero Clutter)
+                    // =========================================================
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                      child: Row(
+                        children: [
+                          _GlassBtn(
+                            icon: _selectMode ? Icons.close_rounded : Icons.arrow_back_rounded,
+                            onTap: _selectMode ? () => _toggleSelectMode() : () => Navigator.of(context).pop(),
                           ),
-                        ),
-                        NovaIconButton(
-                          icon: Icons.account_balance_wallet_rounded,
-                          color: NovaColors.goldLight,
-                          tooltip: 'صندوق التحصيل',
-                          onTap: () => _withPausedSheet(() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BillingScreen()))),
-                        ),
-                        const SizedBox(width: 6),
-                        NovaIconButton(
-                          icon: Icons.cell_tower_rounded,
-                          color: NovaColors.sky,
-                          tooltip: 'غرفة الأبراج',
-                          onTap: () async {
-                            await _withPausedSheet(() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TowersScreen())));
-                            if (mounted) _refresh(silent: true);
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        NovaIconButton(
-                          icon: Icons.person_add_alt_1_rounded,
-                          gold: true,
-                          tooltip: 'مشترك جديد',
-                          onTap: () => _openAddEditDialog(),
-                        ),
-                        const SizedBox(width: 6),
-                        NovaIconButton(
-                          icon: Icons.refresh_rounded,
-                          onTap: _loading ? null : () => _refresh(),
-                          tooltip: 'تحديث',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-
-                    // Row 2: 4 Clean Stat Boxes (Number stacked above label — NEVER overlaps!)
-                    Row(
-                      children: [
-                        Expanded(child: _TopMiniStat(value: '$onlineCnt', label: 'شغّال', color: NovaColors.online)),
-                        const SizedBox(width: 6),
-                        Expanded(child: _TopMiniStat(value: '$offlineCnt', label: 'فاصل', color: NovaColors.offline)),
-                        const SizedBox(width: 6),
-                        Expanded(child: _TopMiniStat(value: '$freshCnt', label: 'جديد', color: NovaColors.fresh)),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: ValueListenableBuilder<double>(
-                            valueListenable: _totalDlVN,
-                            builder: (_, bps, __) => _TopMiniStat(
-                              value: fmtMbps(bps),
-                              label: 'السحب الحي',
-                              color: NovaColors.goldLight,
+                          const SizedBox(width: 9),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _selectMode ? 'تم تحديد ${_selectedUsers.length}' : 'البرودباند',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: pal.text, fontSize: 18, fontWeight: FontWeight.w800, height: 1.12),
+                                ),
+                                Text(
+                                  _selectMode
+                                      ? 'اختر المشتركين لتنفيذ إجراء جماعي'
+                                      : 'الإجمالي: ${_items.length}${_towerFilter.isNotEmpty ? ' • برج $_towerFilter' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: pal.muted, fontSize: 10.8, fontWeight: FontWeight.w500),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: [
-                        Expanded(child: _TopMiniStat(value: '$disCnt', label: 'معطّل', color: NovaColors.disabled)),
-                        const SizedBox(width: 6),
-                        Expanded(child: _TopMiniStat(value: '$turboCnt', label: 'تيربو مفعّل', color: NovaColors.sky)),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: ValueListenableBuilder<Map<String, LiveSpeed>>(
-                            valueListenable: _speedsVN,
-                            builder: (_, speeds, __) {
-                              PppoeSubscriber? top;
-                              double peak = 0;
-                              for (final sub in _items) {
-                                final value = speeds[sub.username]?.dlBps ?? 0;
-                                if (sub.online && value > peak) { peak = value; top = sub; }
-                              }
-                              return _TopMiniStat(
-                                value: top == null ? '—' : top.username,
-                                label: top == null ? 'أعلى سحب' : 'أعلى سحب • ${fmtMbps(peak)}',
-                                color: NovaColors.goldLight,
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 9),
-
-                    // Row 3: Search Bar
-                    TextField(
-                      controller: _searchCtrl,
-                      onChanged: (v) => setState(() => _search = v),
-                      decoration: InputDecoration(
-                        hintText: 'ابحث بالاسم، اليوزر، الآيبي، الماك أو البرج...',
-                        prefixIcon: const Icon(Icons.search_rounded, color: NovaColors.gold),
-                        suffixIcon: _search.isNotEmpty
-                            ? IconButton(
-                                icon: const Icon(Icons.clear_rounded, color: NovaColors.muted, size: 19),
-                                onPressed: () {
-                                  _searchCtrl.clear();
-                                  setState(() => _search = '');
-                                },
-                              )
-                            : null,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    // Row 4: Status Filter Pills
-                    SizedBox(
-                      height: 36,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          _FilterPill('الكل (${_items.length})', _filter == 'all' && _outageUsersFilter == null, () => setState(() { _filter = 'all'; _outageUsersFilter = null; })),
-                          _FilterPill('شغّال ($onlineCnt)', _filter == 'online', () => setState(() { _filter = 'online'; _outageUsersFilter = null; }), dot: NovaColors.online),
-                          _FilterPill('فاصل ($offlineCnt)', _filter == 'offline', () => setState(() { _filter = 'offline'; _outageUsersFilter = null; }), dot: NovaColors.offline),
-                          _FilterPill('جديد ($freshCnt)', _filter == 'fresh', () => setState(() { _filter = 'fresh'; _outageUsersFilter = null; }), dot: NovaColors.fresh),
-                          if (flapCnt > 0)
-                            _FilterPill('⚡ متقطّع ($flapCnt)', _filter == 'flapping', () => setState(() { _filter = 'flapping'; _outageUsersFilter = null; }), dot: NovaColors.warn),
-                          _FilterPill('معطّل ($disCnt)', _filter == 'disabled', () => setState(() { _filter = 'disabled'; _outageUsersFilter = null; }), dot: NovaColors.disabled),
-                          _FilterPill('منتهي ($expCnt)', _filter == 'expired', () => setState(() { _filter = 'expired'; _outageUsersFilter = null; })),
-                          _FilterPill('⚡ تيربو ($turboCnt)', _filter == 'turbo', () => setState(() { _filter = 'turbo'; _outageUsersFilter = null; }), dot: NovaColors.sky),
-                          _FilterPill('أعلى سحب', _filter == 'top', () => setState(() { _filter = 'top'; _outageUsersFilter = null; })),
+                          const SizedBox(width: 6),
+                          if (_selectMode)
+                            _GlassBtn(
+                              icon: _selectedUsers.length == filtered.length ? Icons.deselect_rounded : Icons.select_all_rounded,
+                              iconColor: accentPrimary,
+                              tooltip: 'تحديد الكل',
+                              onTap: () {
+                                _hapticLight();
+                                setState(() {
+                                  if (_selectedUsers.length == filtered.length) {
+                                    _selectedUsers.clear();
+                                  } else {
+                                    _selectedUsers
+                                      ..clear()
+                                      ..addAll(filtered.map((e) => e.username));
+                                  }
+                                });
+                              },
+                            )
+                          else ...[
+                            _GlassBtn(
+                              icon: Icons.checklist_rounded,
+                              iconColor: pal.sub,
+                              tooltip: 'تحديد متعدد',
+                              onTap: () => _toggleSelectMode(),
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.account_balance_wallet_outlined,
+                              iconColor: pal.g1,
+                              tooltip: 'صندوق التحصيل',
+                              onTap: () => _withPausedSheet(() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BillingScreen()))),
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.cell_tower_rounded,
+                              iconColor: accentPrimary,
+                              tooltip: 'غرفة الأبراج',
+                              onTap: () async {
+                                await _withPausedSheet(() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TowersScreen())));
+                                if (mounted) _refresh(silent: true);
+                              },
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.refresh_rounded,
+                              tooltip: 'تحديث',
+                              onTap: _loading ? null : () => _refresh(),
+                            ),
+                            const SizedBox(width: 5),
+                            _GlassBtn(
+                              icon: Icons.person_add_alt_1_rounded,
+                              metallic: true,
+                              tooltip: 'مشترك جديد',
+                              onTap: () => _openAddEditDialog(),
+                            ),
+                          ],
                         ],
                       ),
                     ),
 
-                    // Row 5: Towers Strip + "+ برج" Button
-                    const SizedBox(height: 6),
+                    // =========================================================
+                    // 2. SLIM SPECULAR-RIM TELEMETRY STAGE (Compact & High-Contrast)
+                    // =========================================================
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 7),
+                      child: Container(
+                        padding: const EdgeInsets.all(1.1),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          gradient: LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [
+                              Colors.white.withAlpha(0x4A),
+                              Colors.white.withAlpha(0x0B),
+                              accentPrimary.withAlpha(0x78),
+                            ],
+                          ),
+                          boxShadow: [
+                            BoxShadow(color: Colors.black.withAlpha(0x72), blurRadius: 20, offset: const Offset(0, 8)),
+                          ],
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(19),
+                            gradient: LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [
+                                Color.alphaBlend(accentDeep.withAlpha(0x24), pal.cardTop),
+                                pal.cardBot,
+                              ],
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              // Compact Live Swiss Mini-Arc + Total DL + Peak Hog Pill
+                              Row(
+                                children: [
+                                  ValueListenableBuilder<double>(
+                                    valueListenable: _totalDlVN,
+                                    builder: (_, bps, __) {
+                                      final mbps = bps / 1000000.0;
+                                      final ceiling = mbps > 250 ? 500.0 : (mbps > 120 ? 300.0 : 150.0);
+                                      final frac = (mbps / ceiling).clamp(0.0, 1.0);
+                                      return Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          SizedBox(
+                                            width: 44,
+                                            height: 36,
+                                            child: TweenAnimationBuilder<double>(
+                                              tween: Tween<double>(end: frac),
+                                              duration: animDur,
+                                              curve: Curves.easeOutCubic,
+                                              builder: (_, v, __) => CustomPaint(
+                                                painter: _MiniArcPainter(
+                                                  fraction: v,
+                                                  startColor: accentDeep,
+                                                  endColor: accentPrimary,
+                                                ),
+                                                child: Center(
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.only(top: 5),
+                                                    child: Icon(Icons.speed_rounded, color: accentPrimary, size: 14),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              _NumText(
+                                                fmtMbps(bps),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800, height: 1.1),
+                                              ),
+                                              Text('السحب الحي', style: TextStyle(color: pal.muted, fontSize: 9.8, fontWeight: FontWeight.w600)),
+                                            ],
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                  const Spacer(),
+                                  ValueListenableBuilder<Map<String, LiveSpeed>>(
+                                    valueListenable: _speedsVN,
+                                    builder: (_, speeds, __) {
+                                      PppoeSubscriber? top;
+                                      double peak = 0;
+                                      for (final sub in _items) {
+                                        final value = speeds[sub.username]?.dlBps ?? 0;
+                                        if (sub.online && value > peak) {
+                                          peak = value;
+                                          top = sub;
+                                        }
+                                      }
+                                      if (top == null) {
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white.withAlpha(0x0B),
+                                            borderRadius: BorderRadius.circular(99),
+                                          ),
+                                          child: Text(
+                                            turboCnt > 0 ? 'تيربو $turboCnt' : 'بث حي 1ث',
+                                            style: TextStyle(color: pal.muted, fontSize: 10.2, fontWeight: FontWeight.w600),
+                                          ),
+                                        );
+                                      }
+                                      final topSub = top;
+                                      return _TactileWrap(
+                                        onTap: () => _openSubscriberSheet(topSub),
+                                        child: Container(
+                                          constraints: const BoxConstraints(maxWidth: 162),
+                                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: accentPrimary.withAlpha(0x1E),
+                                            borderRadius: BorderRadius.circular(99),
+                                            border: Border.all(color: accentPrimary.withAlpha(0x4C)),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(Icons.trending_up_rounded, color: pal.g1, size: 13),
+                                              const SizedBox(width: 4),
+                                              Flexible(
+                                                child: _NumText(
+                                                  '${topSub.username} • ${fmtMbps(peak)}',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(color: accentPrimary, fontSize: 10.2, fontWeight: FontWeight.w700),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+
+                              const SizedBox(height: 8),
+                              Container(height: 1, color: Colors.white.withAlpha(0x12)),
+                              const SizedBox(height: 6),
+
+                              // 4 Slim Interactive Status Counters
+                              Row(
+                                children: [
+                                  _StageCounter(
+                                    value: '$onlineCnt',
+                                    label: 'شغّال',
+                                    color: pal.ok,
+                                    active: _filter == 'online',
+                                    onTap: () => _toggleQuickFilter('online'),
+                                  ),
+                                  _stageSep(),
+                                  _StageCounter(
+                                    value: '$offlineCnt',
+                                    label: 'فاصل',
+                                    color: pal.err,
+                                    active: _filter == 'offline',
+                                    onTap: () => _toggleQuickFilter('offline'),
+                                  ),
+                                  _stageSep(),
+                                  _StageCounter(
+                                    value: '$freshCnt',
+                                    label: 'جديد',
+                                    color: pal.warn,
+                                    active: _filter == 'fresh',
+                                    onTap: () => _toggleQuickFilter('fresh'),
+                                  ),
+                                  _stageSep(),
+                                  _StageCounter(
+                                    value: '$disCnt',
+                                    label: 'معطّل',
+                                    color: pal.muted,
+                                    active: _filter == 'disabled',
+                                    onTap: () => _toggleQuickFilter('disabled'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    // =========================================================
+                    // 3. COMPACT SEARCH + METALLIC FILTER PILLS + SLIM TOWERS RAIL
+                    // =========================================================
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: SizedBox(
+                        height: 40,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: pal.cardTop.withAlpha(0xE2),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.white.withAlpha(0x1A)),
+                          ),
+                          child: TextField(
+                            controller: _searchCtrl,
+                            onChanged: (v) => setState(() => _search = v),
+                            style: TextStyle(color: pal.text, fontSize: 13),
+                            decoration: InputDecoration(
+                              hintText: 'ابحث بالاسم، اليوزر، الآيبي، الماك أو البرج...',
+                              hintStyle: TextStyle(color: pal.muted, fontSize: 12),
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              filled: false,
+                              isDense: true,
+                              prefixIcon: Icon(Icons.search_rounded, color: accentPrimary, size: 19),
+                              prefixIconConstraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+                              suffixIcon: _search.isNotEmpty
+                                  ? IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                      icon: Icon(Icons.close_rounded, color: pal.muted, size: 17),
+                                      onPressed: () {
+                                        _searchCtrl.clear();
+                                        setState(() => _search = '');
+                                      },
+                                    )
+                                  : null,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+
+                    // Slim Status Filter Pills (height 30)
                     SizedBox(
-                      height: 33,
+                      height: 30,
                       child: ListView(
                         scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        children: [
+                          _FilterPill('الكل (${_items.length})', _filter == 'all' && _outageUsersFilter == null, () => setState(() { _filter = 'all'; _outageUsersFilter = null; })),
+                          _FilterPill('شغّال ($onlineCnt)', _filter == 'online', () => setState(() { _filter = 'online'; _outageUsersFilter = null; }), dot: pal.ok),
+                          _FilterPill('فاصل ($offlineCnt)', _filter == 'offline', () => setState(() { _filter = 'offline'; _outageUsersFilter = null; }), dot: pal.err),
+                          _FilterPill('جديد ($freshCnt)', _filter == 'fresh', () => setState(() { _filter = 'fresh'; _outageUsersFilter = null; }), dot: pal.warn),
+                          if (flapCnt > 0)
+                            _FilterPill('متقطّع ($flapCnt)', _filter == 'flapping', () => setState(() { _filter = 'flapping'; _outageUsersFilter = null; }), dot: pal.warn),
+                          _FilterPill('معطّل ($disCnt)', _filter == 'disabled', () => setState(() { _filter = 'disabled'; _outageUsersFilter = null; }), dot: pal.muted),
+                          _FilterPill('منتهي ($expCnt)', _filter == 'expired', () => setState(() { _filter = 'expired'; _outageUsersFilter = null; }), dot: pal.err),
+                          if (turboCnt > 0)
+                            _FilterPill('تيربو ($turboCnt)', _filter == 'turbo', () => setState(() { _filter = 'turbo'; _outageUsersFilter = null; }), dot: pal.sky),
+                          _FilterPill('أعلى سحب', _filter == 'top', () => setState(() { _filter = 'top'; _outageUsersFilter = null; }), dot: pal.g1),
+                        ],
+                      ),
+                    ),
+
+                    // Slim Towers Rail (height 27)
+                    const SizedBox(height: 5),
+                    SizedBox(
+                      height: 27,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
                         children: [
                           Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: InkWell(
+                            padding: const EdgeInsets.only(left: 5),
+                            child: _TactileWrap(
                               onTap: _openAddTowerDialog,
-                              borderRadius: BorderRadius.circular(999),
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
                                 decoration: BoxDecoration(
-                                  gradient: NovaColors.goldGradient,
+                                  gradient: _metallicGrad(pal),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
-                                child: const Center(
-                                  child: Text('+ برج', style: TextStyle(color: Color(0xFF32105C), fontSize: 12, fontWeight: FontWeight.w900)),
+                                child: Center(
+                                  child: Text('+ برج', style: TextStyle(color: pal.gDark, fontSize: 10.8, fontWeight: FontWeight.w800)),
                                 ),
                               ),
                             ),
@@ -2046,244 +2447,644 @@ class _PppoeScreenState extends State<PppoeScreen> {
                           _TowerChip('كل الأبراج', _towerFilter.isEmpty, () => setState(() => _towerFilter = '')),
                           ..._towers.map((t) {
                             final cnt = _items.where((x) => x.tower == t).length;
-                            return _TowerChip('📡 $t ($cnt)', _towerFilter == t, () => setState(() => _towerFilter = t));
+                            return _TowerChip('$t ($cnt)', _towerFilter == t, () => setState(() => _towerFilter = t));
                           }),
                         ],
                       ),
                     ),
+
+                    // =========================================================
+                    // 4. TOWER BLACKOUT RADAR BANNER (Compact)
+                    // =========================================================
+                    if (_outage != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topRight,
+                              end: Alignment.bottomLeft,
+                              colors: [pal.err.withAlpha(0x36), const Color(0xFF1A0B14)],
+                            ),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: pal.err.withAlpha(0x99), width: 1.1),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(Icons.warning_amber_rounded, color: pal.err, size: 18),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: Text(
+                                      'اشتباه سقوط ${_outage!.scopeLabel}: فصل ${_outage!.affectedUsers.length} مشتركين معاً (${fmtDropAgoAr(_outage!.agoSeconds)})',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white, fontSize: 11.8, fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _PlatBtn(
+                                      label: _outageUsersFilter != null ? 'عرض الكل' : 'عرض المتأثرين',
+                                      height: 33,
+                                      danger: true,
+                                      onTap: () => setState(() {
+                                        if (_outageUsersFilter != null) {
+                                          _outageUsersFilter = null;
+                                        } else {
+                                          _outageUsersFilter = _outage!.affectedUsers.toSet();
+                                        }
+                                      }),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 7),
+                                  Expanded(
+                                    child: _PlatBtn(
+                                      label: 'نسخ تنبيه واتساب',
+                                      height: 33,
+                                      onTap: () async {
+                                        final txt = 'تنبيه صيانة: تم رصد انقطاع مفاجئ على ${_outage!.scopeLabel} شمل ${_outage!.affectedUsers.length} مشتركين (${fmtDropAgoAr(_outage!.agoSeconds)}) وجارٍ المتابعة الفنية فوراً.';
+                                        await copyToClipboard(txt);
+                                        if (mounted) showNovaToast(context, 'تم نسخ تنبيه العطل للواتساب ✓');
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    // =========================================================
+                    // 5. MAIN SUBSCRIBER LIST (Airy, High-Contrast, 100% Items)
+                    // =========================================================
+                    Expanded(
+                      child: _error.isNotEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: pal.cardTop,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: pal.err.withAlpha(0x77)),
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.cloud_off_rounded, color: pal.err, size: 32),
+                                      const SizedBox(height: 8),
+                                      Text(_error, style: TextStyle(color: pal.err, fontSize: 12.8), textAlign: TextAlign.center),
+                                      const SizedBox(height: 12),
+                                      _PlatBtn(label: 'إعادة المحاولة', icon: Icons.refresh_rounded, primary: true, onTap: _refresh),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          : _loading && _items.isEmpty
+                              ? Center(child: CircularProgressIndicator(color: accentPrimary))
+                              : filtered.isEmpty
+                                  ? Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.people_outline_rounded, color: pal.muted.withAlpha(0x90), size: 38),
+                                          const SizedBox(height: 7),
+                                          Text('لا يوجد مشتركون مطابقون للفلتر الحالي', style: TextStyle(color: pal.muted, fontSize: 13)),
+                                        ],
+                                      ),
+                                    )
+                                  : RefreshIndicator(
+                                      color: accentPrimary,
+                                      backgroundColor: pal.cardTop,
+                                      onRefresh: () => _refresh(),
+                                      child: ListView.builder(
+                                        controller: _scrollCtrl,
+                                        padding: EdgeInsets.fromLTRB(12, 8, 12, _selectMode ? 96 : 24),
+                                        itemCount: filtered.length,
+                                        itemBuilder: (_, idx) => _buildSubCard(filtered[idx], pal),
+                                      ),
+                                    ),
+                    ),
                   ],
                 ),
               ),
+            ),
+          ),
 
-              // Tower Blackout Radar Banner (only when mass drop is detected)
-              if (_outage != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+          // ===================================================================
+          // 6. FLOATING MULTI-SELECT BULK ACTION BAR
+          // ===================================================================
+          if (_selectMode && _selectedUsers.isNotEmpty)
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12 + MediaQuery.of(context).padding.bottom,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                   child: Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Color(0x45EF4444), Color(0x227F1D1D)]),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: NovaColors.offline, width: 1.4),
+                      color: pal.cardBot.withAlpha(0xEC),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(color: accentPrimary.withAlpha(0x55)),
+                      boxShadow: const [BoxShadow(color: Color(0xAA000000), blurRadius: 24, offset: Offset(0, 10))],
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.warning_rounded, color: Color(0xFFFCA5A5), size: 20),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '🚨 اشتباه سقوط ${_outage!.scopeLabel}: فصل ${_outage!.affectedUsers.length} مشتركين معاً (${fmtDropAgoAr(_outage!.agoSeconds)})',
-                                style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900),
-                              ),
-                            ),
-                          ],
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'تجديد 30ي',
+                            icon: Icons.event_repeat_rounded,
+                            height: 40,
+                            gradient: const LinearGradient(colors: [Color(0xFF16A36E), Color(0xFF0E6F4E)]),
+                            textColor: Colors.white,
+                            onTap: _actionBusy ? null : () => _bulkRenewSelected(30),
+                          ),
                         ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: NovaGhostButton(
-                                label: _outageUsersFilter != null ? 'عرض الكل' : 'عرض المتأثرين',
-                                height: 34,
-                                color: Colors.white,
-                                borderColor: NovaColors.offline,
-                                onPressed: () => setState(() {
-                                  if (_outageUsersFilter != null) {
-                                    _outageUsersFilter = null;
-                                  } else {
-                                    _outageUsersFilter = _outage!.affectedUsers.toSet();
-                                  }
-                                }),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: NovaGhostButton(
-                                label: 'نسخ تنبيه واتساب',
-                                height: 34,
-                                color: NovaColors.goldLight,
-                                borderColor: NovaColors.borderGold,
-                                onPressed: () async {
-                                  final txt = '⚠️ تنبيه صيانة: تم رصد انقطاع مفاجئ على ${_outage!.scopeLabel} شمل ${_outage!.affectedUsers.length} مشتركين (${fmtDropAgoAr(_outage!.agoSeconds)}) وجارٍ المتابعة الفنية فوراً.';
-                                  await copyToClipboard(txt);
-                                  if (mounted) showNovaToast(context, 'تم نسخ تنبيه العطل للواتساب ✓');
-                                },
-                              ),
-                            ),
-                          ],
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'قطع الجلسة',
+                            icon: Icons.refresh_rounded,
+                            height: 40,
+                            primary: true,
+                            onTap: _actionBusy ? null : _bulkKickSelected,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: _PlatBtn(
+                            label: 'تعطيل',
+                            icon: Icons.block_rounded,
+                            height: 40,
+                            danger: true,
+                            onTap: _actionBusy ? null : _bulkDisableSelected,
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
-              // Main Subscriber List (ALL items — NO "Show more" button!)
-              Expanded(
-                child: _error.isNotEmpty
-                    ? Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: NovaCard(
-                            borderColor: NovaColors.offline,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(_error, style: const TextStyle(color: Color(0xFFFCA5A5)), textAlign: TextAlign.center),
-                                const SizedBox(height: 12),
-                                NovaGoldButton(label: 'إعادة المحاولة', onPressed: _refresh),
-                              ],
+  Widget _stageSep() => Container(width: 1, height: 22, color: Colors.white.withAlpha(0x14));
+
+  Widget _buildSubCard(PppoeSubscriber x, NovaPalette pal) {
+    final accent = _stateColor(x.connState, pal);
+    final accentPrimary = _accentPrimary(pal);
+    final selected = _selectedUsers.contains(x.username);
+
+    return Opacity(
+      opacity: x.connState == ConnState.disabled ? 0.72 : 1.0,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 7.5),
+        child: GestureDetector(
+          onLongPress: () => _toggleSelectMode(x.username),
+          child: _TactileWrap(
+            onTap: _selectMode ? () => _toggleUserSelected(x.username) : () => _openSubscriberSheet(x),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [
+                    selected ? Color.alphaBlend(accentPrimary.withAlpha(0x22), pal.cardTop) : pal.cardTop,
+                    pal.cardBot,
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: selected
+                      ? accentPrimary.withAlpha(0xCC)
+                      : (x.justDropped ? pal.err.withAlpha(0xBB) : Colors.white.withAlpha(0x16)),
+                  width: (selected || x.justDropped) ? 1.2 : 1,
+                ),
+                boxShadow: [
+                  const BoxShadow(color: Color(0x5A000000), blurRadius: 14, offset: Offset(0, 7)),
+                  if (x.justDropped) BoxShadow(color: pal.err.withAlpha(0x26), blurRadius: 14),
+                ],
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  // Crisp glowing status edge bar
+                  Positioned.directional(
+                    textDirection: Directionality.of(context),
+                    top: 10,
+                    bottom: 10,
+                    start: 0,
+                    child: Container(
+                      width: 3,
+                      decoration: BoxDecoration(
+                        color: selected ? accentPrimary : accent,
+                        borderRadius: const BorderRadius.horizontal(left: Radius.circular(6)),
+                        boxShadow: [BoxShadow(color: (selected ? accentPrimary : accent).withAlpha(0xAA), blurRadius: 7)],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 9.5, 12, 9.5),
+                    child: Row(
+                      children: [
+                        if (_selectMode) ...[
+                          Container(
+                            width: 22,
+                            height: 22,
+                            margin: const EdgeInsets.only(left: 9),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: selected ? accentPrimary : Colors.transparent,
+                              border: Border.all(color: selected ? accentPrimary : pal.muted, width: 1.6),
                             ),
+                            child: selected ? Icon(Icons.check_rounded, size: 14, color: pal.gDark) : null,
+                          ),
+                        ],
+                        // Subscriber Core Details (Single-Line Name + Clean Micro-Pills)
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    width: 7.5,
+                                    height: 7.5,
+                                    decoration: BoxDecoration(
+                                      color: accent,
+                                      shape: BoxShape.circle,
+                                      boxShadow: [BoxShadow(color: accent.withAlpha(0xB8), blurRadius: 7)],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    flex: 3,
+                                    child: _NumText(
+                                      x.username,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(color: pal.text, fontSize: 14.5, fontWeight: FontWeight.w800),
+                                    ),
+                                  ),
+                                  if (x.fullName.isNotEmpty) ...[
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      flex: 4,
+                                      child: Text(
+                                        '• ${x.fullName}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(color: pal.sub, fontSize: 12, fontWeight: FontWeight.w500),
+                                      ),
+                                    ),
+                                  ],
+                                  if (x.boundMac.isNotEmpty) ...[
+                                    const SizedBox(width: 4),
+                                    Icon(Icons.lock_rounded, color: pal.g1, size: 12.5),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 4.5,
+                                runSpacing: 4.5,
+                                children: [
+                                  _MicroPill(text: x.profile, color: accentPrimary, ltr: true),
+                                  if (x.connState == ConnState.offline)
+                                    _MicroPill(
+                                      text: x.droppedSecondsAgo != null ? fmtDropAgoAr(x.droppedSecondsAgo!) : 'فاصل',
+                                      color: pal.err,
+                                    ),
+                                  if (x.connState == ConnState.fresh)
+                                    _MicroPill(text: 'جديد لم يشتغل', color: pal.warn),
+                                  if (x.connState == ConnState.disabled)
+                                    _MicroPill(
+                                      text: x.frozenDays > 0 ? 'مجمّد (${x.frozenDays} ي)' : 'معطّل',
+                                      icon: x.frozenDays > 0 ? Icons.ac_unit_rounded : Icons.block_rounded,
+                                      color: x.frozenDays > 0 ? pal.sky : pal.muted,
+                                    ),
+                                  if (x.flaps >= 3)
+                                    _MicroPill(text: 'متقطّع ×${x.flaps}', icon: Icons.bolt_rounded, color: pal.warn),
+                                  if (x.tower.isNotEmpty)
+                                    _MicroPill(text: x.tower, icon: Icons.cell_tower_rounded, color: pal.sky),
+                                  if (x.price.isNotEmpty)
+                                    _MicroPill(text: '${x.price}\$', color: pal.g1, ltr: true),
+                                  if (x.turbo != null)
+                                    _MicroPill(text: x.turbo!.maxLimit, icon: Icons.bolt_rounded, color: pal.sky, ltr: true),
+                                  if (x.expiryInfo.label.isNotEmpty)
+                                    _MicroPill(
+                                      text: x.expiryInfo.label,
+                                      color: x.expiryInfo.kind == ExpiryKind.expired
+                                          ? pal.err
+                                          : (x.expiryInfo.kind == ExpiryKind.soon ? pal.warn : pal.ok),
+                                    ),
+                                  if (x.online && x.uptimeShort.isNotEmpty)
+                                    _MicroPill(text: x.uptimeShort, icon: Icons.schedule_rounded, color: pal.muted),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
-                      )
-                    : _loading && _items.isEmpty
-                        ? const Center(child: CircularProgressIndicator(color: NovaColors.goldLight))
-                        : filtered.isEmpty
-                            ? const Center(
-                                child: Text('لا يوجد مشتركون مطابقون للفلتر الحالي', style: TextStyle(color: NovaColors.muted, fontSize: 14)),
-                              )
-                            : RefreshIndicator(
-                                color: NovaColors.goldLight,
-                                backgroundColor: NovaColors.surface2,
-                                onRefresh: () => _refresh(),
-                                child: ListView.builder(
-                                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 26),
-                                  itemCount: filtered.length,
-                                  itemBuilder: (_, idx) => _buildSubCard(filtered[idx]),
-                                ),
+                        const SizedBox(width: 8),
+
+                        // Compact Live 1s Swiss Speed Ring (Zero list rebuilds)
+                        ValueListenableBuilder<Map<String, LiveSpeed>>(
+                          valueListenable: _speedsVN,
+                          builder: (_, spMap, __) {
+                            final sp = spMap[x.username] ?? const LiveSpeed();
+                            return GestureDetector(
+                              onTap: _selectMode
+                                  ? () => _toggleUserSelected(x.username)
+                                  : (x.online ? () => _openPingLab(x) : () => _openSubscriberSheet(x)),
+                              child: _SpeedRing(
+                                online: x.online,
+                                speed: sp,
+                                assignedLimit: x.turbo?.maxLimit.isNotEmpty == true
+                                    ? x.turbo!.maxLimit
+                                    : (_profileRateLimits[x.profile] ?? ''),
                               ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildSubCard(PppoeSubscriber x) {
-    final accent = _stateColor(x.connState);
-    return Opacity(
-      opacity: x.connState == ConnState.disabled ? 0.78 : 1.0,
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 9),
-        child: NovaCard(
-          accentStripe: accent,
-          borderColor: x.justDropped ? NovaColors.offline : NovaColors.border,
-          padding: const EdgeInsets.fromLTRB(10, 12, 12, 12),
-          onTap: () => _openSubscriberSheet(x),
-          child: Row(
+/* ============================================================================
+ * NOVA PLATINUM FLAGSHIP — SLIM PPPoE PRIMITIVES
+ * ==========================================================================*/
+
+LinearGradient _metallicGrad(NovaPalette pal) {
+  if (pal.id == NovaThemeId.obsidianGold) {
+    return LinearGradient(
+      begin: Alignment.topRight,
+      end: Alignment.bottomLeft,
+      colors: [pal.g0, pal.g1, pal.g2, pal.g3],
+      stops: const [0.0, 0.35, 0.72, 1.0],
+    );
+  }
+  return const LinearGradient(
+    begin: Alignment.topRight,
+    end: Alignment.bottomLeft,
+    colors: [Color(0xFFFFFFFF), Color(0xFFB4C3DC), Color(0xFFEEF4FF), Color(0xFF8A9AB8)],
+    stops: [0.0, 0.45, 0.72, 1.0],
+  );
+}
+
+class _TactileWrap extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onTap;
+  const _TactileWrap({required this.child, this.onTap});
+
+  @override
+  State<_TactileWrap> createState() => _TactileWrapState();
+}
+
+class _TactileWrapState extends State<_TactileWrap> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onTap == null) return widget.child;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapCancel: () => setState(() => _down = false),
+      onTapUp: (_) => setState(() => _down = false),
+      onTap: () {
+        _hapticLight();
+        widget.onTap?.call();
+      },
+      child: AnimatedScale(
+        scale: _down ? 0.966 : 1.0,
+        duration: const Duration(milliseconds: 100),
+        curve: Curves.easeOutCubic,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _NumText extends StatelessWidget {
+  final String text;
+  final TextStyle? style;
+  final int? maxLines;
+  final TextOverflow? overflow;
+
+  const _NumText(this.text, {this.style, this.maxLines, this.overflow});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Text(
+        text,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: (style ?? const TextStyle()).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
+    );
+  }
+}
+
+class _GlassBtn extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final bool metallic;
+  final String? tooltip;
+  final VoidCallback? onTap;
+
+  const _GlassBtn({
+    required this.icon,
+    this.iconColor,
+    this.metallic = false,
+    this.tooltip,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final Widget btn = Opacity(
+      opacity: onTap == null ? 0.45 : 1.0,
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          width: 37,
+          height: 37,
+          decoration: metallic
+              ? BoxDecoration(
+                  gradient: _metallicGrad(pal),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withAlpha(0x66), width: 0.8),
+                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 12, offset: Offset(0, 5))],
+                )
+              : BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [pal.cardTop, pal.cardBot],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white.withAlpha(0x1A), width: 1),
+                  boxShadow: const [BoxShadow(color: Color(0x50000000), blurRadius: 12, offset: Offset(0, 5))],
+                ),
+          child: Icon(icon, size: 18, color: metallic ? pal.gDark : (iconColor ?? pal.text)),
+        ),
+      ),
+    );
+    return tooltip != null ? Tooltip(message: tooltip!, child: btn) : btn;
+  }
+}
+
+class _MiniArcPainter extends CustomPainter {
+  final double fraction;
+  final Color startColor;
+  final Color endColor;
+
+  const _MiniArcPainter({
+    required this.fraction,
+    required this.startColor,
+    required this.endColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final cy = size.height * 0.62;
+    final r = math.min(size.width * 0.44, size.height * 0.56);
+    final rect = Rect.fromCircle(center: Offset(cx, cy), radius: r);
+    const startRad = 140.0 * math.pi / 180.0;
+    const totalRad = 260.0 * math.pi / 180.0;
+
+    canvas.drawArc(
+      rect,
+      startRad,
+      totalRad,
+      false,
+      Paint()
+        ..color = Colors.white.withAlpha(0x1A)
+        ..strokeWidth = 4.2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+
+    final active = math.max(0.06, fraction) * totalRad;
+    final shader = SweepGradient(
+      startAngle: startRad,
+      endAngle: startRad + totalRad,
+      colors: [startColor, endColor, Colors.white],
+      stops: const [0.0, 0.72, 1.0],
+    ).createShader(rect);
+
+    canvas.drawArc(
+      rect,
+      startRad,
+      active,
+      false,
+      Paint()
+        ..shader = shader
+        ..strokeWidth = 7.2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+    );
+    canvas.drawArc(
+      rect,
+      startRad,
+      active,
+      false,
+      Paint()
+        ..shader = shader
+        ..strokeWidth = 4.2
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _MiniArcPainter old) =>
+      old.fraction != fraction || old.startColor != startColor || old.endColor != endColor;
+}
+
+class _StageCounter extends StatelessWidget {
+  final String value;
+  final String label;
+  final Color color;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _StageCounter({
+    required this.value,
+    required this.label,
+    required this.color,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Expanded(
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 3.5, horizontal: 2),
+          decoration: BoxDecoration(
+            color: active ? color.withAlpha(0x24) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: active ? Border.all(color: color.withAlpha(0x75)) : null,
+          ),
+          child: Column(
             children: [
-              // Main info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: accent,
-                            shape: BoxShape.circle,
-                            boxShadow: [BoxShadow(color: accent.withAlpha(170), blurRadius: 8)],
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        LtrText(
-                          x.username,
-                          style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900),
-                        ),
-                        if (x.fullName.isNotEmpty) ...[
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '• ${x.fullName}',
-                              style: const TextStyle(color: Color(0xFFE2E8F0), fontSize: 13.5, fontWeight: FontWeight.w700),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 7),
-                    Wrap(
-                      spacing: 5,
-                      runSpacing: 5,
-                      children: [
-                        NovaTag(text: x.profile, color: NovaColors.goldLight, bgColor: NovaColors.goldBg, ltr: true),
-                        if (x.connState == ConnState.offline)
-                          NovaTag(
-                            text: x.droppedSecondsAgo != null ? fmtDropAgoAr(x.droppedSecondsAgo!) : 'فاصل',
-                            color: const Color(0xFFFCA5A5),
-                            bgColor: NovaColors.offlineBg,
-                          ),
-                        if (x.connState == ConnState.fresh)
-                          const NovaTag(text: '✨ جديد — لم يشتغل', color: NovaColors.fresh, bgColor: NovaColors.freshBg),
-                        if (x.connState == ConnState.disabled)
-                          NovaTag(
-                            text: x.frozenDays > 0 ? '❄️ مجمّد (${x.frozenDays} ي)' : '⛔ معطّل',
-                            color: x.frozenDays > 0 ? NovaColors.sky : const Color(0xFFCBD5E1),
-                            bgColor: x.frozenDays > 0 ? NovaColors.skyBg : NovaColors.disabledBg,
-                          ),
-                        if (x.flaps >= 3)
-                          NovaTag(text: '⚡ متقطّع ×${x.flaps}', color: NovaColors.warn, bgColor: NovaColors.warnBg),
-                        if (x.tower.isNotEmpty)
-                          NovaTag(text: '📡 ${x.tower}', color: NovaColors.sky, bgColor: NovaColors.skyBg),
-                        if (x.price.isNotEmpty)
-                          NovaTag(text: '${x.price}\$', ltr: true),
-                        if (x.turbo != null)
-                          NovaTag(text: '⚡ ${x.turbo!.maxLimit}', color: NovaColors.sky, bgColor: NovaColors.skyBg, ltr: true),
-                        if (x.expiryInfo.label.isNotEmpty)
-                          NovaTag(
-                            text: x.expiryInfo.label,
-                            color: x.expiryInfo.kind == ExpiryKind.expired
-                                ? const Color(0xFFFCA5A5)
-                                : (x.expiryInfo.kind == ExpiryKind.soon ? NovaColors.warn : const Color(0xFF86EFAC)),
-                            bgColor: x.expiryInfo.kind == ExpiryKind.expired
-                                ? NovaColors.offlineBg
-                                : (x.expiryInfo.kind == ExpiryKind.soon ? NovaColors.warnBg : NovaColors.onlineBg),
-                          ),
-                        if (x.online && x.uptimeShort.isNotEmpty)
-                          NovaTag(text: '⏱ ${x.uptimeShort}'),
-                      ],
-                    ),
-                  ],
-                ),
+              _NumText(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: active ? color : pal.text, fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.12),
               ),
-              const SizedBox(width: 8),
-
-              // Live 1s Circular Speed Gauge (listens ONLY to ValueNotifier)
-              ValueListenableBuilder<Map<String, LiveSpeed>>(
-                valueListenable: _speedsVN,
-                builder: (_, spMap, __) {
-                  final sp = spMap[x.username] ?? const LiveSpeed();
-                  return GestureDetector(
-                    onTap: x.online ? () => _openPingLab(x) : () => _openSubscriberSheet(x),
-                    child: _SpeedRing(
-                      online: x.online,
-                      speed: sp,
-                      assignedLimit: x.turbo?.maxLimit.isNotEmpty == true
-                          ? x.turbo!.maxLimit
-                          : (_profileRateLimits[x.profile] ?? ''),
+              const SizedBox(height: 1.5),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 5.5, height: 5.5, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: active ? pal.text : pal.muted, fontSize: 10, fontWeight: FontWeight.w600),
                     ),
-                  );
-                },
-              ),
-              const SizedBox(width: 6),
-              Container(
-                width: 34,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF15102A),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: NovaColors.borderStrong),
-                ),
-                child: const Icon(Icons.more_vert_rounded, color: NovaColors.textSub, size: 19),
+                  ),
+                ],
               ),
             ],
           ),
@@ -2293,36 +3094,35 @@ class _PppoeScreenState extends State<PppoeScreen> {
   }
 }
 
-class _TopMiniStat extends StatelessWidget {
-  final String value;
-  final String label;
+class _MicroPill extends StatelessWidget {
+  final String text;
+  final IconData? icon;
   final Color color;
+  final bool ltr;
 
-  const _TopMiniStat({required this.value, required this.label, required this.color});
+  const _MicroPill({required this.text, this.icon, required this.color, this.ltr = false});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF2B1454), Color(0xFF171D2A), Color(0xFF09061A)],
-          stops: [0, 0.48, 1],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0x66D4AF6A), width: 1),
-        boxShadow: const [
-          BoxShadow(color: Color(0x77000000), blurRadius: 12, offset: Offset(0, 6)),
-          BoxShadow(color: Color(0x22D4AF6A), blurRadius: 12, spreadRadius: -5),
-        ],
+        color: color.withAlpha(0x1C),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withAlpha(0x46), width: 0.75),
       ),
-      child: Column(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          LtrText(value, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w900, shadows: [Shadow(color: color.withAlpha(105), blurRadius: 10)]), maxLines: 1, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 2),
-          Text(label, style: const TextStyle(color: Color(0xFFE1E7F0), fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.1), maxLines: 1, overflow: TextOverflow.ellipsis),
+          if (icon != null) ...[
+            Icon(icon, size: 10.5, color: color),
+            const SizedBox(width: 3),
+          ],
+          Flexible(
+            child: ltr
+                ? _NumText(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700))
+                : Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w700)),
+          ),
         ],
       ),
     );
@@ -2339,33 +3139,32 @@ class _FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
     return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: InkWell(
+      padding: const EdgeInsets.only(left: 5),
+      child: _TactileWrap(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
-            gradient: active
-                ? NovaColors.goldGradient
-                : const LinearGradient(colors: [Color(0xFF2B1454), Color(0xFF101722)]),
+            gradient: active ? _metallicGrad(pal) : null,
+            color: active ? null : pal.cardTop.withAlpha(0xDF),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: active ? const Color(0xFFFFE7AE) : const Color(0xFF43516A), width: 1),
+            border: Border.all(color: active ? Colors.white.withAlpha(0x88) : Colors.white.withAlpha(0x1A), width: 0.9),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (dot != null && !active) ...[
-                Container(width: 7, height: 7, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
-                const SizedBox(width: 6),
+                Container(width: 6, height: 6, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+                const SizedBox(width: 5),
               ],
               Text(
                 label,
                 style: TextStyle(
-                  color: active ? const Color(0xFF32105C) : const Color(0xFFF0F3F8),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w900,
+                  color: active ? pal.gDark : pal.text,
+                  fontSize: 11.2,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
                 ),
               ),
             ],
@@ -2385,27 +3184,26 @@ class _TowerChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final accent = pal.id == NovaThemeId.obsidianGold ? pal.g1 : pal.sky;
     return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: InkWell(
+      padding: const EdgeInsets.only(left: 5),
+      child: _TactileWrap(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            gradient: active
-                ? const LinearGradient(colors: [Color(0xFF8BE4FF), Color(0xFF279AD4)])
-                : const LinearGradient(colors: [Color(0xFF172A3A), Color(0xFF0D1825)]),
+            color: active ? accent.withAlpha(0x28) : Colors.white.withAlpha(0x09),
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: active ? const Color(0xFFB8F0FF) : const Color(0x6655BDEB), width: 1),
+            border: Border.all(color: active ? accent.withAlpha(0xAA) : Colors.white.withAlpha(0x16), width: 0.9),
           ),
           child: Center(
             child: Text(
               label,
               style: TextStyle(
-                color: active ? const Color(0xFF32105C) : const Color(0xFFB9E8FF),
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
+                color: active ? accent : pal.sub,
+                fontSize: 10.6,
+                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
           ),
@@ -2415,10 +3213,134 @@ class _TowerChip extends StatelessWidget {
   }
 }
 
+class _PlatinumSheetShell extends StatelessWidget {
+  final String? title;
+  final String? subtitle;
+  final Widget child;
+
+  const _PlatinumSheetShell({this.title, this.subtitle, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final accent = pal.id == NovaThemeId.obsidianGold ? pal.g2 : pal.sky;
+    return Container(
+      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.90),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [pal.cardTop, pal.cardBot]),
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        border: Border(top: BorderSide(color: accent.withAlpha(0x88), width: 1.2)),
+      ),
+      padding: EdgeInsets.fromLTRB(16, 10, 16, 18 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(child: Container(width: 40, height: 3.8, decoration: BoxDecoration(color: Colors.white.withAlpha(0x2C), borderRadius: BorderRadius.circular(99)))),
+          if (title != null && title!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 16.5, fontWeight: FontWeight.w800)),
+          ],
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 2.5),
+            Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 11.6)),
+          ],
+          const SizedBox(height: 12),
+          Flexible(child: SingleChildScrollView(child: child)),
+        ],
+      ),
+    );
+  }
+}
+
+class _PlatBtn extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final bool primary;
+  final bool danger;
+  final bool ltr;
+  final double height;
+  final Gradient? gradient;
+  final Color? textColor;
+  final VoidCallback? onTap;
+
+  const _PlatBtn({
+    required this.label,
+    this.icon,
+    this.primary = false,
+    this.danger = false,
+    this.ltr = false,
+    this.height = 46,
+    this.gradient,
+    this.textColor,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    final grad = gradient ?? (primary ? _metallicGrad(pal) : null);
+    final fg = textColor ?? (primary ? pal.gDark : (danger ? pal.err : pal.text));
+    return Opacity(
+      opacity: onTap == null ? 0.45 : 1.0,
+      child: _TactileWrap(
+        onTap: onTap,
+        child: Container(
+          height: height,
+          decoration: BoxDecoration(
+            gradient: grad,
+            color: grad == null ? (danger ? pal.errBg : Colors.white.withAlpha(0x0C)) : null,
+            borderRadius: BorderRadius.circular(14),
+            border: grad != null
+                ? Border.all(color: Colors.white.withAlpha(0x45), width: 0.8)
+                : Border.all(color: danger ? pal.err.withAlpha(0x70) : Colors.white.withAlpha(0x1C)),
+            boxShadow: grad == null
+                ? null
+                : [const BoxShadow(color: Color(0x45000000), blurRadius: 14, offset: Offset(0, 5))],
+          ),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[Icon(icon, color: fg, size: 17), const SizedBox(width: 6)],
+                  Flexible(
+                    child: ltr
+                        ? _NumText(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13.2, fontWeight: FontWeight.w800))
+                        : Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: fg, fontSize: 13.2, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetStatMini extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  const _SheetStatMini({required this.label, required this.value, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
+    return Column(
+      children: [
+        _NumText(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color, fontSize: 13.5, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 1.5),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 9.8)),
+      ],
+    );
+  }
+}
+
 double _assignedLimitBps(String raw) {
   if (raw.trim().isEmpty || raw == '0/0') return 0;
-  // RouterOS rate-limit is expressed as rx/tx; use the larger configured side
-  // as the visual capacity ceiling, not as a measured traffic value.
   final match = RegExp(r'(\d+(?:\.\d+)?)([KMG]?)', caseSensitive: false).allMatches(raw);
   double maxBps = 0;
   for (final m in match) {
@@ -2439,45 +3361,45 @@ class _SpeedRing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
     final dl = fmtSpeedParts(speed.dlBps);
     final ul = fmtSpeedParts(speed.ulBps);
     final limitBps = _assignedLimitBps(assignedLimit);
     final pct = online
-        ? (limitBps > 0 ? (speed.dlBps / limitBps).clamp(0.0, 1.0) : 0.0)
+        ? (limitBps > 0 ? (speed.dlBps / limitBps).clamp(0.05, 1.0) : (speed.dlBps > 0 ? 0.25 : 0.0))
         : 0.0;
-    final diameter = limitBps <= 0
-        ? 52.0
-        : (44.0 + (math.log(limitBps / 1000000.0 + 1) / math.ln10 * 13.0)).clamp(48.0, 76.0).toDouble();
     final col = !online
-        ? const Color(0xFF334155)
+        ? pal.muted.withAlpha(0x55)
         : (speed.dlBps >= 3500000
-            ? NovaColors.offline
-            : (speed.dlBps >= 1500000 ? NovaColors.warn : NovaColors.online));
+            ? pal.err
+            : (speed.dlBps >= 1500000 ? pal.warn : pal.ok));
 
     return SizedBox(
-      width: diameter + 6,
+      width: 52,
       child: Column(
         children: [
           SizedBox(
-            width: diameter,
-            height: diameter,
+            width: 46,
+            height: 46,
             child: CustomPaint(
               painter: _RingPainter(pct: pct, color: col),
               child: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    LtrText(dl.value, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w900)),
-                    LtrText(dl.unit, style: const TextStyle(color: NovaColors.muted, fontSize: 8, fontWeight: FontWeight.w700)),
+                    _NumText(dl.value, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 11.4, fontWeight: FontWeight.w800, height: 1.05)),
+                    _NumText(dl.unit, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.muted, fontSize: 7.6, fontWeight: FontWeight.w600)),
                   ],
                 ),
               ),
             ),
           ),
           const SizedBox(height: 2),
-          LtrText(
+          _NumText(
             '↑ ${ul.value}${ul.unit == 'Mbps' ? 'M' : 'K'}',
-            style: const TextStyle(color: NovaColors.textSub, fontSize: 9.5, fontWeight: FontWeight.w700),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: pal.sub, fontSize: 8.8, fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -2488,30 +3410,47 @@ class _SpeedRing extends StatelessWidget {
 class _RingPainter extends CustomPainter {
   final double pct;
   final Color color;
-  _RingPainter({required this.pct, required this.color});
+  const _RingPainter({required this.pct, required this.color});
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (size.width / 2) - 4;
-    final track = Paint()
-      ..color = const Color(0x1CFFFFFF)
-      ..strokeWidth = 4.4
-      ..style = PaintingStyle.stroke;
-    canvas.drawCircle(center, radius, track);
+    final rect = Rect.fromCircle(center: center, radius: radius);
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = Colors.white.withAlpha(0x16)
+        ..strokeWidth = 3.6
+        ..style = PaintingStyle.stroke,
+    );
 
     if (pct > 0) {
-      final arc = Paint()
-        ..color = color
-        ..strokeWidth = 4.4
-        ..strokeCap = StrokeCap.round
-        ..style = PaintingStyle.stroke;
+      final sweep = 2 * math.pi * pct;
       canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
+        rect,
         -math.pi / 2,
-        2 * math.pi * pct,
+        sweep,
         false,
-        arc,
+        Paint()
+          ..color = color.withAlpha(0x66)
+          ..strokeWidth = 6.5
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.5),
+      );
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        sweep,
+        false,
+        Paint()
+          ..color = color
+          ..strokeWidth = 3.6
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
       );
     }
   }
@@ -2526,6 +3465,7 @@ class _SheetTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final Color color;
+  final Color deep;
   final VoidCallback? onTap;
 
   const _SheetTile({
@@ -2533,33 +3473,54 @@ class _SheetTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.color,
+    required this.deep,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
     return Opacity(
-      opacity: onTap == null ? 0.45 : 1.0,
-      child: NovaCard(
+      opacity: onTap == null ? 0.42 : 1.0,
+      child: _TactileWrap(
         onTap: onTap,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        radius: 14,
-        borderColor: color.withAlpha(75),
-        child: Row(
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(title, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w900), maxLines: 1, overflow: TextOverflow.ellipsis),
-                  Text(subtitle, style: const TextStyle(color: NovaColors.muted, fontSize: 10.5), maxLines: 1, overflow: TextOverflow.ellipsis),
-                ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(0x09),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withAlpha(0x16)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.white.withAlpha(0x20)),
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.3, -0.8),
+                    radius: 1.2,
+                    colors: [color.withAlpha(0x45), pal.bg.withAlpha(0xEE)],
+                  ),
+                  boxShadow: [BoxShadow(color: deep.withAlpha(0x35), blurRadius: 8)],
+                ),
+                child: Icon(icon, color: color, size: 18),
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(title, style: TextStyle(color: pal.text, fontSize: 12, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(subtitle, style: TextStyle(color: pal.muted, fontSize: 9.8), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2569,31 +3530,39 @@ class _SheetTile extends StatelessWidget {
 class _UtilBtn extends StatelessWidget {
   final IconData icon;
   final String label;
+  final Color accent;
   final VoidCallback onTap;
   final bool enabled;
 
   const _UtilBtn({
     required this.icon,
     required this.label,
+    required this.accent,
     required this.onTap,
     this.enabled = true,
   });
 
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
     return Opacity(
       opacity: enabled ? 1.0 : 0.4,
-      child: NovaCard(
+      child: _TactileWrap(
         onTap: enabled ? onTap : null,
-        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
-        radius: 13,
-        borderColor: NovaColors.borderStrong,
-        child: Column(
-          children: [
-            Icon(icon, color: NovaColors.goldLight, size: 20),
-            const SizedBox(height: 4),
-            Text(label, style: const TextStyle(color: NovaColors.text, fontSize: 11.5, fontWeight: FontWeight.w800)),
-          ],
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withAlpha(0x09),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(color: Colors.white.withAlpha(0x16)),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: accent, size: 19),
+              const SizedBox(height: 3.5),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: pal.text, fontSize: 10.8, fontWeight: FontWeight.w700)),
+            ],
+          ),
         ),
       ),
     );
@@ -2640,6 +3609,7 @@ class _PingLabModalState extends State<_PingLabModal> {
 
   @override
   Widget build(BuildContext context) {
+    final pal = NovaThemeScope.of(context);
     final sub = widget.subscriber;
     final blockedIcmp = !_loading && _recv == 0 && sub.online;
     final statusLabel = blockedIcmp
@@ -2648,68 +3618,55 @@ class _PingLabModalState extends State<_PingLabModal> {
             ? 'غير مستقر / ضعف إشارة'
             : (_avg <= 15 ? 'ممتاز جداً' : 'جيد ومستقر');
     final statusColor = blockedIcmp
-        ? NovaColors.sky
+        ? pal.sky
         : (_loss > 0 || _avg > 65)
-            ? NovaColors.warn
-            : NovaColors.online;
+            ? pal.warn
+            : pal.ok;
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF0C101B),
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border(top: BorderSide(color: NovaColors.gold, width: 2)),
-      ),
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 22 + MediaQuery.of(context).padding.bottom),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('مختبر الاستجابة (Ping Lab)', style: TextStyle(color: NovaColors.goldLight, fontSize: 16, fontWeight: FontWeight.w900)),
-                    LtrText('${sub.username}  •  ${sub.ip}', style: const TextStyle(color: NovaColors.muted, fontSize: 12)),
-                  ],
-                ),
-              ),
-              NovaIconButton(icon: Icons.close_rounded, onTap: () => Navigator.of(context).pop()),
-            ],
-          ),
-          const SizedBox(height: 14),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 26),
-              child: Center(child: CircularProgressIndicator(color: NovaColors.goldLight)),
+    return _PlatinumSheetShell(
+      title: 'مختبر الاستجابة (Ping Lab)',
+      subtitle: '${sub.username}  •  ${sub.ip}',
+      child: _loading
+          ? Padding(
+              padding: const EdgeInsets.symmetric(vertical: 26),
+              child: Center(child: CircularProgressIndicator(color: pal.sky)),
             )
-          else ...[
-            Center(child: NovaTag(text: statusLabel, color: statusColor, bgColor: statusColor.withAlpha(32))),
-            const SizedBox(height: 12),
-            Row(
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: _TopMiniStat(value: _recv > 0 ? '${_f(_avg)}ms' : '—', label: 'المتوسط', color: NovaColors.goldLight)),
-                const SizedBox(width: 8),
-                Expanded(child: _TopMiniStat(value: _recv > 0 ? '${_f(_jitter)}ms' : '—', label: 'الاهتزاز', color: NovaColors.sky)),
-                const SizedBox(width: 8),
-                Expanded(child: _TopMiniStat(value: '$_loss%', label: 'الفقدان', color: _loss > 0 ? NovaColors.offline : NovaColors.online)),
+                Center(child: _MicroPill(text: statusLabel, color: statusColor)),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withAlpha(0x08),
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: Colors.white.withAlpha(0x14)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: _SheetStatMini(label: 'المتوسط', value: _recv > 0 ? '${_f(_avg)}ms' : '—', color: pal.g1)),
+                      Container(width: 1, height: 26, color: Colors.white.withAlpha(0x14)),
+                      Expanded(child: _SheetStatMini(label: 'الاهتزاز', value: _recv > 0 ? '${_f(_jitter)}ms' : '—', color: pal.sky)),
+                      Container(width: 1, height: 26, color: Colors.white.withAlpha(0x14)),
+                      Expanded(child: _SheetStatMini(label: 'الفقدان', value: '$_loss%', color: _loss > 0 ? pal.err : pal.ok)),
+                    ],
+                  ),
+                ),
+                if (_samples.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: _samples.map((e) => _MicroPill(text: '${_f(e)}ms', color: e <= 45 ? pal.ok : pal.warn, ltr: true)).toList(),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                _PlatBtn(label: 'إعادة الفحص', icon: Icons.refresh_rounded, primary: true, onTap: _run),
               ],
             ),
-            if (_samples.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Center(
-                child: LtrText(
-                  _samples.map((e) => '${_f(e)}ms').join('  •  '),
-                  style: const TextStyle(color: NovaColors.textSub, fontSize: 12),
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            NovaGoldButton(label: 'إعادة الفحص', icon: Icons.refresh_rounded, onPressed: _run),
-          ],
-        ],
-      ),
     );
   }
 }
