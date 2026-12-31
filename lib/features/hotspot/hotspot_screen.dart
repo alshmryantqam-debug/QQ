@@ -43,16 +43,10 @@ enum _CardState { active, unused, used, expired, disabled }
 class _HsSpeed {
   final double dlBps;
   final double ulBps;
-  final double bytesOut;
-  final double bytesIn;
-  final String uptime;
 
   const _HsSpeed({
     this.dlBps = 0,
     this.ulBps = 0,
-    this.bytesOut = 0,
-    this.bytesIn = 0,
-    this.uptime = '',
   });
 }
 
@@ -62,7 +56,6 @@ class _HsVoucher {
   final String name;
   final String password;
   final String profile;
-  final String server;
   final String limitUptime;
   final double limitBytesTotal;
   final String uptime;
@@ -83,7 +76,6 @@ class _HsVoucher {
     required this.name,
     required this.password,
     required this.profile,
-    required this.server,
     required this.limitUptime,
     required this.limitBytesTotal,
     required this.uptime,
@@ -103,14 +95,12 @@ class _HsVoucher {
 }
 
 class _HsProfile {
-  final String id;
   final String name;
   final String rateLimit;
   final String sharedUsers;
   final String sessionTimeout;
 
   const _HsProfile({
-    required this.id,
     required this.name,
     required this.rateLimit,
     required this.sharedUsers,
@@ -140,10 +130,12 @@ int _parseRouterDurationSec(String raw) {
 }
 
 class HotspotScreen extends StatefulWidget {
+  final bool autoLoad;
   final bool enableLivePolling;
 
   const HotspotScreen({
     super.key,
+    this.autoLoad = true,
     this.enableLivePolling = true,
   });
 
@@ -178,10 +170,12 @@ class _HotspotScreenState extends State<HotspotScreen> {
   DateTime? _prevSnapAt;
   Timer? _liveTimer;
 
+  bool get _shouldPoll => widget.autoLoad && widget.enableLivePolling;
+
   @override
   void initState() {
     super.initState();
-    if (widget.enableLivePolling) {
+    if (_shouldPoll) {
       _refresh();
     }
   }
@@ -198,7 +192,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
 
   void _startLive() {
     _stopLive();
-    if (!widget.enableLivePolling || _paused || !mounted) return;
+    if (!_shouldPoll || _paused || !mounted) return;
     _liveTimer = Timer(const Duration(milliseconds: 1500), _liveTick);
   }
 
@@ -305,7 +299,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
           name: name,
           password: (row['password'] ?? '').trim(),
           profile: (row['profile'] ?? 'default').trim(),
-          server: (act?['server'] ?? row['server'] ?? 'all').trim(),
           limitUptime: limUp,
           limitBytesTotal: limBytes,
           uptime: upStr,
@@ -330,7 +323,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
           if (pName.isEmpty) continue;
           final rl = (p['rate-limit'] ?? '').trim();
           profList.add(_HsProfile(
-            id: p['.id'] ?? '',
             name: pName,
             rateLimit: rl,
             sharedUsers: (p['shared-users'] ?? '1').trim(),
@@ -404,9 +396,6 @@ class _HotspotScreenState extends State<HotspotScreen> {
           nextSpeeds[u] = _HsSpeed(
             dlBps: dlBps,
             ulBps: ulBps,
-            bytesOut: bOut,
-            bytesIn: bIn,
-            uptime: (r['uptime'] ?? '').trim(),
           );
         }
 
@@ -908,17 +897,28 @@ class _HotspotScreenState extends State<HotspotScreen> {
                       },
               ),
               _SheetTile(
-                icon: Icons.delete_outline_rounded,
-                title: 'حذف الكرت',
-                subtitle: 'إزالة نهائية',
-                color: pal.err,
-                deep: pal.err,
+                icon: Icons.edit_rounded,
+                title: 'تعديل الكرت',
+                subtitle: 'الكود، الوقت، البيانات',
+                color: pal.g1,
+                deep: accentDeep,
                 onTap: () {
                   Navigator.of(ctx).pop();
-                  _confirmDeleteSingle(v);
+                  _openEditVoucherSheet(v);
                 },
               ),
             ],
+          ),
+          const SizedBox(height: 10),
+          _PlatBtn(
+            label: 'حذف الكرت نهائياً',
+            icon: Icons.delete_forever_rounded,
+            height: 44,
+            danger: true,
+            onTap: () {
+              Navigator.of(ctx).pop();
+              _confirmDeleteSingle(v);
+            },
           ),
         ],
       ),
@@ -978,6 +978,255 @@ class _HotspotScreenState extends State<HotspotScreen> {
               child: const Text('حذف نهائي', style: TextStyle(fontWeight: FontWeight.w800)),
             ),
           ],
+        ),
+      );
+    });
+  }
+
+  void _openEditVoucherSheet(_HsVoucher v) {
+    final profNames = _profiles.isNotEmpty ? _profiles.map((e) => e.name).toList() : [v.profile];
+    if (!profNames.contains(v.profile)) profNames.insert(0, v.profile);
+    String selectedProfile = v.profile;
+
+    final nameCtrl = TextEditingController(text: v.name);
+    final passCtrl = TextEditingController(text: v.password);
+    final uptimeCtrl = TextEditingController(text: v.limitUptime);
+    final gbInit = v.limitBytesTotal > 0 ? (v.limitBytesTotal / 1073741824.0) : 0.0;
+    final gbCtrl = TextEditingController(
+      text: gbInit > 0 ? (gbInit % 1 == 0 ? gbInit.toInt().toString() : gbInit.toStringAsFixed(2)) : '',
+    );
+    final macCtrl = TextEditingController(text: v.mac);
+    final commentCtrl = TextEditingController(text: v.comment);
+    bool kickIfOnline = v.online;
+
+    _withPausedSheet(() {
+      return showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setS) {
+            final pal = NovaThemeScope.of(ctx);
+            final accentPrimary = _accentPrimary(pal);
+            final curUp = uptimeCtrl.text.trim();
+
+            return _PlatinumSheetShell(
+              title: 'تعديل الكرت (${v.name})',
+              subtitle: 'تحديث بيانات الكرت وسقف الوقت والبيانات مباشرة على MikroTik',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: nameCtrl,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            style: TextStyle(color: pal.text, fontWeight: FontWeight.w700),
+                            decoration: InputDecoration(
+                              labelText: 'الكود / اسم المستخدم',
+                              prefixIcon: Icon(Icons.confirmation_number_outlined, color: accentPrimary, size: 19),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: passCtrl,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            style: TextStyle(color: pal.text),
+                            decoration: const InputDecoration(
+                              labelText: 'كلمة المرور',
+                              hintText: 'فارغ = بدون',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    value: selectedProfile,
+                    dropdownColor: pal.cardTop,
+                    style: TextStyle(color: pal.text, fontSize: 13.8, fontWeight: FontWeight.w600),
+                    decoration: const InputDecoration(labelText: 'الباقة'),
+                    items: profNames.map((p) => DropdownMenuItem(value: p, child: LtrText(p))).toList(),
+                    onChanged: (val) {
+                      if (val != null) setS(() => selectedProfile = val);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: uptimeCtrl,
+                            onChanged: (_) => setS(() {}),
+                            style: TextStyle(color: pal.text),
+                            decoration: const InputDecoration(
+                              labelText: 'سقف الوقت',
+                              hintText: '1d أو 12h (فارغ=مفتوح)',
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: gbCtrl,
+                            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            style: TextStyle(color: pal.text),
+                            decoration: const InputDecoration(
+                              labelText: 'سقف البيانات (GB)',
+                              hintText: 'فارغ = مفتوح',
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: const [
+                      ('', 'مفتوح'),
+                      ('1h', '1 ساعة'),
+                      ('12h', '12 ساعة'),
+                      ('1d', '1 يوم'),
+                      ('7d', '7 أيام'),
+                      ('30d', '30 يوم'),
+                    ].map((opt) {
+                      final active = curUp == opt.$1;
+                      return _TactileWrap(
+                        onTap: () => setS(() => uptimeCtrl.text = opt.$1),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5.5),
+                          decoration: BoxDecoration(
+                            gradient: active ? _metallicGrad(pal) : null,
+                            color: active ? null : Colors.white.withAlpha(0x0B),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: active ? Colors.white.withAlpha(0x88) : Colors.white.withAlpha(0x18)),
+                          ),
+                          child: Text(
+                            opt.$2,
+                            style: TextStyle(
+                              color: active ? pal.gDark : pal.text,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: TextField(
+                            controller: macCtrl,
+                            style: TextStyle(color: pal.text, fontSize: 12.8),
+                            decoration: const InputDecoration(
+                              labelText: 'ربط الماك (MAC)',
+                              hintText: 'فارغ = غير مقفول',
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: commentCtrl,
+                          style: TextStyle(color: pal.text),
+                          decoration: const InputDecoration(
+                            labelText: 'الملاحظة / التسمية',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (v.online) ...[
+                    const SizedBox(height: 4),
+                    CheckboxListTile(
+                      value: kickIfOnline,
+                      onChanged: (val) => setS(() => kickIfOnline = val ?? false),
+                      activeColor: accentPrimary,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        'فصل الجلسة الحالية لتطبيق التعديلات فوراً',
+                        style: TextStyle(color: pal.text, fontSize: 12.5),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 13),
+                  _PlatBtn(
+                    label: 'حفظ التعديلات على الراوتر',
+                    icon: Icons.check_rounded,
+                    primary: true,
+                    onTap: () async {
+                      final newName = nameCtrl.text.trim();
+                      if (newName.isEmpty) {
+                        showNovaToast(ctx, 'أدخل كود أو اسم الكرت', error: true);
+                        return;
+                      }
+                      if (newName.toLowerCase() != v.name.toLowerCase() &&
+                          _items.any((x) => x.id != v.id && x.name.toLowerCase() == newName.toLowerCase())) {
+                        showNovaToast(ctx, 'هذا الكود موجود مسبقاً على الراوتر', error: true);
+                        return;
+                      }
+                      Navigator.of(ctx).pop();
+
+                      final newPass = passCtrl.text.trim();
+                      final newUp = uptimeCtrl.text.trim();
+                      final gbVal = double.tryParse(gbCtrl.text.trim().replaceAll(',', '.')) ?? 0;
+                      final newBytes = gbVal > 0 ? (gbVal * 1073741824).round().toString() : '0';
+                      final newMac = macCtrl.text.trim().toUpperCase();
+                      final newCmt = commentCtrl.text.trim();
+
+                      final ok = await _runOp(() async {
+                        final api = MikroTikClient.instance;
+                        final params = <String, String>{
+                          '.id': v.id,
+                          'name': newName,
+                          'password': newPass,
+                          'profile': selectedProfile,
+                          'limit-uptime': newUp.isEmpty ? '0s' : newUp,
+                          'limit-bytes-total': newBytes,
+                          'mac-address': newMac.isEmpty ? '00:00:00:00:00:00' : newMac,
+                          'comment': newCmt,
+                        };
+                        final r = await api.command('/ip/hotspot/user/set', params);
+                        if (!r.ok) throw Exception(r.error);
+                        if (kickIfOnline && v.activeId.isNotEmpty) {
+                          await api.command('/ip/hotspot/active/remove', {'.id': v.activeId});
+                        }
+                      });
+                      if (ok && mounted) {
+                        _hapticHeavy();
+                        showNovaToast(context, 'تم حفظ تعديلات الكرت $newName ✓');
+                        await _refresh(silent: true);
+                      }
+                    },
+                  ),
+                ],
+              ),
+            );
+          },
         ),
       );
     });
@@ -1643,7 +1892,7 @@ class _HotspotScreenState extends State<HotspotScreen> {
     final pal = NovaThemeScope.of(context);
     final accentPrimary = _accentPrimary(pal);
     final accentDeep = _accentDeep(pal);
-    final animDur = widget.enableLivePolling ? const Duration(milliseconds: 620) : Duration.zero;
+    final animDur = _shouldPoll ? const Duration(milliseconds: 620) : Duration.zero;
 
     final filtered = _filteredItems();
     final activeCnt = _items.where((x) => x.state == _CardState.active).length;
