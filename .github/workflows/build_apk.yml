@@ -500,9 +500,7 @@ jobs:
               release_block,
           )
           if 'signingConfig' not in release_block:
-              release_block = '
-            signingConfig = signingConfigs.getByName("novaRelease")
-' + release_block
+              release_block = chr(10) + '            signingConfig = signingConfigs.getByName("novaRelease")' + chr(10) + release_block
           source = source[:block_start] + release_block + source[block_end:]
           with open(gradle, "w", encoding="utf-8") as stream:
               stream.write(source)
