@@ -486,7 +486,7 @@ jobs:
                   1,
               )
 
-          release_open = re.search(r'buildTypes\\s*\\{\\s*release\\s*\\{', source)
+          release_open = re.search(r'buildTypes\s*\{\s*release\s*\{', source)
           if not release_open:
               raise SystemExit("Could not locate the release buildTypes block; refusing to produce an unsigned APK.")
           block_start = release_open.end()
@@ -495,12 +495,14 @@ jobs:
               raise SystemExit("Malformed release buildTypes block.")
           release_block = source[block_start:block_end]
           release_block = re.sub(
-              r'signingConfig\\s*=\\s*signingConfigs\\.getByName\\("[^"]+"\\)',
+              r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)',
               'signingConfig = signingConfigs.getByName("novaRelease")',
               release_block,
           )
           if 'signingConfig' not in release_block:
-              release_block = '\\n            signingConfig = signingConfigs.getByName("novaRelease")\\n' + release_block
+              release_block = '
+            signingConfig = signingConfigs.getByName("novaRelease")
+' + release_block
           source = source[:block_start] + release_block + source[block_end:]
           with open(gradle, "w", encoding="utf-8") as stream:
               stream.write(source)
