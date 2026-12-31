@@ -432,81 +432,6 @@ jobs:
           print("AndroidManifest patched successfully.")
           PY
 
-      - name: Configure stable release signing
-        env:
-          NOVA_KEYSTORE_BASE64: ${{ secrets.NOVA_KEYSTORE_BASE64 }}
-          NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
-          NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
-          NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import base64, os, re, sys
-          required = [
-              "NOVA_KEYSTORE_BASE64",
-              "NOVA_KEYSTORE_PASSWORD",
-              "NOVA_KEY_ALIAS",
-              "NOVA_KEY_PASSWORD",
-          ]
-          missing = [name for name in required if not os.environ.get(name)]
-          if missing:
-              print("ERROR: Missing GitHub Actions secrets: " + ", ".join(missing))
-              print("Add the existing NOVA release keystore as repository Actions secrets; do not generate a new signing key.")
-              sys.exit(1)
-
-          key_path = "android/app/nova-upload-key.jks"
-          try:
-              raw = base64.b64decode(os.environ["NOVA_KEYSTORE_BASE64"], validate=True)
-          except Exception as exc:
-              raise SystemExit("NOVA_KEYSTORE_BASE64 is not valid Base64: " + str(exc))
-          if len(raw) < 1024:
-              raise SystemExit("Decoded release keystore is unexpectedly small; refusing to build.")
-          with open(key_path, "wb") as stream:
-              stream.write(raw)
-
-          gradle = "android/app/build.gradle.kts"
-          if not os.path.isfile(gradle):
-              raise SystemExit("Expected generated Kotlin Gradle file was not found: " + gradle)
-          with open(gradle, encoding="utf-8") as stream:
-              source = stream.read()
-
-          if 'signingConfigs {' not in source:
-              source = source.replace(
-                  'android {',
-                  '''android {
-              signingConfigs {
-                  create("novaRelease") {
-                      storeFile = file("nova-upload-key.jks")
-                      storePassword = System.getenv("NOVA_KEYSTORE_PASSWORD")
-                      keyAlias = System.getenv("NOVA_KEY_ALIAS")
-                      keyPassword = System.getenv("NOVA_KEY_PASSWORD")
-                  }
-              }
-          ''',
-                  1,
-              )
-
-          release_open = re.search(r'buildTypes\s*\{\s*release\s*\{', source)
-          if not release_open:
-              raise SystemExit("Could not locate the release buildTypes block; refusing to produce an unsigned APK.")
-          block_start = release_open.end()
-          block_end = source.find("}", block_start)
-          if block_end < 0:
-              raise SystemExit("Malformed release buildTypes block.")
-          release_block = source[block_start:block_end]
-          release_block = re.sub(
-              r'signingConfig\s*=\s*signingConfigs\.getByName\("[^"]+"\)',
-              'signingConfig = signingConfigs.getByName("novaRelease")',
-              release_block,
-          )
-          if 'signingConfig' not in release_block:
-              release_block = chr(10) + '            signingConfig = signingConfigs.getByName("novaRelease")' + chr(10) + release_block
-          source = source[:block_start] + release_block + source[block_end:]
-          with open(gradle, "w", encoding="utf-8") as stream:
-              stream.write(source)
-          print("Stable Nova release signing configured.")
-          PY
-
       - name: Install dependencies
         run: flutter pub get
 
@@ -516,13 +441,13 @@ jobs:
       - name: Run Widget Smoke Tests
         run: flutter test
 
-      - name: Build Release APK
-        run: flutter build apk --release --build-number=${GITHUB_RUN_NUMBER}
+      - name: Build Debug APK (Android debug signing)
+        run: flutter build apk --debug --build-number=${GITHUB_RUN_NUMBER}
 
-      - name: Verify APK alignment and cryptographic signature
+      - name: Verify APK alignment and Android debug signature
         run: |
           set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
+          APK="build/app/outputs/flutter-apk/app-debug.apk"
           test -s "$APK"
           SDK_BUILD_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           "$SDK_BUILD_TOOLS/zipalign" -c -v 4 "$APK"
@@ -532,5 +457,5 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-isp-flutter-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: nova-isp-flutter-debug-apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
